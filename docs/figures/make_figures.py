@@ -259,6 +259,8 @@ RESULTS_CSS = """
 .bar .a { background: var(--ok); border-radius: 4px 0 0 4px; }
 .bar .r { background: var(--review); border-radius: 4px; }
 .bar .a:last-child { border-radius: 4px; }
+.rows .sep { grid-column: 1 / -1; font: 600 12px Inter; letter-spacing: .05em; text-transform: uppercase;
+             color: var(--text-2); border-top: 1px solid var(--border); padding-top: 10px; margin-top: 6px; }
 .rows .n { font-size: 13px; color: var(--text-2); }
 .rows .n b { color: var(--text); font-weight: 600; }
 .note { font-size: 13px; color: var(--text-2); margin-top: 18px; line-height: 1.45; max-width: 1150px; }
@@ -274,7 +276,10 @@ def results_body(run: dict) -> str:
     maxn = max(d["truth"] for d in run["docs"]) or 1
     scale = 560 / maxn
     rows = []
-    for d in run["docs"]:
+    ordered = [d for d in run["docs"] if d.get("tier", "core") == "core"] + [d for d in run["docs"] if d.get("tier") == "hard"]
+    for i, d in enumerate(ordered):
+        if d.get("tier") == "hard" and (i == 0 or ordered[i - 1].get("tier", "core") != "hard"):
+            rows.append('<div class="sep">Harder set, added in run 4</div>')
         label, fmt = DOC_LABELS.get(d["name"], (d["name"], ""))
         if d["status"] == "skipped":
             bar, n = "", "<b>skipped</b>, correctly"
@@ -284,13 +289,13 @@ def results_body(run: dict) -> str:
             n = f'<b>{d["correct"]}/{d["truth"]}</b> correct' + (f' · {d["review"]} to review' if d["review"] else "")
         rows.append(f'<div class="lbl">{label}</div><div class="fmt">{fmt}</div><div class="bar">{bar}</div><div class="n">{n}</div>')
     return f"""
-<h1>Eval: 16 deliberately messy documents, scored against exact ground truth</h1>
+<h1>Eval: {len(run['docs'])} deliberately messy documents, scored against exact ground truth</h1>
 <div class="sub">Latest run ({run['name']}) with the real Claude API. No LLM judge: every value is compared to the number that was printed.</div>
 <div class="tiles">
   <div class="tile"><div class="v">{correct}<small> / {run['truth']}</small></div><div class="k">values extracted correctly</div></div>
   <div class="tile"><div class="v">{accepted_wrong}</div><div class="k">wrong values in the trusted table ({accepted} auto-accepted)</div></div>
   <div class="tile"><div class="v">{run['qa_correct']}<small> / {run['qa_total']}</small></div><div class="k">questions answered correctly, incl. one that must say "no data"</div></div>
-  <div class="tile"><div class="v">${total_cost:.2f}</div><div class="k">for the whole run: 16 documents + 12 questions</div></div>
+  <div class="tile"><div class="v">${total_cost:.2f}</div><div class="k">for the whole run: {len(run['docs'])} documents + {run['qa_total']} questions</div></div>
 </div>
 <div class="legend"><span><i style="background:var(--ok)"></i>auto-accepted (passed every check)</span>
   <span><i style="background:var(--review)"></i>sent to human review</span></div>
@@ -330,10 +335,11 @@ def evals_body(runs: list[dict]) -> str:
     for i, r in enumerate(runs):
         acc = sum(d["accepted"] for d in r["docs"])
         wrong = acc - sum(d["accepted_correct"] for d in r["docs"])
-        note = {0: "baseline", 1: "found: YTD stored as a November return", 2: "after the code fixes"}.get(i, "")
+        note = {0: "baseline", 1: "found: YTD stored as a November return", 2: "after the code fixes",
+                3: "harder set: 5 new failure modes", 4: "after the code fixes"}.get(i, "")
         trs.append(
             f'<tr class="{"last" if i == len(runs) - 1 else ""}"><td>Run {i + 1} <span style="color:var(--text-2);font-weight:400">· {note}</span></td>'
-            f'<td>{r["f1"]:.3f}</td><td>{wrong}</td><td>{r["review_rate"] * 100:.0f}%</td>'
+            f'<td>{len([d for d in r["docs"] if d["status"] != "missing"])}</td><td>{r["f1"]:.3f}</td><td>{wrong}</td><td>{r["review_rate"] * 100:.0f}%</td>'
             f'<td>{r["qa_correct"]}/{r["qa_total"]}</td><td>${r["extract_cost"] + r["qa_cost"]:.2f}</td></tr>')
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "YTD"]
     vals = ["0.70", "(1.18)", "(1.94)", "(0.30)", "(2.41)", "0.20", "4.35", "1.52", "(5.97)", "2.34", "", "", "(3.02)"]
@@ -342,7 +348,7 @@ def evals_body(runs: list[dict]) -> str:
         f'<td class="{"blank" if not v else ("hl" if m == "YTD" else "")}">{v}</td>' for m, v in zip(months[7:], vals[7:]))
     return f"""
 <h1>Every run is scored. Failures become code fixes, not prompt tweaks.</h1>
-<div class="sub">What eval run 2 caught in the October Northbrook factsheet, and how it was fixed.</div>
+<div class="sub">What eval run 2 caught in the October Northbrook factsheet, and how it was fixed. Run 4 added a harder set; its failures were fixed the same way.</div>
 <div class="story">
   <div class="step"><h4>1 · The document</h4>
     <table class="grid"><tr>{head}</tr><tr>{cells}</tr></table>
@@ -356,7 +362,7 @@ def evals_body(runs: list[dict]) -> str:
     <p>New check: a value can't be for a period <span class="good">after the document's own date</span>.
     Any future slip goes to review instead of the table.</p></div>
 </div>
-<table class="runs"><tr><th>Eval run (real API)</th><th>Extraction F1</th><th>Wrong values auto-accepted</th>
+<table class="runs"><tr><th>Eval run (real API)</th><th>Documents</th><th>Extraction F1</th><th>Accepted facts not matching truth</th>
 <th>Sent to review</th><th>Q&amp;A correct</th><th>Cost per run</th></tr>{''.join(trs)}</table>
 """
 

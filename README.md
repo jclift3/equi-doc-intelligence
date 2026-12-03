@@ -10,7 +10,7 @@ sentence it came from.
 
 ## Results
 
-![Eval results: 241 of 241 values correct, 0 wrong values in the trusted table, 12 of 12 questions, $0.36 per run](docs/img/results.png)
+![Eval results: 301 of 301 values correct, 0 wrong values in the trusted table, 15 of 15 questions, $0.50 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -20,6 +20,11 @@ sentence it came from.
 - **Measured, not eyeballed.** The scorer compares every value with the number that was
   actually printed, so no LLM grades the answers. Each run is saved in
   [`evals/results/`](evals/results).
+- **The eval set gets harder whenever it's solved.** After run 3 scored 100%, run 4 added
+  five new failure modes. Those were sibling funds ("Fund" vs "Fund II"), a grid on its side,
+  a fiscal-year YTD decoy, a statement in thousands, and a track record split across pages.
+  The hard tier scored 62%, so each failure was fixed in code with a test. Run 5 scored 100%
+  again.
 
 ![Run 2 found a YTD figure stored as a November return; fixed in code; run 3 scores 100%](docs/img/evals.png)
 
@@ -46,13 +51,13 @@ cp .env.example .env            # add ANTHROPIC_API_KEY
 streamlit run app/streamlit_app.py
 ```
 
-**Connect → Load the demo corpus** ingests the 16 test documents without needing Google.
+**Connect → Load the demo corpus** ingests the 21 test documents without needing Google.
 To use your own Drive, set up the OAuth client below, then choose **Connect → Connect
 Google Drive** and pick a folder.
 
 ```bash
-pytest                                  # 56 tests, no API key needed
-python -m evals.run_evals --qa          # full eval against the real API (~$0.36)
+pytest                                  # 60 tests, no API key needed
+python -m evals.run_evals --qa          # full eval against the real API (~$0.50)
 python -m docintel.sync watch --folder <id|url>   # headless Drive sync
 ```
 

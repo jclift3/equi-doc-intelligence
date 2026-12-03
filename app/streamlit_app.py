@@ -350,7 +350,7 @@ def page_connect() -> None:
             bar.progress((i + 1) / len(up))
         st.success(f"Ingested {len(up)} files.")
     corpus = ROOT / "evals" / "corpus"
-    if corpus.exists() and st.button("Load the demo corpus (16 synthetic manager documents)"):
+    if corpus.exists() and st.button("Load the demo corpus (21 synthetic manager documents)"):
         from docintel.connectors.local import LocalFolder
         from docintel.sync import sync_once
 
