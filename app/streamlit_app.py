@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -373,4 +374,6 @@ with st.sidebar:
     c = counts()
     if c["review"]:
         st.warning(f"{c['review']} values need review")
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        st.error("ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add a key; browsing works, ingesting and Ask don't.")
 PAGES[choice]()

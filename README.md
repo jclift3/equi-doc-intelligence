@@ -1,5 +1,7 @@
 # Fund Document Intelligence
 
+[![tests](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml)
+
 Point it at a Google Drive folder full of messy manager documents. You get back one clean,
 queryable table of fund performance, and every number in it links to the page and
 sentence it came from.
@@ -26,6 +28,12 @@ sentence it came from.
   The hard tier scored 62%, so each failure was fixed in code with a test. Run 5 scored 100%
   again.
 
+- **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
+  90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
+  scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
+  were accepted automatically. A second sync skipped all 13 unchanged files in 3 seconds
+  with no model calls.
+
 ![Run 2 found a YTD figure stored as a November return; fixed in code; run 3 scores 100%](docs/img/evals.png)
 
 ## See it working
@@ -45,6 +53,12 @@ exact quote and every check it passed.
 ## Quick start
 
 ```bash
+make app        # first run: creates .venv, installs, copies .env.example to .env
+```
+
+Add your `ANTHROPIC_API_KEY` to `.env`, then run `make app` again. Without `make`:
+
+```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # add ANTHROPIC_API_KEY
@@ -56,9 +70,10 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-pytest                                  # 60 tests, no API key needed
-python -m evals.run_evals --qa          # full eval against the real API (~$0.50)
-python -m docintel.sync watch --folder <id|url>   # headless Drive sync
+make test                     # 60 tests in ~10s, no API key needed
+make eval                     # full eval against the real API (~$0.50)
+make sync FOLDER=<id|url>     # one headless Drive sync pass
+python -m docintel.sync watch --folder <id|url>   # keep polling
 ```
 
 ### Connect Google Drive (about 5 minutes, once)
@@ -68,10 +83,11 @@ python -m docintel.sync watch --folder <id|url>   # headless Drive sync
 3. Open **Google Auth Platform → Get started**. Give the app any name, pick **External**, and
    enter your own email.
 4. Under **Audience → Test users**, add the Google account whose Drive you'll read.
-5. Under **Clients → Create client → Desktop app**, click **Download JSON**.
+5. Under **Clients → Create client**, choose **Desktop app** (a Web application client won't work), then click **Download JSON**.
 6. Save that file as `credentials.json` in the repo root.
 
-The first connect opens a Google consent screen. The app asks only for the read-only
+The first connect (or `make auth`) opens a Google consent screen. Google warns that the app
+is unverified because it's your own test app: choose **Advanced**, then continue. The app asks only for the read-only
 scope (`drive.readonly`), and it keeps the token locally in `data/`.
 
 ## Design decisions
@@ -146,6 +162,23 @@ tests/            unit + pipeline tests with a scripted LLM
 ```
 
 </details>
+
+## What I'd do next
+
+In order of what would most improve trust in the numbers:
+
+1. **Real documents.** Run the pipeline over a few dozen real (redacted) manager documents
+   and add every miss to the eval set, the same way run 4 added the hard tier.
+2. **OCR text for scans.** Add a text layer (for example Textract or Tesseract) so scanned
+   values can be checked against a quote instead of always going to review.
+3. **Learn from review.** Store each correction a reviewer makes as an eval case, and track
+   the review rate and correction rate per manager over time.
+4. **Push instead of poll.** Deploy the API behind HTTPS and use Drive change notifications,
+   with a queue so a burst of uploads is processed in parallel.
+5. **Multi-user.** Postgres, per-user OAuth, row-level access by fund, and an API that is
+   separate from the UI.
+6. **Sign checks.** Cross-check signs from prose against tables or YTD compounding where both
+   exist, since signs are the one thing the checks don't confirm today.
 
 ## Extending to options B and C
 
