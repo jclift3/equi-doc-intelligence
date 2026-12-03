@@ -12,7 +12,7 @@ sentence it came from.
 
 ## Results
 
-![Eval results: 301 of 301 values correct, 0 wrong values in the trusted table, 15 of 15 questions, $0.50 per run](docs/img/results.png)
+![Eval results: 301 of 301 values correct, 0 wrong values in the trusted table, 21 of 21 questions, $0.70 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -82,7 +82,7 @@ Google Drive** and pick a folder.
 ```bash
 make test                     # 70 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
-make eval                     # full eval against the real API (~$0.50)
+make eval                     # full eval against the real API (~$0.70)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
 python -m docintel.sync watch --folder <id|url>   # keep polling
 ```

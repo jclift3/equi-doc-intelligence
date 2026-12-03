@@ -505,7 +505,15 @@ def main() -> None:
     (out / f"{run_id}.json").write_text(json.dumps(run, indent=2, default=str))
     db_file = Path(os.environ["DATABASE_URL"].removeprefix("sqlite:///"))
     if db_file.exists():
-        shutil.copy(db_file, out / f"{run_id}.db")  # for digging into a failure; gitignored
+        # sqlite's backup API copies committed pages still sitting in the WAL; a plain file copy doesn't.
+        import sqlite3
+
+        src, dst = sqlite3.connect(db_file), sqlite3.connect(out / f"{run_id}.db")  # gitignored, for digging into failures
+        with dst:
+            src.backup(dst)
+        src.close()
+        dst.close()
+    shutil.rmtree(db_file.parent, ignore_errors=True)
     md = to_markdown(run)
     (out / f"{run_id}.md").write_text(md)
     print(md)

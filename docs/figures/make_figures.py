@@ -68,7 +68,7 @@ def load_run(path: Path) -> dict:
     header = next(l for l in md.splitlines() if l.startswith("| document |"))
     cols = [c.strip() for c in header.strip().strip("|").split("|")]
     docs = [dict(zip(cols, r)) for r in _table_after(md, header)]
-    qa = re.search(r"Accuracy: (\d+)/(\d+).*?cost \$([\d.]+)", md)
+    qa = re.search(r"Accuracy: (\d+)/(\d+).*?cost \$(\d+(?:\.\d+)?)", md)
     return {
         "name": path.stem.split("-", 2)[-1],
         "f1": float(metrics["f1"]),
@@ -336,7 +336,7 @@ def evals_body(runs: list[dict]) -> str:
         acc = sum(d["accepted"] for d in r["docs"])
         wrong = acc - sum(d["accepted_correct"] for d in r["docs"])
         note = {0: "baseline", 1: "found: YTD stored as a November return", 2: "after the code fixes",
-                3: "harder set: 5 new failure modes", 4: "after the code fixes"}.get(i, "")
+                3: "harder set: 5 new failure modes", 4: "after the code fixes", 5: "+ comparison layer, 6 new questions"}.get(i, "")
         trs.append(
             f'<tr class="{"last" if i == len(runs) - 1 else ""}"><td>Run {i + 1} <span style="color:var(--text-2);font-weight:400">· {note}</span></td>'
             f'<td>{len([d for d in r["docs"] if d["status"] != "missing"])}</td><td>{r["f1"]:.3f}</td><td>{wrong}</td><td>{r["review_rate"] * 100:.0f}%</td>'
