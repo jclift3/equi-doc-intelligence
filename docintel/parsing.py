@@ -64,7 +64,18 @@ def parse_pdf(data: bytes) -> ParsedDocument:
     pages: list[str] = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in pdf.pages:
-            pages.append(page.extract_text(layout=False) or "")
+            text = page.extract_text(layout=False) or ""
+            # Plain text collapses blank cells, so a value can slide into the wrong
+            # column (a YTD figure read as November). Append each detected table as
+            # pipe-delimited rows that keep empty cells, so column positions survive.
+            tables = []
+            for table in page.extract_tables() or []:
+                rows = [" | ".join((cell or "").replace("\n", " ").strip() for cell in row) for row in table]
+                if len(rows) > 1:
+                    tables.append("\n".join(rows))
+            if tables:
+                text += "\n\n[Tables on this page, blank cells kept]\n" + "\n\n".join(tables)
+            pages.append(text)
     text_chars = sum(len(p.strip()) for p in pages)
     has_text = bool(pages) and text_chars >= MIN_TEXT_CHARS_PER_PAGE * len(pages) / 2
     return ParsedDocument(kind="pdf", pages=pages, has_text_layer=has_text)

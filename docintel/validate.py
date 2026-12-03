@@ -4,7 +4,7 @@ Per-value checks (hard: any failure sends the fact to the review queue):
   quote_in_source   the quoted span really exists in the parsed document text
   number_in_quote   the reported number appears inside that quote
   printed_matches   the float the model returned equals its own as-printed string
-  period_valid      the period parses and is not in the future
+  period_valid      the period parses, is not in the future, and ends by the document's as-of date
   in_range          the normalized value is plausible for the metric
 
 Cross-value checks (run over all candidates from one document):
@@ -73,7 +73,7 @@ def norm_text(s: str) -> str:
 
 def numbers_in(text: str) -> list[float]:
     out = []
-    for tok in re.findall(r"\(?[-+]?\d[\d.,']*\)?", (text or "").translate(_DASHES)):
+    for tok in re.findall(r"\(?[-+]?\d(?:[\d.,']*\d)?\)?", (text or "").translate(_DASHES)):
         v = parse_number(tok)
         if v is not None:
             out.append(v)
@@ -86,7 +86,13 @@ def numbers_in(text: str) -> list[float]:
 # --------------------------------------------------------------------------- #
 
 
-def check_value(c: Candidate, pages: list[str], has_text_layer: bool, today: date | None = None) -> None:
+def check_value(
+    c: Candidate,
+    pages: list[str],
+    has_text_layer: bool,
+    today: date | None = None,
+    as_of: date | None = None,
+) -> None:
     today = today or date.today()
 
     # quote_in_source
@@ -128,7 +134,12 @@ def check_value(c: Candidate, pages: list[str], has_text_layer: bool, today: dat
         c.check("period_valid", False, "period missing or unparseable")
     else:
         future = c.period_end > today + timedelta(days=31)
-        c.check("period_valid", not future, "period is in the future" if future else "")
+        # A document can't report a period that ends after its own as-of date
+        # (e.g. a YTD figure in a grid row mistaken for a blank November cell).
+        after_doc = as_of is not None and c.period_end > as_of + timedelta(days=5)
+        detail = "period is in the future" if future else (
+            f"period ends after the document's as-of date {as_of}" if after_doc else "")
+        c.check("period_valid", not (future or after_doc), detail)
 
     # in_range
     spec = METRICS[c.metric]

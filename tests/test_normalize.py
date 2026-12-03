@@ -110,3 +110,13 @@ def test_canonical_name_prefers_unabbreviated(db):
         f = resolve_fund(s, "Aster Multi-Strat")
         resolve_fund(s, "Aster Multi-Strategy Fund")
         assert f.name == "Aster Multi-Strategy Fund"
+
+
+def test_pdf_tables_keep_blank_cells(corpus):
+    from docintel.parsing import parse
+
+    path = corpus / "Northbrook_GM_Factsheet_Oct2026.pdf"
+    doc = parse(path.read_bytes(), path.name, "application/pdf")
+    row = next(line for line in doc.pages[0].splitlines() if line.startswith("2026 |"))
+    cells = [c.strip() for c in row.split("|")]
+    assert cells[11:14] == ["", "", "(3.02)"]  # Nov and Dec blank, YTD in its own column

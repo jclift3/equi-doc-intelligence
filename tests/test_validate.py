@@ -69,3 +69,24 @@ def test_conflicting_values_in_one_document():
     a, b = cand(value=0.01), cand(value=0.02)
     check_document([a, b])
     assert not a.checks["no_conflict"]["ok"] and not b.checks["no_conflict"]["ok"]
+
+
+def test_number_followed_by_punctuation_is_found():
+    # "0.64," must read as 0.64, not as a decimal-comma 64 (regression: Cobalt Sharpe ratio).
+    page = ["Annualised volatility 11.9%, Sharpe ratio 0.64, maximum drawdown (9.8)%."]
+    c = cand(fund_name="Cobalt", metric="sharpe_ratio", period_end=date(2026, 10, 31), value=0.64,
+             value_as_printed="0.64", raw_value=0.64, source_quote="Sharpe ratio 0.64,")
+    check_value(c, page, True, today=date(2026, 12, 3))
+    assert c.checks["number_in_quote"]["ok"], c.checks
+
+
+def test_period_after_document_as_of_fails():
+    # A YTD figure misread as a November monthly return in an October factsheet.
+    c = cand(period_end=date(2026, 11, 30))
+    check_value(c, PAGES, True, today=date(2026, 12, 3), as_of=date(2026, 10, 31))
+    assert not c.checks["period_valid"]["ok"]
+    assert "as-of" in c.checks["period_valid"]["detail"]
+
+    ok = cand(period_end=date(2026, 8, 31))
+    check_value(ok, PAGES, True, today=date(2026, 12, 3), as_of=date(2026, 8, 31))
+    assert ok.passed, ok.checks

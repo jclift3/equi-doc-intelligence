@@ -43,7 +43,7 @@ python -m docintel.sync auth                       # OAuth consent from the term
 python -m docintel.sync watch --folder <id|url>    # headless sync worker
 python -m evals.generate_corpus                    # rebuild the synthetic corpus + ground truth
 python -m evals.run_evals --qa                     # score extraction and Q&A
-pytest                                             # 47 tests, no API key needed
+pytest                                             # 56 tests, no API key needed
 ```
 
 ### Google OAuth setup (about 5 minutes)
@@ -64,7 +64,8 @@ The first connect opens a browser consent screen; the token is stored in `data/`
  Drive / local folder / upload          (connectors/: one small interface)
             │ bytes
             ▼
- parse ──────────── code ── pdfplumber, BeautifulSoup, pandas; page-numbered text
+ parse ──────────── code ── pdfplumber, BeautifulSoup, pandas; page-numbered text, PDF tables
+            │                         re-emitted as rows that keep blank cells
             │
  classify ───────── LLM (small) ── is this a fund document? what kind?
             │
@@ -103,7 +104,8 @@ with model, prompt version, tokens, cost, latency and raw output.
 
 ### Validation checks
 
-Per value: `quote_in_source`, `number_in_quote`, `printed_matches`, `period_valid`,
+Per value: `quote_in_source`, `number_in_quote`, `printed_matches`, `period_valid` (parses,
+not in the future, not after the document's own as-of date),
 `in_range`. Per document: `ytd_compounding` (monthly figures must compound to the stated
 YTD within 25 bps), `balance_recon` (opening + subscriptions − redemptions + P&L = closing),
 `no_conflict`. Across documents, final figures beat estimates and newer documents beat
