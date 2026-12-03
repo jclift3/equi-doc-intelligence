@@ -135,6 +135,21 @@ different names, a scanned PDF, and a holiday-party flyer that should be ignored
 Runs are written to `evals/results/`. Compare models with
 `--extract-model claude-haiku-5-5 --no-escalation` etc.
 
+### Results so far
+
+| run | F1 | accepted facts that were wrong | review rate | Q&A | cost |
+|---|---|---|---|---|---|
+| [first run](evals/results/20261202-202314-first-run.md) | 0.992 | 1 | 11% | 11/12 | $0.42 |
+| [run 2](evals/results/20261202-202743-run-2.md) | 0.996 | 1 | 11% | 11/12 | $0.43 |
+| [run 3](evals/results/20261202-203313-run-3.md) | 1.000 | 0 | 10% | 12/12 | $0.36 |
+
+Run 2 caught a real failure: the October factsheet's 2026 grid row has blank Nov/Dec
+cells, plain-text extraction collapsed them, and the YTD figure was stored as a November
+return, which the Q&A then repeated. The fix was in code, not the prompt: PDF tables are
+re-emitted with blank cells preserved, and `period_valid` now rejects any period that ends
+after the document's own as-of date. The only facts still sent to review in run 3 are the 25
+from the scanned PDF, by design.
+
 ## Project layout
 
 ```
