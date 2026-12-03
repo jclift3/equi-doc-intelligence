@@ -84,3 +84,29 @@ def test_names_match(a, b, same):
     from docintel.normalize import names_match
 
     assert names_match(alias_key(a), alias_key(b)) is same
+
+
+@pytest.mark.parametrize(
+    "raw,clean",
+    [
+        ("Northbrook Global Macro Fund Ltd - Class A USD", "Northbrook Global Macro Fund"),
+        ("Larkspur Relative Value Fund LP", "Larkspur Relative Value Fund"),
+        ("Halcyon Credit Opp. (A)", "Halcyon Credit Opp."),
+        ("Halcyon Credit Opportunities Fund, L.P.", "Halcyon Credit Opportunities Fund"),
+        ("Aster Multi-Strategy Fund (Cayman) Ltd", "Aster Multi-Strategy Fund (Cayman)"),
+    ],
+)
+def test_display_name(raw, clean):
+    from docintel.normalize import display_name
+
+    assert display_name(raw) == clean
+
+
+def test_canonical_name_prefers_unabbreviated(db):
+    from docintel.db import session_scope
+    from docintel.normalize import resolve_fund
+
+    with session_scope() as s:
+        f = resolve_fund(s, "Aster Multi-Strat")
+        resolve_fund(s, "Aster Multi-Strategy Fund")
+        assert f.name == "Aster Multi-Strategy Fund"

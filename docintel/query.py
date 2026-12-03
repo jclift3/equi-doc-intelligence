@@ -225,7 +225,8 @@ def tool_compound_return(fund: str, start_month: str, end_month: str, include_un
     total = float((1 + sel["value"]).prod() - 1)
     return ToolResult(
         {"fund": sel["fund"].iloc[0], "start": str(expected[0]), "end": str(expected[-1]), "months": len(sel),
-         "compounded_return": round(total, 8), "display": f"{total * 100:+.2f}%"},
+         "compounded_return": round(total, 8), "display": f"{total * 100:+.2f}%",
+         "source_fact_ids": sel["fact_id"].astype(int).tolist()},
         sel["fact_id"].astype(int).tolist(),
     )
 

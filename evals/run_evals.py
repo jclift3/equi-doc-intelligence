@@ -105,6 +105,8 @@ def score_extraction(gt: dict) -> dict:
             matched = set()
             for f in pred:
                 k = key(fund_canon.get(f.fund_id), f.share_class, f.metric, f.period_end.isoformat())
+                if k not in want and k[1]:  # a fund-level figure (e.g. AUM) reported against one class
+                    k = (k[0], "", k[2], k[3])
                 accepted = f.status == "accepted"
                 acc += accepted
                 if k in want and k not in matched and any(_close(f.value, v) for v in want[k]):
@@ -144,7 +146,16 @@ def score_extraction(gt: dict) -> dict:
             round(2 * summary["precision"] * summary["recall"] / (summary["precision"] + summary["recall"]), 4)
             if summary["precision"] and summary["recall"] else None
         )
-    return {"summary": summary, "per_document": per_doc}
+        review_reasons = []
+        for d in docs.values():
+            if d.has_text_layer is False:
+                continue  # scanned documents always go to review by design
+            for f in facts_by_doc.get(d.id, []):
+                if f.status == "needs_review":
+                    failed = {k: v.get("detail", "") for k, v in (f.checks or {}).items() if not v["ok"]}
+                    review_reasons.append({"document": d.name, "metric": f.metric, "period": f.period_end.isoformat(),
+                                           "printed": f.value_as_printed, "failed": failed})
+    return {"summary": summary, "per_document": per_doc, "review_reasons": review_reasons}
 
 
 # --------------------------------------------------------------------------- #
@@ -197,7 +208,7 @@ def _number_variants(g: dict) -> list[str]:
 def grade(g: dict, text: str) -> bool:
     low = text.lower().replace("−", "-")
     if g.get("missing"):
-        return any(w in low for w in ("no data", "not available", "missing", "don't have", "do not have", "no november", "not in the", "isn't", "is not"))
+        return any(w in low for w in ("no data", "not available", "missing", "don't have", "do not have", "has no", "no figure", "can't", "cannot", "not in the"))
     ok = True
     if "fund" in g:
         ok &= g["fund"].split()[0].lower() in low
@@ -243,6 +254,12 @@ def to_markdown(run: dict) -> str:
     for r in run["extraction"]["per_document"]:
         lines.append(f"| {r['document']} | {r['status']} | {r.get('truth', '')} | {r.get('predicted', '')} | {r.get('correct', '')} | "
                      f"{r.get('accepted', '')} | {r.get('accepted_correct', '')} | {r.get('review', '')} | {r['cost_usd']} | {r['latency_s']} |")
+    reasons = run["extraction"].get("review_reasons") or []
+    if reasons:
+        lines += ["", "### Sent to review (text documents)", "", "| document | metric | period | printed | failed checks |", "|---|---|---|---|---|"]
+        for r in reasons:
+            failed = "; ".join(f"{k}: {v}" for k, v in r["failed"].items())
+            lines.append(f"| {r['document']} | {r['metric']} | {r['period']} | {r['printed']} | {failed} |")
     if "qa" in run:
         q = run["qa"]["summary"]
         lines += ["", "## Question answering", "", f"Accuracy: {q['correct']}/{q['questions']} ({q['accuracy']:.0%}), cost ${q['cost_usd']}", "",

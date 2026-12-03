@@ -174,8 +174,12 @@ def names_match(a: str, b: str) -> bool:
     ta, tb = a.split(), b.split()
     if not ta or not tb or ta[0] != tb[0]:
         return False
-    short, long = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
-    return all(_token_covered(t, long) for t in short[1:])
+    def covers(short: list[str], long: list[str]) -> bool:
+        return all(_token_covered(t, long) for t in short[1:])
+
+    if len(ta) == len(tb):  # either may be the abbreviated one
+        return covers(ta, tb) or covers(tb, ta)
+    return covers(ta, tb) if len(ta) < len(tb) else covers(tb, ta)
 
 
 def resolve_fund(session: Session, raw_name: str, **attrs) -> Fund:
@@ -194,9 +198,9 @@ def resolve_fund(session: Session, raw_name: str, **attrs) -> Fund:
     candidates = {a.fund_id for a in session.scalars(select(FundAlias)) if names_match(key, a.alias_key)}
     fund = session.get(Fund, candidates.pop()) if len(candidates) == 1 else None
     if fund is None:
-        fund = session.scalar(select(Fund).where(Fund.name == raw_name.strip()))
+        fund = session.scalar(select(Fund).where(Fund.name == display_name(raw_name)))
     if fund is None:
-        fund = Fund(name=raw_name.strip())
+        fund = Fund(name=display_name(raw_name))
         session.add(fund)
         session.flush()
     session.add(FundAlias(alias_key=key, raw_name=raw_name.strip(), fund_id=fund.id))
@@ -205,14 +209,33 @@ def resolve_fund(session: Session, raw_name: str, **attrs) -> Fund:
     return _fill(fund, attrs)
 
 
-def _name_quality(raw: str, key: str) -> tuple[int, int]:
-    # More distinct words is more descriptive ("Aster Multi-Strategy Fund" over "Aster Multi-Strat");
-    # on a tie, the shorter raw string carries less share-class/legal noise.
-    return len(set(key.split())), -len(raw)
+_DISPLAY_NOISE = re.compile(
+    r"(\s*[-–,]\s*class\b.*$)|(\s*\((?:[a-z]|class [a-z0-9]+)\)\s*$)|"
+    r"(,?\s*\b(?:l\.?p\.?|ltd\.?|limited|llc|inc\.?)\s*$)",
+    re.IGNORECASE,
+)
+
+
+def display_name(raw: str) -> str:
+    """'Northbrook Global Macro Fund Ltd - Class A USD' -> 'Northbrook Global Macro Fund'."""
+    name = raw.strip()
+    for _ in range(3):
+        cleaned = _DISPLAY_NOISE.sub("", name).strip(" ,-")
+        if cleaned == name:
+            break
+        name = cleaned
+    return name or raw.strip()
+
+
+def _name_quality(raw: str, key: str) -> tuple[int, int, int]:
+    # More words, then longer words (unabbreviated: "Strategy" beats "Strat"),
+    # then the shorter string (less legal or share-class noise).
+    return len(set(key.split())), len(key), -len(raw)
 
 
 def _maybe_rename(session: Session, fund: Fund, raw: str, key: str) -> None:
     """Display the most descriptive name seen so far, whichever document arrived first."""
+    raw = display_name(raw)
     if raw == fund.name:
         return
     if _name_quality(raw, key) > _name_quality(fund.name, alias_key(fund.name)):
