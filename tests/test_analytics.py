@@ -145,3 +145,12 @@ def test_derived_metrics_match_ground_truth_end_to_end(db):
     d = score_derived(gt)["summary"]
     assert d["checks"] > 100 and d["correct"] == d["checks"]
     assert d["funds_missing_from_compare"] == []
+
+
+def test_cite_strings_list_only_contiguous_runs_and_parse_back():
+    from docintel.query import cite, cited_ids
+
+    ids = [15, 16, 17, 24, 262, 263, 300]
+    s = cite(ids)
+    assert s == "[F15-F17, F24, F262-F263, F300]"
+    assert cited_ids(f"computed {s}, reported [F26]") == set(ids) | {26}

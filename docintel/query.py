@@ -272,6 +272,31 @@ def _fmt_stats(st: dict) -> dict:
     return out
 
 
+def cite(ids) -> str:
+    """Fact ids as a citation the model copies verbatim: contiguous runs only, e.g. [F15-F24, F262-F271]."""
+    ids = sorted({int(i) for i in ids})
+    if not ids:
+        return ""
+    runs, start, prev = [], ids[0], ids[0]
+    for i in ids[1:] + [None]:
+        if i is not None and i == prev + 1:
+            prev = i
+            continue
+        runs.append(f"F{start}" if start == prev else f"F{start}-F{prev}")
+        if i is not None:
+            start = prev = i
+    return "[" + ", ".join(runs) + "]"
+
+
+def cited_ids(text: str) -> set[int]:
+    """Every fact id an answer cites, expanding ranges like [F15-F24, F30]."""
+    out: set[int] = set()
+    for block in re.findall(r"\[([^\]]*F\d+[^\]]*)\]", text):
+        for a, b in re.findall(r"F(\d+)(?:\s*[-–]\s*F?(\d+))?", block):
+            out.update(range(int(a), int(b) + 1) if b else [int(a)])
+    return out
+
+
 def _period(p: str | None) -> pd.Period | None:
     if not p:
         return None
@@ -318,8 +343,8 @@ def tool_fund_scorecard(fund: str, start: str | None = None, end: str | None = N
         "window": [str(run.index.min()), str(run.index.max())] if len(run) else None,
         "gaps_before_window": an.gaps(r) or None,
         **_fmt_stats(an.stats(run)),
-        "method": "computed in code from the monthly returns listed in source_fact_ids; rf = 0",
-        "source_fact_ids": used.astype(int).tolist(),
+        "method": "computed in code from the monthly returns in cite; rf = 0",
+        "cite": cite(used),
     }
     if len(run) < an.MIN_MONTHS:
         data["note"] = f"only {len(run)} consecutive months; annualized statistics need at least {an.MIN_MONTHS}"
@@ -352,7 +377,7 @@ def tool_compare_funds(funds: list[str] | None = None, start: str | None = None,
             excluded.append({"fund": x.fund, "reason": "missing months in the window", "missing_months": missing})
             continue
         rows.append({"fund": x.fund, "share_class": x.share_class or None, **_fmt_stats(an.stats(r)),
-                     "source_fact_count": len(ids), "source_fact_ids": ids.astype(int).tolist()})
+                     "source_fact_count": len(ids), "cite": cite(ids)})
         all_ids += ids.astype(int).tolist()
     key = sort_by if rows and sort_by in rows[0] else "sharpe_ratio"
     rows.sort(key=lambda d: (d.get(key) is None, -(d.get(key) or 0)))
@@ -381,7 +406,7 @@ def tool_correlation(funds: list[str] | None = None, start: str | None = None, e
             common = ra.index.intersection(rb.index)
             pair_ids = a.fact_ids[common].astype(int).tolist() + b.fact_ids[common].astype(int).tolist()
             pairs.append({"fund_a": a.fund, "fund_b": b.fund, "correlation": None if c is None else round(c, 3),
-                          "source_fact_ids": pair_ids if c is not None else [],
+                          "cite": cite(pair_ids) if c is not None else "",
                           "months": n, **({"window": [str(common.min()), str(common.max())]} if n else {}),
                           **({"note": f"needs at least {an.MIN_MONTHS} common months"} if c is None else {})})
             ids += pair_ids
@@ -444,8 +469,8 @@ def tool_reported_vs_computed(funds: list[str] | None = None, include_unreviewed
         row = {
             "fund": x.fund, "metric": f.metric, "as_of": f.period_end.isoformat(),
             "reported": round(float(f.value), 6), "reported_display": format_value(f.metric, float(f.value)),
-            "reported_fact_id": int(f.fact_id),
-            "computed": round(val, 6), "difference": round(diff, 6),
+            "reported_fact_id": int(f.fact_id), "reported_cite": f"[F{int(f.fact_id)}]",
+            "computed": round(val, 6), "computed_cite": cite(x.fact_ids[r.index]), "difference": round(diff, 6),
             "months_used": len(r), "window": [str(r.index.min()), str(r.index.max())],
             "consistent": abs(diff) <= tol,
         }
@@ -613,8 +638,9 @@ compound_return of the monthly returns from January through that month: compute 
 - When a question names a month without a year, assume the most recent such month in the data.
 - Derived statistics (Sharpe, volatility, drawdown, correlation...) come only from fund_scorecard, compare_funds, \
 correlation or reported_vs_computed. Say they are computed, give the window and number of months, e.g. \
-"computed from 22 monthly returns, 2025-01 to 2026-10", and cite the result's source_fact_ids compactly \
-as a range of the lowest and highest id, like [F136-F158]. If the user asks for a figure the manager reports, \
+"computed from 22 monthly returns, 2025-01 to 2026-10", and cite it by copying the \
+result's "cite" (or "computed_cite") string exactly as given, e.g. [F15-F24, F262-F271]. Never build id ranges \
+yourself, and never cite a reported figure's id for a computed one. If the user asks for a figure the manager reports, \
 give the reported value (get_values) first and cite it; add the computed one only as a cross-check.
 - To compare funds over time, use compare_funds so every fund covers the same months, and name any excluded funds.
 - If a metric is not something these tools provide (for example beta to a market index, IRR, net-of-fee \
@@ -666,7 +692,7 @@ def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> 
             except TypeError as e:
                 result, is_error = ToolResult({"error": f"bad arguments: {e}"}), True
             (derived if tu.name in DERIVED_TOOLS else cited).extend(result.fact_ids)
-            trace.append({"tool": tu.name, "input": tu.input, "output": result.data})
+            trace.append({"tool": tu.name, "input": tu.input, "output": result.data, "fact_ids": result.fact_ids})
             results.append(
                 {"type": "tool_result", "tool_use_id": tu.id, "content": json.dumps(result.data, default=str), "is_error": is_error}
             )

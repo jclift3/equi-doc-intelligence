@@ -80,7 +80,7 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 69 tests in ~10s, no API key needed
+make test                     # 70 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$0.50)
 make sync FOLDER=<id|url>     # one headless Drive sync pass

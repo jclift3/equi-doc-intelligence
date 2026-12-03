@@ -282,20 +282,23 @@ def grade(g: dict, text: str) -> bool:
 
 
 def score_qa(gt: dict) -> dict:
-    from docintel.query import ask
+    from docintel.query import ask, cited_ids
 
     rows = []
     for g in gold_questions(gt):
         t0 = time.perf_counter()
         try:
             a = ask(g["q"])
-            text, cost, cites = a.text, a.cost_usd, len(a.fact_ids)
+            text, cost, cites, trace = a.text, a.cost_usd, len(a.fact_ids), a.trace
         except Exception as e:  # report, don't crash the run
-            text, cost, cites = f"ERROR {e}", 0.0, 0
-        rows.append({"question": g["q"], "correct": grade(g, text), "cited_facts": cites,
+            text, cost, cites, trace = f"ERROR {e}", 0.0, 0, []
+        returned = {i for t in trace for i in t.get("fact_ids", [])}
+        bad_cites = sorted(cited_ids(text) - returned)
+        rows.append({"question": g["q"], "correct": grade(g, text), "cited_facts": cites, "uncited_ids": bad_cites[:20],
                      "cost_usd": round(cost, 4), "latency_s": round(time.perf_counter() - t0, 1), "answer": text})
     n = sum(r["correct"] for r in rows)
     return {"summary": {"questions": len(rows), "correct": n, "accuracy": round(n / len(rows), 4),
+                        "answers_citing_ids_no_tool_returned": sum(bool(r["uncited_ids"]) for r in rows),
                         "cost_usd": round(sum(r["cost_usd"] for r in rows), 4)}, "rows": rows}
 
 
@@ -447,7 +450,8 @@ def to_markdown(run: dict) -> str:
             lines += [f"| {r['scope']} | {r['fund']} | {r['metric']} | {r['expected']} | {r['got']} |" for r in bad[:40]]
     if "qa" in run:
         q = run["qa"]["summary"]
-        lines += ["", "## Question answering", "", f"Accuracy: {q['correct']}/{q['questions']} ({q['accuracy']:.0%}), cost ${q['cost_usd']}", "",
+        lines += ["", "## Question answering", "", f"Accuracy: {q['correct']}/{q['questions']} ({q['accuracy']:.0%}), cost ${q['cost_usd']}. "
+                  f"Answers citing an id no tool returned: {q.get('answers_citing_ids_no_tool_returned', 'n/a')}", "",
                   "| question | correct | cited facts | answer |", "|---|---|---|---|"]
         for r in run["qa"]["rows"]:
             ans = r["answer"].replace("\n", " ")[:300]
