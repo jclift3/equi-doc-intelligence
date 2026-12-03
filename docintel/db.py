@@ -1,0 +1,185 @@
+"""Persistence. SQLite by default; any SQLAlchemy URL works (Postgres, BigQuery dialect)."""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import date, datetime, timezone
+from typing import Iterator
+
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    event,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
+
+from .config import settings
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Document(Base):
+    """One source file version. (source, source_id, content_hash) makes ingestion idempotent."""
+
+    __tablename__ = "documents"
+    __table_args__ = (UniqueConstraint("source", "source_id", "content_hash"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(32))  # gdrive | local | upload
+    source_id: Mapped[str] = mapped_column(String(256))  # Drive file id or path
+    name: Mapped[str] = mapped_column(String(512))
+    mime_type: Mapped[str] = mapped_column(String(128))
+    content_hash: Mapped[str] = mapped_column(String(64), index=True)
+    source_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # pending -> processing -> processed | needs_review | failed | skipped | superseded
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
+    doc_type: Mapped[str | None] = mapped_column(String(64))
+    as_of_date: Mapped[date | None] = mapped_column(Date)
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    has_text_layer: Mapped[bool] = mapped_column(default=True)
+    text: Mapped[str | None] = mapped_column(Text)  # page-delimited plain text, for grounding + search
+    error: Mapped[str | None] = mapped_column(Text)
+    raw_bytes_path: Mapped[str | None] = mapped_column(String(1024))
+
+    facts: Mapped[list["Fact"]] = relationship(back_populates="document", cascade="all, delete-orphan")
+    runs: Mapped[list["ExtractionRun"]] = relationship(back_populates="document", cascade="all, delete-orphan")
+
+
+class ExtractionRun(Base):
+    """Every LLM call made for a document: model, prompt version, raw output, cost. The audit trail."""
+
+    __tablename__ = "extraction_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    step: Mapped[str] = mapped_column(String(32))  # classify | extract | csv_mapping | escalate
+    model: Mapped[str] = mapped_column(String(64))
+    prompt_version: Mapped[str] = mapped_column(String(32))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[float | None] = mapped_column(Float)
+    output: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+
+    document: Mapped[Document] = relationship(back_populates="runs")
+
+
+class Fund(Base):
+    __tablename__ = "funds"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(256), unique=True)
+    manager: Mapped[str | None] = mapped_column(String(256))
+    strategy: Mapped[str | None] = mapped_column(String(128))
+    base_currency: Mapped[str | None] = mapped_column(String(8))
+
+    aliases: Mapped[list["FundAlias"]] = relationship(back_populates="fund", cascade="all, delete-orphan")
+
+
+class FundAlias(Base):
+    """Raw names seen in documents, mapped to a canonical fund. Reviewer merges update this."""
+
+    __tablename__ = "fund_aliases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alias_key: Mapped[str] = mapped_column(String(256), unique=True)  # normalized form
+    raw_name: Mapped[str] = mapped_column(String(256))
+    fund_id: Mapped[int] = mapped_column(ForeignKey("funds.id"), index=True)
+
+    fund: Mapped[Fund] = relationship(back_populates="aliases")
+
+
+class Fact(Base):
+    """One normalized data point with its provenance and validation outcome."""
+
+    __tablename__ = "facts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    fund_id: Mapped[int] = mapped_column(ForeignKey("funds.id"), index=True)
+    share_class: Mapped[str | None] = mapped_column(String(64))
+    metric: Mapped[str] = mapped_column(String(64), index=True)
+    period_end: Mapped[date] = mapped_column(Date, index=True)
+    value: Mapped[float] = mapped_column(Float)  # normalized
+    currency: Mapped[str | None] = mapped_column(String(8))
+    is_estimate: Mapped[bool] = mapped_column(default=False)
+    value_as_printed: Mapped[str] = mapped_column(String(64))
+    source_quote: Mapped[str] = mapped_column(Text)
+    page: Mapped[int | None] = mapped_column(Integer)
+    # accepted | needs_review | rejected
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    checks: Mapped[dict] = mapped_column(JSON, default=dict)  # check name -> {"ok": bool, "detail": str}
+    reviewed_by_human: Mapped[bool] = mapped_column(default=False)
+    extraction_run_id: Mapped[int | None] = mapped_column(ForeignKey("extraction_runs.id"))
+
+    document: Mapped[Document] = relationship(back_populates="facts")
+    fund: Mapped[Fund] = relationship()
+
+
+class SyncState(Base):
+    __tablename__ = "sync_state"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str | None] = mapped_column(Text)
+
+
+engine = create_engine(settings.database_url, future=True)
+
+if engine.dialect.name == "sqlite":
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_conn, _):  # pragma: no cover - trivial
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")  # UI reads while the sync worker writes
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.close()
+
+
+SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+
+def init_db() -> None:
+    Base.metadata.create_all(engine)
+
+
+@contextmanager
+def session_scope() -> Iterator[Session]:
+    session = SessionLocal()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+def get_state(session: Session, key: str) -> str | None:
+    row = session.get(SyncState, key)
+    return row.value if row else None
+
+
+def set_state(session: Session, key: str, value: str | None) -> None:
+    row = session.get(SyncState, key)
+    if row is None:
+        session.add(SyncState(key=key, value=value))
+    else:
+        row.value = value

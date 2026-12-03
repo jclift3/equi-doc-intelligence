@@ -1,0 +1,430 @@
+"""Generate a messy, realistic corpus of fund documents with exact ground truth.
+
+Every number printed in a document is recorded in ground_truth.json at the moment
+it is printed, so evals compare against what a perfect extractor *could* see.
+
+The corpus is deliberately inconsistent, the way real manager reporting is:
+  * monthly-return grids, MTD/QTD/YTD summaries, prose letters, bps tables
+  * share classes, gross-vs-net and benchmark distractors
+  * European number formats and day-first dates
+  * estimates later replaced by final numbers
+  * the same fund under several names
+  * a scanned PDF with no text layer, and a non-financial document
+
+    python -m evals.generate_corpus [out_dir]
+"""
+
+from __future__ import annotations
+
+import calendar
+import json
+import random
+import sys
+from dataclasses import asdict, dataclass
+from datetime import date
+from pathlib import Path
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "corpus"
+MONTHS = [(2025, m) for m in range(1, 13)] + [(2026, m) for m in range(1, 11)]
+ABBR = [calendar.month_abbr[m] for m in range(1, 13)]
+STYLES = getSampleStyleSheet()
+
+
+def month_end(y: int, m: int) -> date:
+    return date(y, m, calendar.monthrange(y, m)[1])
+
+
+# --------------------------------------------------------------------------- #
+# Funds and their "true" monthly returns (rounded to what gets printed)
+# --------------------------------------------------------------------------- #
+
+FUNDS = {
+    "northbrook": dict(name="Northbrook Global Macro Fund", manager="Northbrook Capital", strategy="Global Macro", mu=0.007, sd=0.022),
+    "halcyon_a": dict(name="Halcyon Credit Opportunities Fund", manager="Halcyon Partners", strategy="Credit", mu=0.006, sd=0.009),
+    "meridian": dict(name="Meridian Equity Long/Short Fund", manager="Meridian Asset Management", strategy="Equity Long/Short", mu=0.008, sd=0.028),
+    "cobalt": dict(name="Cobalt Systematic Trend Program", manager="Cobalt Quantitative", strategy="Managed Futures", mu=0.005, sd=0.03),
+    "aster": dict(name="Aster Multi-Strategy Fund", manager="Aster Capital", strategy="Multi-Strategy", mu=0.0065, sd=0.011),
+    "juniper": dict(name="Juniper Healthcare Opportunities Fund", manager="Juniper Life Sciences Partners", strategy="Equity Sector", mu=0.009, sd=0.035),
+    "larkspur": dict(name="Larkspur Relative Value Fund", manager="Larkspur Advisors", strategy="Relative Value", mu=0.004, sd=0.006),
+}
+rng = random.Random(20261203)
+RET: dict[str, dict[tuple[int, int], float]] = {}
+for key, f in FUNDS.items():
+    RET[key] = {ym: round(rng.gauss(f["mu"], f["sd"]) * 100, 2) for ym in MONTHS}  # percent, 2dp
+# Institutional class: same book, lower fees -> a few bps better each month.
+RET["halcyon_i"] = {ym: round(v + 0.04, 2) for ym, v in RET["halcyon_a"].items()}
+CANONICAL = {k: f["name"] for k, f in FUNDS.items()}
+CANONICAL["halcyon_i"] = FUNDS["halcyon_a"]["name"]
+SHARE_CLASS = {"halcyon_a": "Class A", "halcyon_i": "Class I"}
+
+
+def ytd(key: str, y: int, through: int) -> float:
+    acc = 1.0
+    for m in range(1, through + 1):
+        acc *= 1 + RET[key][(y, m)] / 100
+    return round((acc - 1) * 100, 2)
+
+
+def qtd(key: str, y: int, m: int) -> float:
+    start = 3 * ((m - 1) // 3) + 1
+    acc = 1.0
+    for mm in range(start, m + 1):
+        acc *= 1 + RET[key][(y, mm)] / 100
+    return round((acc - 1) * 100, 2)
+
+
+# --------------------------------------------------------------------------- #
+# Ground truth recorder
+# --------------------------------------------------------------------------- #
+
+
+@dataclass
+class Truth:
+    fund: str
+    share_class: str | None
+    metric: str
+    period_end: str
+    value: float  # normalized: returns as decimal fraction, amounts in units
+    is_estimate: bool = False
+
+
+GT: dict[str, dict] = {}
+
+
+def doc(name: str, doc_type: str, expect_financial: bool = True, scanned: bool = False) -> list[Truth]:
+    GT[name] = {"doc_type": doc_type, "financial": expect_financial, "scanned": scanned, "facts": []}
+    return GT[name]["facts"]
+
+
+def t_ret(facts, key, metric, y, m, pct, est=False):
+    facts.append(Truth(CANONICAL[key], SHARE_CLASS.get(key), metric, month_end(y, m).isoformat(), round(pct / 100, 8), est))
+
+
+def t_amt(facts, key, metric, d: date, amount):
+    facts.append(Truth(CANONICAL[key], SHARE_CLASS.get(key), metric, d.isoformat(), float(amount)))
+
+
+def fmt(v: float, paren=False, sign=False) -> str:
+    if paren and v < 0:
+        return f"({abs(v):.2f})"
+    return f"{v:+.2f}" if sign else f"{v:.2f}"
+
+
+def eu(v: float, dp=2) -> str:
+    s = f"{v:,.{dp}f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def table(data, col_widths=None, header=True, font=8):
+    t = Table(data, colWidths=col_widths)
+    style = [("FONTSIZE", (0, 0), (-1, -1), font), ("GRID", (0, 0), (-1, -1), 0.25, colors.grey)]
+    if header:
+        style += [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f3a5f")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white)]
+    t.setStyle(TableStyle(style))
+    return t
+
+
+def build_pdf(path: Path, story) -> None:
+    SimpleDocTemplate(str(path), pagesize=LETTER, leftMargin=40, rightMargin=40, topMargin=40, bottomMargin=40).build(story)
+
+
+P = lambda text, style="BodyText": Paragraph(text, STYLES[style])  # noqa: E731
+
+
+# --------------------------------------------------------------------------- #
+# Document templates
+# --------------------------------------------------------------------------- #
+
+
+def northbrook_factsheet(y: int, m: int, fname: str) -> None:
+    """Classic monthly grid with accounting negatives, AUM in bn, a benchmark distractor."""
+    facts = doc(fname, "fund_factsheet")
+    asof = month_end(y, m)
+    aum = round(1.10 + 0.02 * m, 2)
+    story = [
+        P("NORTHBROOK CAPITAL", "Title"),
+        P(f"Northbrook Global Macro Fund Ltd - Class A USD &nbsp;&nbsp; Monthly Factsheet, {calendar.month_name[m]} {y}", "Heading2"),
+        P("Investment objective: absolute returns from discretionary macro positioning across rates, FX and commodities."),
+        P(f"Fund assets: ${aum:.2f}bn as at {asof.strftime('%d %B %Y')} &nbsp;|&nbsp; Management fee 1.50% &nbsp;|&nbsp; Incentive fee 20%"),
+        Spacer(1, 8),
+        P("Net Performance (%) - negative figures shown in parentheses", "Heading3"),
+    ]
+    t_amt(facts, "northbrook", "fund_aum", asof, aum * 1e9)
+    facts.append(Truth(CANONICAL["northbrook"], None, "management_fee_rate", asof.isoformat(), 0.015))
+    facts.append(Truth(CANONICAL["northbrook"], None, "performance_fee_rate", asof.isoformat(), 0.20))
+    rows = [["Year", *ABBR, "YTD"]]
+    for yy in (2025, 2026):
+        last = 12 if yy < y else m
+        row = [str(yy)]
+        for mm in range(1, 13):
+            if mm <= last:
+                v = RET["northbrook"][(yy, mm)]
+                row.append(fmt(v, paren=True))
+                t_ret(facts, "northbrook", "monthly_return", yy, mm, v)
+            else:
+                row.append("")
+        yv = ytd("northbrook", yy, last)
+        row.append(fmt(yv, paren=True))
+        t_ret(facts, "northbrook", "ytd_return", yy, last, yv)
+        rows.append(row)
+    story.append(table(rows, font=7))
+    story += [
+        Spacer(1, 10),
+        P("Benchmark comparison", "Heading3"),
+        table([["Index", "MTD", "YTD"], ["MSCI World (USD)", "1.12", "14.80"], ["Bloomberg Global Agg", "(0.31)", "3.05"]]),
+        Spacer(1, 10),
+        P("Commentary: Positioning in front-end rates and a long yen view drove results. "
+          "Risk was reduced into month end ahead of central bank meetings."),
+        P("Northbrook Capital LLC. Past performance is not indicative of future results.", "Italic"),
+    ]
+    build_pdf(OUT / fname, story)
+
+
+def halcyon_report(y: int, m: int, fname: str) -> None:
+    """Two share classes, MTD/QTD/YTD summary, AUM in 'mm'."""
+    facts = doc(fname, "performance_report")
+    asof = month_end(y, m)
+    aum = round(380 + 6.5 * m, 1)
+    story = [
+        P("Halcyon Partners", "Title"),
+        P(f"Halcyon Credit Opportunities Fund, L.P. &mdash; Performance Report as of {asof.strftime('%m/%d/%Y')}", "Heading2"),
+        P(f"Strategy AUM: USD {aum}mm. Returns are net of all fees and expenses unless noted."),
+        Spacer(1, 6),
+    ]
+    t_amt(facts, "halcyon_a", "fund_aum", asof, aum * 1e6)
+    facts[-1].share_class = None
+    rows = [["Share Class", "MTD", "QTD", "YTD", "Gross MTD"]]
+    for key in ("halcyon_a", "halcyon_i"):
+        mtd, q, yv = RET[key][(y, m)], qtd(key, y, m), ytd(key, y, m)
+        rows.append([SHARE_CLASS[key], f"{mtd:.2f}%", f"{q:.2f}%", f"{yv:.2f}%", f"{mtd + 0.11:.2f}%"])
+        t_ret(facts, key, "monthly_return", y, m, mtd)
+        t_ret(facts, key, "qtd_return", y, m, q)
+        t_ret(facts, key, "ytd_return", y, m, yv)
+    story += [table(rows), Spacer(1, 10), P("Portfolio characteristics", "Heading3"),
+              table([["Metric", "Value"], ["Number of issuers", "64"], ["Average price", "91.4"], ["Gross leverage", "1.3x"]]),
+              Spacer(1, 10),
+              P("The portfolio benefited from tighter spreads in stressed telecom and a successful restructuring "
+                "exit. We continue to see opportunity in private credit secondaries.")]
+    build_pdf(OUT / fname, story)
+
+
+def meridian_letter(y: int, m: int, fname: str) -> None:
+    """Prose only, two pages, gross-vs-net and index distractors."""
+    facts = doc(fname, "investor_letter")
+    mtd, yv = RET["meridian"][(y, m)], ytd("meridian", y, m)
+    gross = mtd + 0.22
+    t_ret(facts, "meridian", "monthly_return", y, m, mtd)
+    t_ret(facts, "meridian", "ytd_return", y, m, yv)
+    word = "returned" if mtd >= 0 else "lost"
+    story = [
+        P("Meridian Asset Management", "Title"),
+        P(f"{calendar.month_name[m]} {y} Investor Letter", "Heading2"),
+        P("Dear Partners,"),
+        P(f"The Meridian Equity Long/Short Fund {word} {abs(mtd):.2f}% net of fees in {calendar.month_name[m]} "
+          f"(gross return of {gross:.2f}%), bringing year-to-date performance to {yv:+.2f}%. For context, the "
+          f"S&amp;P 500 returned 2.30% over the month and the HFRI Equity Hedge index returned 0.85%."),
+        P("Our long book was led by industrials and semiconductor equipment, while our short book in consumer "
+          "discretionary detracted as heavily shorted names rallied. Net exposure ended the month at 38% and gross "
+          "exposure at 182%."),
+        PageBreak(),
+        P("Outlook", "Heading3"),
+        P("We expect dispersion to remain elevated into earnings season and have added to pair trades in software. "
+          "As always, we welcome your questions."),
+        P("Sincerely,<br/>The Meridian Investment Team"),
+    ]
+    build_pdf(OUT / fname, story)
+
+
+def cobalt_factsheet(y: int, m: int, fname: str) -> None:
+    """Returns in basis points; trailing 12-month table; annualized stats."""
+    facts = doc(fname, "fund_factsheet")
+    story = [P("COBALT QUANTITATIVE", "Title"),
+             P(f"Cobalt Systematic Trend Program &mdash; {calendar.month_abbr[m]} {y} Final", "Heading2"),
+             P("All performance figures in basis points (bps), net of fees."),
+             Spacer(1, 6)]
+    idx = MONTHS.index((y, m))
+    trailing = MONTHS[idx - 11: idx + 1]
+    rows = [["Month", "Net (bps)"]]
+    for yy, mm in trailing:
+        bps = round(RET["cobalt"][(yy, mm)] * 100)
+        rows.append([f"{calendar.month_abbr[mm]}-{str(yy)[2:]}", str(bps)])
+        facts.append(Truth(CANONICAL["cobalt"], None, "monthly_return", month_end(yy, mm).isoformat(), bps / 10000))
+    story += [table(rows), Spacer(1, 8),
+              P("Risk statistics (since inception, annualized): volatility 11.8%, Sharpe ratio 0.64, maximum drawdown -14.2%.")]
+    asof = month_end(y, m).isoformat()
+    facts += [Truth(CANONICAL["cobalt"], None, "annualized_volatility", asof, 0.118),
+              Truth(CANONICAL["cobalt"], None, "sharpe_ratio", asof, 0.64),
+              Truth(CANONICAL["cobalt"], None, "max_drawdown", asof, -0.142)]
+    build_pdf(OUT / fname, story)
+
+
+def cobalt_estimate_email(y: int, m: int, fname: str) -> None:
+    """HTML email with an *estimate* that differs from the later final figure."""
+    facts = doc(fname, "performance_report")
+    est = round(RET["cobalt"][(y, m)] + 0.12, 2)
+    t_ret(facts, "cobalt", "monthly_return", y, m, est, est=True)
+    html = f"""<html><head><title>Cobalt Trend - {calendar.month_name[m]} {y} estimate</title></head><body>
+<p>Hi all,</p>
+<p>Please find below our <b>estimated</b> performance for {calendar.month_name[m]} {y}. Final numbers follow with the factsheet.</p>
+<table border="1"><tr><th>Program</th><th>Est. Month</th><th>Est. YTD</th></tr>
+<tr><td>Cobalt Systematic Trend</td><td>{est:+.2f}%</td><td>n/a</td></tr></table>
+<p>Gains came mainly from short bond and long gold positions.</p>
+<p>Best,<br>Cobalt Investor Relations</p></body></html>"""
+    (OUT / fname).write_text(html)
+
+
+def aster_statement(y: int, m: int, fname: str, opening: float) -> float:
+    """Capital account statement in EUR, European number formatting, roll-forward."""
+    facts = doc(fname, "account_statement")
+    r = RET["aster"][(y, m)]
+    subs = 250_000.00 if m % 2 == 0 else 0.0
+    reds = 0.0 if m % 2 == 0 else 120_000.00
+    pnl = round((opening + subs - reds) * r / 100, 2)
+    closing = round(opening + subs - reds + pnl, 2)
+    me = month_end(y, m)
+    first = date(y, m, 1)
+    story = [P("Aster Capital &mdash; Aster Multi-Strategy Fund (Cayman) Ltd", "Heading2"),
+             P(f"Kapitalkontoauszug / Capital Account Statement &nbsp; Periode: {first.strftime('%d.%m.%Y')} &ndash; {me.strftime('%d.%m.%Y')}"),
+             P("Investor: Equi Fund I LP &nbsp;&nbsp; Currency: EUR"),
+             Spacer(1, 8),
+             table([["Position", "EUR"],
+                    ["Opening balance", eu(opening)],
+                    ["Subscriptions", eu(subs)],
+                    ["Redemptions", eu(reds)],
+                    ["Net P&L (after fees)", eu(pnl)],
+                    ["Closing balance", eu(closing)],
+                    ["Net return for the period", f"{eu(r)} %"]], col_widths=[220, 140]),
+             Spacer(1, 8),
+             P("Administered by Corvid Fund Services. Please report discrepancies within 30 days.", "Italic")]
+    for metric, val, d in [("beginning_balance", opening, first), ("contributions", subs, me), ("withdrawals", reds, me),
+                           ("net_pnl", pnl, me), ("ending_balance", closing, me)]:
+        t_amt(facts, "aster", metric, d, val)
+    t_ret(facts, "aster", "monthly_return", y, m, r)
+    build_pdf(OUT / fname, story)
+    return closing
+
+
+def long_csv(fname: str) -> None:
+    """Long format, decimal-fraction returns, AUM column, a name variant for Northbrook."""
+    facts = doc(fname, "performance_report")
+    lines = ["as_of_date,fund_name,net_return,aum_usd"]
+    names = {"juniper": "Juniper Healthcare Opportunities Fund", "larkspur": "Larkspur Relative Value Fund LP",
+             "northbrook": "Northbrook Global Macro Fund Ltd"}
+    for yy, mm in MONTHS[12:]:
+        for key, nm in names.items():
+            r = RET[key][(yy, mm)] / 100
+            aum = 250_000_000 + 1_000_000 * mm if key != "northbrook" else ""
+            lines.append(f"{month_end(yy, mm).isoformat()},{nm},{r:.4f},{aum}")
+            facts.append(Truth(CANONICAL[key], None, "monthly_return", month_end(yy, mm).isoformat(), round(r, 8)))
+            if aum:
+                facts.append(Truth(CANONICAL[key], None, "fund_aum", month_end(yy, mm).isoformat(), float(aum)))
+    (OUT / fname).write_text("\n".join(lines) + "\n")
+
+
+def wide_csv(fname: str) -> None:
+    """Funds as columns, day-first dates, percent strings, abbreviated names."""
+    facts = doc(fname, "performance_report")
+    cols = {"halcyon_a": "Halcyon Credit Opp. (A)", "meridian": "Meridian L/S", "aster": "Aster Multi-Strat"}
+    lines = ["Month;" + ";".join(cols.values())]
+    for yy, mm in MONTHS[12:]:
+        cells = []
+        for key in cols:
+            v = RET[key][(yy, mm)]
+            cells.append(f"{v:.2f}%")
+            facts.append(Truth(CANONICAL[key], None, "monthly_return", month_end(yy, mm).isoformat(), round(v / 100, 8)))
+        lines.append(f"{month_end(yy, mm).strftime('%d/%m/%Y')};" + ";".join(cells))
+    (OUT / fname).write_text("\n".join(lines) + "\n")
+
+
+def months_wide_csv(fname: str) -> None:
+    """Months as columns for 2025, percent numbers without a % sign, a YTD column to ignore."""
+    facts = doc(fname, "performance_report")
+    keys = {"juniper": "Juniper Healthcare Opps", "larkspur": "Larkspur RV", "cobalt": "Cobalt Trend"}
+    header = ["Fund"] + [f"{a}-25" for a in ABBR] + ["2025"]
+    lines = [",".join(header)]
+    for key, nm in keys.items():
+        vals = []
+        for mm in range(1, 13):
+            v = RET[key][(2025, mm)]
+            vals.append(f"{v:.2f}")
+            facts.append(Truth(CANONICAL[key], None, "monthly_return", month_end(2025, mm).isoformat(), round(v / 100, 8)))
+        # The trailing "2025" column is a full-year figure; a column mapping cannot express it,
+        # so it is not ground truth. Mapping it as a month must be caught by validation.
+        lines.append(",".join([f'"{nm}"', *vals, f"{ytd(key, 2025, 12):.2f}"]))
+    (OUT / fname).write_text("\n".join(lines) + "\n")
+
+
+def halcyon_flash_eml(y: int, m: int, fname: str) -> None:
+    facts = doc(fname, "performance_report")
+    est = round(RET["halcyon_a"][(y, m)] - 0.05, 2)
+    t_ret(facts, "halcyon_a", "monthly_return", y, m, est, est=True)
+    body = f"""<html><body><p>Halcyon Credit Opportunities Fund &ndash; flash estimate</p>
+<table><tr><td>Class A est. net return, {calendar.month_name[m]} {y}</td><td>{est:.2f}%</td></tr></table>
+<p>Final figures will be published with the monthly report.</p></body></html>"""
+    eml = (
+        "From: ir@halcyon-partners.example\nTo: research@equi.example\n"
+        f"Subject: Halcyon flash - {calendar.month_abbr[m]} {y}\nMIME-Version: 1.0\n"
+        "Content-Type: text/html; charset=utf-8\n\n" + body
+    )
+    (OUT / fname).write_text(eml)
+
+
+def party_flyer(fname: str) -> None:
+    doc(fname, "other", expect_financial=False)
+    build_pdf(OUT / fname, [P("Holiday Party!", "Title"), P("Join us Friday December 18 at 6pm on the 12th floor. "
+                                                            "RSVP to the office manager. Ugly sweaters encouraged.")])
+
+
+def scan(src: Path, dst: Path) -> None:
+    """Rasterize a PDF so it has no text layer, like a scanned statement."""
+    import pdfplumber
+
+    with pdfplumber.open(src) as pdf:
+        images = [p.to_image(resolution=110).original.convert("L").convert("RGB") for p in pdf.pages]
+    images[0].save(dst, save_all=True, append_images=images[1:])
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for p in OUT.glob("*"):
+        p.unlink()
+    northbrook_factsheet(2026, 9, "Northbrook_GM_Factsheet_Sep2026.pdf")
+    northbrook_factsheet(2026, 10, "Northbrook_GM_Factsheet_Oct2026.pdf")
+    halcyon_report(2026, 9, "Halcyon_COF_Performance_2026-09.pdf")
+    halcyon_report(2026, 10, "Halcyon_COF_Performance_2026-10.pdf")
+    halcyon_flash_eml(2026, 10, "Halcyon flash Oct 2026.eml")
+    meridian_letter(2026, 8, "Meridian_Letter_August_2026.pdf")
+    meridian_letter(2026, 9, "Meridian_Letter_September_2026.pdf")
+    cobalt_estimate_email(2026, 10, "Cobalt_Trend_Oct26_estimate.html")
+    cobalt_factsheet(2026, 10, "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf")
+    bal = aster_statement(2026, 9, "Aster_CapitalAccount_202609.pdf", 2_345_678.90)
+    aster_statement(2026, 10, "Aster_CapitalAccount_202610.pdf", bal)
+    long_csv("admin_returns_export.csv")
+    wide_csv("peer_monthly_returns_2026.csv")
+    months_wide_csv("manager_summary_2025.csv")
+    party_flyer("office_holiday_party.pdf")
+
+    # Scanned copy of an August Northbrook factsheet (its own ground truth).
+    tmp = OUT / "_tmp_northbrook_aug.pdf"
+    northbrook_factsheet(2026, 8, tmp.name)
+    GT["Northbrook_Factsheet_Aug2026_scan.pdf"] = GT.pop(tmp.name)
+    GT["Northbrook_Factsheet_Aug2026_scan.pdf"]["scanned"] = True
+    scan(tmp, OUT / "Northbrook_Factsheet_Aug2026_scan.pdf")
+    tmp.unlink()
+
+    payload = {
+        "funds": sorted(set(CANONICAL.values())),
+        "documents": {k: {**v, "facts": [asdict(f) for f in v["facts"]]} for k, v in GT.items()},
+    }
+    (OUT / "ground_truth.json").write_text(json.dumps(payload, indent=2))
+    n = sum(len(v["facts"]) for v in GT.values())
+    print(f"wrote {len(GT)} documents, {n} ground-truth facts to {OUT}")
+
+
+if __name__ == "__main__":
+    main()

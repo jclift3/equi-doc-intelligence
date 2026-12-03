@@ -1,0 +1,242 @@
+"""Deterministic normalization: numbers, units, periods and fund identity."""
+
+from __future__ import annotations
+
+import calendar
+import re
+from datetime import date, datetime
+
+import pandas as pd
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .db import Fund, FundAlias
+from .schemas import METRICS, MetricKind, PeriodType
+
+# --------------------------------------------------------------------------- #
+# Numbers
+# --------------------------------------------------------------------------- #
+
+_NUM_RE = re.compile(r"[-+−–]?\(?\s*[-+−–]?\d[\d.,'\s]*\)?")
+
+
+def parse_number(text: str) -> float | None:
+    """Parse a number as printed in a financial document.
+
+    Handles accounting negatives "(1.23)", unicode minus, thousands separators in
+    either convention ("1,234.56" and "1.234,56"), and trailing units ("%", "bps").
+    Returns None if no number is present.
+    """
+    if text is None:
+        return None
+    s = str(text).strip()
+    m = _NUM_RE.search(s)
+    if not m:
+        return None
+    token = m.group(0).strip()
+    negative = token.startswith(("-", "−", "–")) or ("(" in token and ")" in token)
+    # Also catch "(1.23)%": the closing paren may follow the match.
+    if not negative and s.startswith("(") and ")" in s:
+        negative = True
+    digits = re.sub(r"[^\d.,]", "", token)
+    if not digits:
+        return None
+    if "," in digits and "." in digits:
+        # Whichever separator comes last is the decimal mark.
+        if digits.rfind(",") > digits.rfind("."):
+            digits = digits.replace(".", "").replace(",", ".")
+        else:
+            digits = digits.replace(",", "")
+    elif "," in digits:
+        head, _, tail = digits.rpartition(",")
+        # "1,234" is thousands; "1,23" or "0,5" is a decimal comma.
+        if len(tail) == 3 and digits.count(",") >= 1 and head and not head.startswith("0"):
+            digits = digits.replace(",", "")
+        else:
+            digits = digits.replace(",", ".")
+    elif digits.count(".") > 1:
+        digits = digits.replace(".", "")  # "1.234.567" thousands dots
+    try:
+        value = float(digits)
+    except ValueError:
+        return None
+    return -value if negative else value
+
+
+_SCALE = {"units": 1.0, "thousands": 1e3, "millions": 1e6, "billions": 1e9}
+
+
+def to_canonical(metric: str, value: float, unit: str, scale: str = "units") -> float:
+    """Convert a value in the document's unit into the stored representation."""
+    kind = METRICS[metric].kind
+    if kind in (MetricKind.RETURN, MetricKind.RATE):
+        if unit == "percent":
+            return value / 100.0
+        if unit == "bps":
+            return value / 10_000.0
+        return value  # decimal_fraction
+    if kind in (MetricKind.AMOUNT, MetricKind.PRICE):
+        return value * _SCALE.get(scale or "units", 1.0)
+    return value
+
+
+def format_value(metric: str, value: float) -> str:
+    kind = METRICS[metric].kind
+    if kind in (MetricKind.RETURN, MetricKind.RATE):
+        return f"{value * 100:+.2f}%" if kind == MetricKind.RETURN else f"{value * 100:.2f}%"
+    if kind == MetricKind.AMOUNT:
+        return f"{value:,.0f}"
+    return f"{value:,.4g}"
+
+
+# --------------------------------------------------------------------------- #
+# Periods
+# --------------------------------------------------------------------------- #
+
+
+def month_end(year: int, month: int) -> date:
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def parse_period(metric: str, period: str, dayfirst: bool = False) -> date | None:
+    """Map an LLM- or CSV-supplied period string to the stored period_end date."""
+    if not period:
+        return None
+    period = str(period).strip()
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})", period)
+    if m:
+        y, mo = int(m.group(1)), int(m.group(2))
+        if not 1 <= mo <= 12:
+            return None
+        return month_end(y, mo)
+    for fmt in ("%b-%y", "%b %y", "%b-%Y", "%b %Y", "%B %Y", "%B-%Y", "%m/%Y", "%Y/%m", "%Y%m"):
+        try:
+            d = datetime.strptime(period, fmt).date()
+        except ValueError:
+            continue
+        return month_end(d.year, d.month)
+    try:
+        ts = pd.to_datetime(period, dayfirst=dayfirst, errors="raise")
+    except (ValueError, TypeError, OverflowError):
+        return None
+    d = ts.date()
+    if METRICS[metric].period_type == PeriodType.MONTH:
+        return month_end(d.year, d.month)
+    return d
+
+
+# --------------------------------------------------------------------------- #
+# Fund identity
+# --------------------------------------------------------------------------- #
+
+_NOISE = re.compile(
+    r"\b(the|fund|funds|lp|l\.p\.|ltd|limited|llc|inc|plc|offshore|onshore|master|feeder|"
+    r"program|programme|portfolio|class\s+[a-z0-9]+|series\s+[a-z0-9]+|usd|eur|gbp|"
+    r"spc|sicav|icav|cayman|delaware)\b",
+    re.IGNORECASE,
+)
+
+
+def alias_key(name: str) -> str:
+    s = name.lower().replace("&", " and ").replace("/", " ")
+    s = _NOISE.sub(" ", s)
+    s = re.sub(r"[^a-z0-9 ]+", " ", s)
+    s = " ".join(t for t in s.split() if len(t) > 1)  # drop stray share-class letters like "(A)"
+    return s.strip()
+
+
+def _is_subsequence(short: str, long: str) -> bool:
+    it = iter(long)
+    return all(ch in it for ch in short)
+
+
+def _token_covered(tok: str, others: list[str]) -> bool:
+    """Does a token from the shorter name appear in the longer one (exactly or as an abbreviation)?"""
+    for i, o in enumerate(others):
+        if tok == o:
+            return True
+        if len(tok) >= 3 and tok[0] == o[0] and (o.startswith(tok) or _is_subsequence(tok, o)):
+            return True  # "opp" / "opps" -> "opportunities", "strat" -> "strategy"
+        # initials of consecutive tokens: "rv" -> "relative value", "gm" -> "global macro"
+        if 2 <= len(tok) <= 4 and "".join(x[0] for x in others[i : i + len(tok)]) == tok:
+            return True
+    return False
+
+
+def names_match(a: str, b: str) -> bool:
+    """Token-level match on normalized names.
+
+    Same fund only if every token of the shorter name is covered by the longer one
+    and the first (house-name) token is identical. Character-level similarity is
+    deliberately avoided: "Halcyon Credit Opportunities" and "Halcyon Equity
+    Opportunities" are 89% similar as strings but are different funds.
+    """
+    ta, tb = a.split(), b.split()
+    if not ta or not tb or ta[0] != tb[0]:
+        return False
+    short, long = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    return all(_token_covered(t, long) for t in short[1:])
+
+
+def resolve_fund(session: Session, raw_name: str, **attrs) -> Fund:
+    """Find or create the canonical fund for a raw name.
+
+    1. Exact alias hit (includes reviewer-confirmed merges).
+    2. Token-level match against known funds, accepted only if exactly one fund matches.
+    3. Otherwise a new fund. A false split is cheap to merge in review;
+       a false merge silently corrupts data, so ambiguity creates a new fund.
+    """
+    key = alias_key(raw_name) or raw_name.lower().strip()
+    alias = session.scalar(select(FundAlias).where(FundAlias.alias_key == key))
+    if alias:
+        return _fill(alias.fund, attrs)
+
+    candidates = {a.fund_id for a in session.scalars(select(FundAlias)) if names_match(key, a.alias_key)}
+    fund = session.get(Fund, candidates.pop()) if len(candidates) == 1 else None
+    if fund is None:
+        fund = session.scalar(select(Fund).where(Fund.name == raw_name.strip()))
+    if fund is None:
+        fund = Fund(name=raw_name.strip())
+        session.add(fund)
+        session.flush()
+    session.add(FundAlias(alias_key=key, raw_name=raw_name.strip(), fund_id=fund.id))
+    _maybe_rename(session, fund, raw_name.strip(), key)
+    session.flush()
+    return _fill(fund, attrs)
+
+
+def _name_quality(raw: str, key: str) -> tuple[int, int]:
+    # More distinct words is more descriptive ("Aster Multi-Strategy Fund" over "Aster Multi-Strat");
+    # on a tie, the shorter raw string carries less share-class/legal noise.
+    return len(set(key.split())), -len(raw)
+
+
+def _maybe_rename(session: Session, fund: Fund, raw: str, key: str) -> None:
+    """Display the most descriptive name seen so far, whichever document arrived first."""
+    if raw == fund.name:
+        return
+    if _name_quality(raw, key) > _name_quality(fund.name, alias_key(fund.name)):
+        if session.scalar(select(Fund).where(Fund.name == raw)) is None:
+            fund.name = raw
+
+
+def _fill(fund: Fund, attrs: dict) -> Fund:
+    for k, v in attrs.items():
+        if v and not getattr(fund, k):
+            setattr(fund, k, v)
+    return fund
+
+
+def merge_funds(session: Session, keep_id: int, drop_id: int) -> None:
+    """Reviewer action: fold one fund into another, keeping aliases so it sticks."""
+    from .db import Fact  # local import to avoid a cycle in type checkers
+
+    keep, drop = session.get(Fund, keep_id), session.get(Fund, drop_id)
+    if not keep or not drop or keep.id == drop.id:
+        return
+    for alias in list(drop.aliases):
+        alias.fund_id = keep.id
+    for fact in session.scalars(select(Fact).where(Fact.fund_id == drop.id)):
+        fact.fund_id = keep.id
+    session.flush()
+    session.delete(drop)

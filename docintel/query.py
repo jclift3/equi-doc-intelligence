@@ -1,0 +1,381 @@
+"""Query layer: deterministic query tools, plus an LLM that only chooses which to call.
+
+The model never sees raw tables and never does arithmetic. It picks a tool, the
+tool computes from the database, and the answer cites fact ids so every number
+links back to a document, page and quote.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import date
+
+import pandas as pd
+from rapidfuzz import fuzz, process
+from rapidfuzz.utils import default_process
+from sqlalchemy import select
+
+from .config import settings
+from .db import Document, Fact, Fund, session_scope
+from .llm import get_client
+from .normalize import alias_key, format_value, month_end, names_match, parse_period
+from .schemas import METRICS, PeriodType
+
+# --------------------------------------------------------------------------- #
+# Data access
+# --------------------------------------------------------------------------- #
+
+
+def facts_frame(include_unreviewed: bool = False) -> pd.DataFrame:
+    statuses = ["accepted", "needs_review"] if include_unreviewed else ["accepted"]
+    with session_scope() as s:
+        rows = s.execute(
+            select(
+                Fact.id.label("fact_id"),
+                Fund.name.label("fund"),
+                Fund.id.label("fund_id"),
+                Fund.strategy.label("strategy"),
+                Fact.share_class,
+                Fact.metric,
+                Fact.period_end,
+                Fact.value,
+                Fact.currency,
+                Fact.is_estimate,
+                Fact.status,
+                Fact.page,
+                Fact.source_quote.label("quote"),
+                Document.name.label("document"),
+                Document.id.label("document_id"),
+                Document.as_of_date.label("doc_as_of"),
+                Document.ingested_at.label("ingested_at"),
+            )
+            .join(Fund, Fact.fund_id == Fund.id)
+            .join(Document, Fact.document_id == Document.id)
+            .where(Fact.status.in_(statuses), Document.status != "superseded")
+        ).all()
+    df = pd.DataFrame(rows, columns=[
+        "fact_id", "fund", "fund_id", "strategy", "share_class", "metric", "period_end", "value", "currency",
+        "is_estimate", "status", "page", "quote", "document", "document_id", "doc_as_of", "ingested_at",
+    ])
+    if not df.empty:
+        df["period_end"] = pd.to_datetime(df["period_end"]).dt.date
+        df["share_class"] = df["share_class"].fillna("")
+    return df
+
+
+def current_facts(df: pd.DataFrame) -> pd.DataFrame:
+    """One value per (fund, share class, metric, period).
+
+    Final beats estimate; then the most recent document wins. Disagreements
+    between sources are surfaced in ``n_values`` / ``conflict`` instead of hidden.
+    """
+    if df.empty:
+        return df.assign(n_sources=[], conflict=[])
+    key = ["fund_id", "share_class", "metric", "period_end"]
+    df = df.assign(_as_of=pd.to_datetime(df["doc_as_of"]).fillna(pd.to_datetime(df["ingested_at"], utc=True).dt.tz_localize(None)))
+    ordered = df.sort_values(["is_estimate", "_as_of", "fact_id"], ascending=[True, False, False])
+    stats = df.groupby(key).agg(n_sources=("fact_id", "count"), n_values=("value", lambda v: v.round(6).nunique()))
+    best = ordered.drop_duplicates(key, keep="first").merge(stats.reset_index(), on=key)
+    best["conflict"] = best["n_values"] > 1
+    return best.drop(columns=["_as_of", "n_values"])
+
+
+# --------------------------------------------------------------------------- #
+# Tools (plain functions; also exposed to the LLM)
+# --------------------------------------------------------------------------- #
+
+
+@dataclass
+class ToolResult:
+    data: dict
+    fact_ids: list[int] = field(default_factory=list)
+
+
+def _match_funds(names: list[str] | None, df: pd.DataFrame) -> tuple[list[int], list[str]]:
+    if not names:
+        return sorted(df["fund_id"].unique().tolist()), []
+    funds = df.drop_duplicates("fund_id").set_index("fund_id")["fund"].to_dict()
+    ids, unmatched = [], []
+    for n in names:
+        exact = [fid for fid, fname in funds.items() if names_match(alias_key(n), alias_key(fname))]
+        if len(exact) == 1:
+            ids.append(exact[0])
+            continue
+        hit = process.extractOne(n, funds, scorer=fuzz.WRatio, processor=default_process)
+        if hit and hit[1] >= 80:
+            ids.append(hit[2])
+        else:
+            unmatched.append(n)
+    return ids, unmatched
+
+
+def _row(r: pd.Series) -> dict:
+    return {
+        "fact_id": int(r.fact_id),
+        "fund": r.fund,
+        "share_class": r.share_class or None,
+        "metric": r.metric,
+        "period_end": r.period_end.isoformat(),
+        "value": round(float(r.value), 8),
+        "display": format_value(r.metric, float(r.value)),
+        "estimate": bool(r.is_estimate),
+        "conflicting_sources": bool(r.get("conflict", False)),
+        "document": r.document,
+        "page": None if pd.isna(r.page) else int(r.page),
+    }
+
+
+def _period_window(metric: str, period: str) -> tuple[date, date] | None:
+    """A 'YYYY-MM' or date string -> the inclusive date window it refers to."""
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})", period.strip())
+    if m:
+        y, mo = int(m.group(1)), int(m.group(2))
+        return date(y, mo, 1), month_end(y, mo)
+    d = parse_period(metric, period)
+    if d is None:
+        return None
+    if METRICS[metric].period_type == PeriodType.MONTH:
+        return date(d.year, d.month, 1), month_end(d.year, d.month)
+    return d, d
+
+
+def tool_list_funds(include_unreviewed: bool = False) -> ToolResult:
+    df = current_facts(facts_frame(include_unreviewed))
+    if df.empty:
+        return ToolResult({"funds": []})
+    out = []
+    for fund, g in df.groupby("fund"):
+        out.append(
+            {
+                "fund": fund,
+                "strategy": g["strategy"].dropna().iloc[0] if g["strategy"].notna().any() else None,
+                "metrics": sorted(g["metric"].unique().tolist()),
+                "first_period": min(g["period_end"]).isoformat(),
+                "last_period": max(g["period_end"]).isoformat(),
+                "documents": int(g["document_id"].nunique()),
+            }
+        )
+    return ToolResult({"funds": out})
+
+
+def tool_get_values(
+    metric: str, funds: list[str] | None = None, start: str | None = None, end: str | None = None,
+    include_unreviewed: bool = False,
+) -> ToolResult:
+    if metric not in METRICS:
+        return ToolResult({"error": f"unknown metric {metric}", "valid_metrics": list(METRICS)})
+    df = current_facts(facts_frame(include_unreviewed))
+    if df.empty:
+        return ToolResult({"rows": []})
+    ids, unmatched = _match_funds(funds, df)
+    sel = df[(df["metric"] == metric) & df["fund_id"].isin(ids)]
+    if start and (w := _period_window(metric, start)):
+        sel = sel[sel["period_end"] >= w[0]]
+    if end and (w := _period_window(metric, end)):
+        sel = sel[sel["period_end"] <= w[1]]
+    sel = sel.sort_values(["fund", "period_end"]).head(500)
+    rows = [_row(r) for _, r in sel.iterrows()]
+    return ToolResult({"rows": rows, "unmatched_funds": unmatched}, [r["fact_id"] for r in rows])
+
+
+def tool_rank_funds(
+    metric: str, period: str, order: str = "desc", limit: int = 10, include_unreviewed: bool = False
+) -> ToolResult:
+    if metric not in METRICS:
+        return ToolResult({"error": f"unknown metric {metric}", "valid_metrics": list(METRICS)})
+    window = _period_window(metric, period)
+    if window is None:
+        return ToolResult({"error": f"could not parse period {period!r}; use YYYY-MM or YYYY-MM-DD"})
+    df = current_facts(facts_frame(include_unreviewed))
+    if df.empty:
+        return ToolResult({"ranking": []})
+    sel = df[(df["metric"] == metric) & (df["period_end"] >= window[0]) & (df["period_end"] <= window[1])]
+    # Within the window keep each fund/class's latest point.
+    sel = sel.sort_values("period_end").drop_duplicates(["fund_id", "share_class"], keep="last")
+    sel = sel.sort_values("value", ascending=(order == "asc")).head(max(1, min(limit, 50)))
+    rows = [_row(r) for _, r in sel.iterrows()]
+    all_funds = set(df["fund"].unique())
+    missing = sorted(all_funds - {r["fund"] for r in rows}) if len(rows) < limit else []
+    return ToolResult(
+        {"metric": metric, "window": [window[0].isoformat(), window[1].isoformat()], "ranking": rows,
+         "funds_without_data_for_period": missing},
+        [r["fact_id"] for r in rows],
+    )
+
+
+def tool_compound_return(fund: str, start_month: str, end_month: str, include_unreviewed: bool = False) -> ToolResult:
+    """Geometrically link monthly returns. Refuses to guess over missing months."""
+    df = current_facts(facts_frame(include_unreviewed))
+    ids, unmatched = _match_funds([fund], df) if not df.empty else ([], [fund])
+    if not ids:
+        return ToolResult({"error": f"no fund matching {fund!r}"})
+    s, e = _period_window("monthly_return", start_month), _period_window("monthly_return", end_month)
+    if not s or not e:
+        return ToolResult({"error": "use YYYY-MM for start_month and end_month"})
+    sel = df[(df["fund_id"] == ids[0]) & (df["metric"] == "monthly_return") & (df["share_class"] == df[df["fund_id"] == ids[0]]["share_class"].min())]
+    sel = sel[(sel["period_end"] >= s[0]) & (sel["period_end"] <= e[1])].sort_values("period_end")
+    expected = pd.period_range(s[0], e[1], freq="M")
+    have = {pd.Period(d, "M") for d in sel["period_end"]}
+    missing = [str(p) for p in expected if p not in have]
+    if missing:
+        return ToolResult({"error": "missing monthly returns; cannot compound", "missing_months": missing,
+                           "fund": sel["fund"].iloc[0] if len(sel) else fund})
+    total = float((1 + sel["value"]).prod() - 1)
+    return ToolResult(
+        {"fund": sel["fund"].iloc[0], "start": str(expected[0]), "end": str(expected[-1]), "months": len(sel),
+         "compounded_return": round(total, 8), "display": f"{total * 100:+.2f}%"},
+        sel["fact_id"].astype(int).tolist(),
+    )
+
+
+def tool_search_documents(query: str, limit: int = 5) -> ToolResult:
+    """Keyword search over document text for qualitative questions."""
+    terms = [t for t in re.findall(r"\w+", query.lower()) if len(t) > 2]
+    with session_scope() as s:
+        docs = s.execute(select(Document.id, Document.name, Document.text).where(Document.status != "superseded")).all()
+    hits = []
+    for doc_id, name, text in docs:
+        low = (text or "").lower()
+        score = sum(low.count(t) for t in terms)
+        if score:
+            i = min((low.find(t) for t in terms if t in low), default=0)
+            hits.append({"document_id": doc_id, "document": name, "score": score,
+                         "snippet": (text or "")[max(0, i - 200): i + 400]})
+    hits.sort(key=lambda h: -h["score"])
+    return ToolResult({"results": hits[:limit]})
+
+
+TOOLS = {
+    "list_funds": tool_list_funds,
+    "get_values": tool_get_values,
+    "rank_funds": tool_rank_funds,
+    "compound_return": tool_compound_return,
+    "search_documents": tool_search_documents,
+}
+
+_METRIC_ENUM = list(METRICS)
+TOOL_SPECS = [
+    {
+        "name": "list_funds",
+        "description": "List every fund in the database with its available metrics and date coverage. Call this first when unsure of fund names or coverage.",
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "get_values",
+        "description": "Get stored values of one metric, optionally filtered to funds and a period range (YYYY-MM or YYYY-MM-DD). Returns rows with fact_id for citation.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "metric": {"type": "string", "enum": _METRIC_ENUM},
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+                "start": {"type": "string"},
+                "end": {"type": "string"},
+            },
+            "required": ["metric"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "rank_funds",
+        "description": "Rank all funds by one metric for a period (YYYY-MM for monthly figures, or a date). Use for best/worst/top questions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "metric": {"type": "string", "enum": _METRIC_ENUM},
+                "period": {"type": "string"},
+                "order": {"type": "string", "enum": ["desc", "asc"]},
+                "limit": {"type": "integer"},
+            },
+            "required": ["metric", "period"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "compound_return",
+        "description": "Compound a fund's monthly returns over an inclusive month range (YYYY-MM). Use for any multi-month return. Fails if months are missing.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "fund": {"type": "string"},
+                "start_month": {"type": "string"},
+                "end_month": {"type": "string"},
+            },
+            "required": ["fund", "start_month", "end_month"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "search_documents",
+        "description": "Keyword search across the text of ingested documents. Use for qualitative questions (commentary, fees terms, outlook) that the numeric tools cannot answer.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+ASK_SYSTEM = """You answer an allocator's questions about fund documents that have been ingested \
+into a database. Today is {today}. Latest data in the database: {latest}.
+
+Rules:
+- Get every number from a tool. Never compute, estimate or recall numbers yourself; for multi-month \
+returns call compound_return.
+- Cite the fact_id of each number you state, like [F123]. For document search results cite [D<document_id>].
+- If the data needed is missing, say exactly what is missing. Do not guess.
+- Mention when a value is an estimate or when sources conflict.
+- Returns are stored as decimals; use the tool's "display" field when quoting them.
+- Be brief: lead with the answer in one or two sentences, then a short supporting list if useful.
+- When a question names a month without a year, assume the most recent such month in the data."""
+
+
+@dataclass
+class Answer:
+    text: str
+    fact_ids: list[int]
+    trace: list[dict]
+    cost_usd: float
+
+
+def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> Answer:
+    df = facts_frame(include_unreviewed)
+    latest = max(df["period_end"]).isoformat() if not df.empty else "no data yet"
+    system = ASK_SYSTEM.format(today=date.today().isoformat(), latest=latest)
+    messages: list[dict] = [{"role": "user", "content": question}]
+    trace: list[dict] = []
+    cited: list[int] = []
+    cost = 0.0
+    client = get_client()
+
+    for _ in range(max_steps):
+        resp, stats = client.chat(model=settings.models.answer, system=system, messages=messages, tools=TOOL_SPECS)
+        cost += stats.cost_usd
+        messages.append({"role": "assistant", "content": resp.content})
+        tool_uses = [b for b in resp.content if b.type == "tool_use"]
+        if resp.stop_reason != "tool_use" or not tool_uses:
+            text = "".join(b.text for b in resp.content if b.type == "text").strip()
+            mentioned = {int(x) for x in re.findall(r"\[F(\d+)\]", text)}
+            return Answer(text, [f for f in dict.fromkeys(cited) if f in mentioned] or list(dict.fromkeys(cited)), trace, cost)
+        results = []
+        for tu in tool_uses:
+            fn = TOOLS.get(tu.name)
+            try:
+                args = dict(tu.input or {})
+                if tu.name != "search_documents":
+                    args["include_unreviewed"] = include_unreviewed
+                if tu.name == "list_funds":
+                    args = {"include_unreviewed": include_unreviewed}
+                result = fn(**args) if fn else ToolResult({"error": f"unknown tool {tu.name}"})
+                is_error = "error" in result.data
+            except TypeError as e:
+                result, is_error = ToolResult({"error": f"bad arguments: {e}"}), True
+            cited.extend(result.fact_ids)
+            trace.append({"tool": tu.name, "input": tu.input, "output": result.data})
+            results.append(
+                {"type": "tool_result", "tool_use_id": tu.id, "content": json.dumps(result.data, default=str), "is_error": is_error}
+            )
+        messages.append({"role": "user", "content": results})
+    return Answer("I could not finish answering within the step limit.", list(dict.fromkeys(cited)), trace, cost)

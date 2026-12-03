@@ -1,0 +1,86 @@
+"""End-to-end pipeline with a scripted LLM: proves the plumbing, routing, validation and provenance."""
+
+from docintel import llm
+from docintel.llm import CallStats
+from docintel.schemas import DocumentClassification, DocumentExtraction, ExtractedFund, ExtractedValue
+
+DOC = "Meridian_Letter_September_2026.pdf"
+
+
+def _extraction(hallucinate: bool) -> DocumentExtraction:
+    values = [
+        ExtractedValue(metric="monthly_return", period="2026-09", value_as_printed="1.56%", value=1.56, unit="percent",
+                       source_quote="Fund returned 1.56% net of fees in September", page=1),
+        ExtractedValue(metric="ytd_return", period="2026-09-30", value_as_printed="+15.95%", value=15.95, unit="percent",
+                       source_quote="bringing year-to-date performance to +15.95%", page=1),
+    ]
+    if hallucinate:
+        values.append(ExtractedValue(metric="fund_aum", period="2026-09-30", value_as_printed="$850mm", value=850,
+                                     unit="currency", scale="millions", source_quote="Fund assets of $850mm", page=1))
+    return DocumentExtraction(doc_type="investor_letter", as_of_date="2026-09-30",
+                              funds=[ExtractedFund(fund_name="Meridian Equity Long/Short Fund", values=values)])
+
+
+class ScriptedLLM:
+    def __init__(self):
+        self.calls = []
+
+    def parse(self, *, model, system, content, output, effort="medium"):
+        self.calls.append((model, output.__name__))
+        stats = CallStats(model, 5, 1000, 200)
+        if output is DocumentClassification:
+            return DocumentClassification(doc_type="investor_letter", is_financial=True, reason="letter"), stats
+        # The first (cheaper) model hallucinates; the escalation model does not.
+        return _extraction(hallucinate=(model == "claude-sonnet-5-5")), stats
+
+
+def test_pipeline_validates_escalates_and_records_provenance(db, corpus):
+    from sqlalchemy import select
+
+    from docintel.db import Document, ExtractionRun, Fact, session_scope
+    from docintel.pipeline import ingest_bytes
+
+    fake = ScriptedLLM()
+    llm.set_client(fake)
+    try:
+        data = (corpus / DOC).read_bytes()
+        doc_id = ingest_bytes(source="local", source_id=DOC, name=DOC, data=data, mime_type="application/pdf")
+        assert ingest_bytes(source="local", source_id=DOC, name=DOC, data=data) is None  # idempotent
+    finally:
+        llm.set_client(None)
+
+    assert [c[1] for c in fake.calls] == ["DocumentClassification", "DocumentExtraction", "DocumentExtraction"]
+    assert [c[0] for c in fake.calls] == ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+    with session_scope() as s:
+        doc = s.get(Document, doc_id)
+        facts = s.scalars(select(Fact).where(Fact.document_id == doc_id)).all()
+        steps = [r.step for r in s.scalars(select(ExtractionRun).where(ExtractionRun.document_id == doc_id))]
+        assert doc.status == "processed"
+        assert steps == ["classify", "extract", "escalate"]
+        assert {f.metric for f in facts} == {"monthly_return", "ytd_return"}  # hallucinated AUM gone
+        assert all(f.status == "accepted" and f.page == 1 for f in facts)
+        mr = next(f for f in facts if f.metric == "monthly_return")
+        assert abs(mr.value - 0.0156) < 1e-12
+
+
+def test_unescalated_hallucination_goes_to_review(db, corpus, monkeypatch):
+    from sqlalchemy import select
+
+    from docintel.config import settings
+    from docintel.db import Fact, session_scope
+    from docintel.pipeline import ingest_bytes
+
+    class AlwaysHallucinates(ScriptedLLM):
+        def parse(self, *, model, system, content, output, effort="medium"):
+            out, stats = super().parse(model=model, system=system, content=content, output=output, effort=effort)
+            return (_extraction(True), stats) if output is DocumentExtraction else (out, stats)
+
+    llm.set_client(AlwaysHallucinates())
+    try:
+        doc_id = ingest_bytes(source="local", source_id="x", name=DOC, data=(corpus / DOC).read_bytes())
+    finally:
+        llm.set_client(None)
+    with session_scope() as s:
+        aum = s.scalars(select(Fact).where(Fact.document_id == doc_id, Fact.metric == "fund_aum")).one()
+        assert aum.status == "needs_review"
+        assert not aum.checks["quote_in_source"]["ok"]

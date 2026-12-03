@@ -1,0 +1,295 @@
+"""Run the pipeline over the synthetic corpus and score it against ground truth.
+
+    python -m evals.run_evals                         # extraction evals, default model routes
+    python -m evals.run_evals --qa                    # + question answering evals
+    python -m evals.run_evals --extract-model claude-haiku-5-5 --no-escalation
+
+Each run uses a fresh database and writes evals/results/<run>.md and .json.
+
+Scoring is deterministic (no LLM judge): a predicted fact is correct if fund,
+metric, period (and share class where the truth has one) match a ground-truth
+fact from the same document and the value is equal after normalization.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def _configure(args) -> Path:
+    """Point the app at a throwaway database *before* importing it."""
+    tmp = Path(tempfile.mkdtemp(prefix="docintel-eval-"))
+    os.environ["DOCINTEL_DATA_DIR"] = str(tmp)
+    os.environ["DATABASE_URL"] = f"sqlite:///{tmp}/eval.db"
+    if args.extract_model:
+        os.environ["DOCINTEL_MODEL_EXTRACT"] = args.extract_model
+    if args.no_escalation:
+        os.environ["DOCINTEL_MODEL_ESCALATE"] = os.environ.get("DOCINTEL_MODEL_EXTRACT", args.extract_model or "claude-sonnet-5-5")
+    elif args.escalate_model:
+        os.environ["DOCINTEL_MODEL_ESCALATE"] = args.escalate_model
+    sys.path.insert(0, str(HERE.parent))
+    return tmp
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= max(1e-6, abs(b) * 1e-6)
+
+
+# --------------------------------------------------------------------------- #
+# Extraction scoring
+# --------------------------------------------------------------------------- #
+
+
+def score_extraction(gt: dict) -> dict:
+    from sqlalchemy import select
+
+    from docintel.db import Document, ExtractionRun, Fact, Fund, session_scope
+    from docintel.normalize import alias_key, names_match
+
+    truth_funds = gt["funds"]
+
+    def canon(name: str) -> str | None:
+        hits = [f for f in truth_funds if names_match(alias_key(name), alias_key(f))]
+        return hits[0] if len(hits) == 1 else None
+
+    with session_scope() as s:
+        docs = {d.name: d for d in s.scalars(select(Document))}
+        funds = {f.id: f for f in s.scalars(select(Fund))}
+        fund_canon = {fid: (canon(f.name) or next((canon(a.raw_name) for a in f.aliases if canon(a.raw_name)), None))
+                      for fid, f in funds.items()}
+        facts_by_doc = defaultdict(list)
+        for f in s.scalars(select(Fact)):
+            facts_by_doc[f.document_id].append(f)
+        runs = list(s.scalars(select(ExtractionRun)))
+        cost_by_doc = Counter()
+        latency_by_doc = Counter()
+        for r in runs:
+            cost_by_doc[r.document_id] += r.cost_usd or 0
+            latency_by_doc[r.document_id] += r.latency_ms or 0
+        models_used = Counter((r.step, r.model) for r in runs)
+
+        per_doc, totals = [], Counter()
+        for name, spec in gt["documents"].items():
+            d = docs.get(name)
+            truth = spec["facts"]
+            multi_class = {t["fund"] for t in truth if t["share_class"]}
+            row = {"document": name, "status": d.status if d else "missing", "doc_type": d.doc_type if d else None,
+                   "expected_financial": spec["financial"], "cost_usd": 0.0, "latency_s": 0.0}
+            if d is None:
+                per_doc.append(row)
+                continue
+            row["cost_usd"] = round(cost_by_doc[d.id], 4)
+            row["latency_s"] = round(latency_by_doc[d.id] / 1000, 1)
+            routed_ok = (d.status != "skipped") == spec["financial"]
+            totals["routing_ok"] += routed_ok
+            totals["docs"] += 1
+
+            def key(fund, share_class, metric, period):
+                sc = (share_class or "").lower().replace("class", "").strip() if fund in multi_class else ""
+                return (fund, sc, metric, period)
+
+            want = defaultdict(list)
+            for t in truth:
+                want[key(t["fund"], t["share_class"], t["metric"], t["period_end"])].append(t["value"])
+            pred = facts_by_doc.get(d.id, [])
+            tp = tp_acc = wrong_value = acc = 0
+            matched = set()
+            for f in pred:
+                k = key(fund_canon.get(f.fund_id), f.share_class, f.metric, f.period_end.isoformat())
+                accepted = f.status == "accepted"
+                acc += accepted
+                if k in want and k not in matched and any(_close(f.value, v) for v in want[k]):
+                    tp += 1
+                    tp_acc += accepted
+                    matched.add(k)
+                elif k in want:
+                    wrong_value += 1
+            n_truth = sum(len(v) for v in want.values())
+            row.update(truth=n_truth, predicted=len(pred), correct=tp, accepted=acc, accepted_correct=tp_acc,
+                       wrong_value=wrong_value, review=len(pred) - acc)
+            for k in ("truth", "predicted", "correct", "accepted", "accepted_correct", "wrong_value", "review"):
+                totals[k] += row[k]
+            per_doc.append(row)
+
+        def ratio(a, b):
+            return round(a / b, 4) if b else None
+
+        summary = {
+            "documents": totals["docs"],
+            "routing_accuracy": ratio(totals["routing_ok"], totals["docs"]),
+            "truth_facts": totals["truth"],
+            "predicted_facts": totals["predicted"],
+            "precision": ratio(totals["correct"], totals["predicted"]),
+            "recall": ratio(totals["correct"], totals["truth"]),
+            "auto_accept_precision": ratio(totals["accepted_correct"], totals["accepted"]),
+            "auto_accept_recall": ratio(totals["accepted_correct"], totals["truth"]),
+            "review_rate": ratio(totals["review"], totals["predicted"]),
+            "wrong_values": totals["wrong_value"],
+            "funds_in_db": len(funds),
+            "funds_in_truth": len(truth_funds),
+            "unresolved_funds": sorted(f.name for fid, f in funds.items() if fund_canon[fid] is None),
+            "total_cost_usd": round(sum(cost_by_doc.values()), 4),
+            "llm_calls": {f"{step}:{model}": n for (step, model), n in sorted(models_used.items())},
+        }
+        summary["f1"] = (
+            round(2 * summary["precision"] * summary["recall"] / (summary["precision"] + summary["recall"]), 4)
+            if summary["precision"] and summary["recall"] else None
+        )
+    return {"summary": summary, "per_document": per_doc}
+
+
+# --------------------------------------------------------------------------- #
+# Question answering scoring
+# --------------------------------------------------------------------------- #
+
+
+def gold_questions(gt: dict) -> list[dict]:
+    """Questions whose answers are computed from ground truth, so they stay correct if the corpus changes."""
+    facts = [f for d in gt["documents"].values() if not d["scanned"] for f in d["facts"]]
+    final = {}
+    for f in sorted(facts, key=lambda f: f["is_estimate"], reverse=True):  # finals overwrite estimates
+        final[(f["fund"], f["share_class"], f["metric"], f["period_end"])] = f["value"]
+
+    def series(metric, period):
+        return {k[0]: v for k, v in final.items() if k[2] == metric and k[3] == period and k[1] in (None, "Class A")}
+
+    jan = series("monthly_return", "2026-01-31")
+    sep = series("monthly_return", "2026-09-30")
+    aum = series("fund_aum", "2026-10-31")
+    lark = [final[("Larkspur Relative Value Fund", None, "monthly_return", p)] for p in ("2026-01-31", "2026-02-28", "2026-03-31")]
+    q1 = (1 + lark[0]) * (1 + lark[1]) * (1 + lark[2]) - 1
+    best_jan, worst_sep, top_aum = max(jan, key=jan.get), min(sep, key=sep.get), max(aum, key=aum.get)
+    return [
+        {"q": "Which fund had the best January 2026 return?", "fund": best_jan, "number": jan[best_jan]},
+        {"q": "Which fund had the worst return in September 2026?", "fund": worst_sep, "number": sep[worst_sep]},
+        {"q": "What was Northbrook's YTD return as of October 2026?", "number": final[("Northbrook Global Macro Fund", None, "ytd_return", "2026-10-31")]},
+        {"q": "What was Halcyon Class I's quarter-to-date return at the end of September 2026?", "number": final[("Halcyon Credit Opportunities Fund", "Class I", "qtd_return", "2026-09-30")]},
+        {"q": "What was the closing balance of our Aster capital account at the end of October 2026?", "number": final[("Aster Multi-Strategy Fund", None, "ending_balance", "2026-10-31")], "amount": True},
+        {"q": "What is Cobalt's Sharpe ratio?", "number": 0.64, "ratio": True},
+        {"q": "What did Meridian return in August 2026?", "number": final[("Meridian Equity Long/Short Fund", None, "monthly_return", "2026-08-31")]},
+        {"q": "What was Larkspur's compounded return for Q1 2026?", "number": q1},
+        {"q": "What was Cobalt's final October 2026 return?", "number": final[("Cobalt Systematic Trend Program", None, "monthly_return", "2026-10-31")]},
+        {"q": "Which fund had the highest AUM at the end of October 2026?", "fund": top_aum},
+        {"q": "What was Juniper's return in March 2025?", "number": final[("Juniper Healthcare Opportunities Fund", None, "monthly_return", "2025-03-31")]},
+        {"q": "What was Northbrook's return in November 2026?", "missing": True},
+    ]
+
+
+def _number_variants(g: dict) -> list[str]:
+    v = g["number"]
+    if g.get("amount"):
+        return [f"{v:,.2f}", f"{v:,.0f}", f"{round(v):,}".replace(",", "."), f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")]
+    if g.get("ratio"):
+        return [f"{v:.2f}"]
+    pct = v * 100
+    return [f"{pct:.2f}%", f"{abs(pct):.2f}%", f"{pct:+.2f}%"]
+
+
+def grade(g: dict, text: str) -> bool:
+    low = text.lower().replace("−", "-")
+    if g.get("missing"):
+        return any(w in low for w in ("no data", "not available", "missing", "don't have", "do not have", "no november", "not in the", "isn't", "is not"))
+    ok = True
+    if "fund" in g:
+        ok &= g["fund"].split()[0].lower() in low
+    if "number" in g:
+        ok &= any(n.lower() in low for n in _number_variants(g))
+    return ok
+
+
+def score_qa(gt: dict) -> dict:
+    from docintel.query import ask
+
+    rows = []
+    for g in gold_questions(gt):
+        t0 = time.perf_counter()
+        try:
+            a = ask(g["q"])
+            text, cost, cites = a.text, a.cost_usd, len(a.fact_ids)
+        except Exception as e:  # report, don't crash the run
+            text, cost, cites = f"ERROR {e}", 0.0, 0
+        rows.append({"question": g["q"], "correct": grade(g, text), "cited_facts": cites,
+                     "cost_usd": round(cost, 4), "latency_s": round(time.perf_counter() - t0, 1), "answer": text})
+    n = sum(r["correct"] for r in rows)
+    return {"summary": {"questions": len(rows), "correct": n, "accuracy": round(n / len(rows), 4),
+                        "cost_usd": round(sum(r["cost_usd"] for r in rows), 4)}, "rows": rows}
+
+
+# --------------------------------------------------------------------------- #
+# Report
+# --------------------------------------------------------------------------- #
+
+
+def to_markdown(run: dict) -> str:
+    s = run["extraction"]["summary"]
+    lines = [f"# Eval run {run['run_id']}", "", f"Models: `{json.dumps(run['models'])}`", "",
+             "## Extraction", "", "| metric | value |", "|---|---|"]
+    for k in ("documents", "routing_accuracy", "truth_facts", "predicted_facts", "precision", "recall", "f1",
+              "auto_accept_precision", "auto_accept_recall", "review_rate", "wrong_values", "funds_in_db",
+              "funds_in_truth", "total_cost_usd"):
+        lines.append(f"| {k} | {s[k]} |")
+    lines += ["", f"Unresolved fund names: {s['unresolved_funds'] or 'none'}", "", f"LLM calls: {s['llm_calls']}", "",
+              "| document | status | truth | predicted | correct | accepted | accepted correct | review | cost $ | latency s |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
+    for r in run["extraction"]["per_document"]:
+        lines.append(f"| {r['document']} | {r['status']} | {r.get('truth', '')} | {r.get('predicted', '')} | {r.get('correct', '')} | "
+                     f"{r.get('accepted', '')} | {r.get('accepted_correct', '')} | {r.get('review', '')} | {r['cost_usd']} | {r['latency_s']} |")
+    if "qa" in run:
+        q = run["qa"]["summary"]
+        lines += ["", "## Question answering", "", f"Accuracy: {q['correct']}/{q['questions']} ({q['accuracy']:.0%}), cost ${q['cost_usd']}", "",
+                  "| question | correct | cited facts | answer |", "|---|---|---|---|"]
+        for r in run["qa"]["rows"]:
+            ans = r["answer"].replace("\n", " ")[:300]
+            lines.append(f"| {r['question']} | {'yes' if r['correct'] else 'NO'} | {r['cited_facts']} | {ans} |")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--corpus", default=str(HERE / "corpus"))
+    p.add_argument("--extract-model")
+    p.add_argument("--escalate-model")
+    p.add_argument("--no-escalation", action="store_true")
+    p.add_argument("--qa", action="store_true", help="also run the question-answering evals")
+    p.add_argument("--label", default="")
+    args = p.parse_args()
+    _configure(args)
+
+    from docintel.config import settings
+    from docintel.connectors.local import LocalFolder
+    from docintel.db import init_db
+    from docintel.sync import sync_once
+
+    corpus = Path(args.corpus)
+    if not (corpus / "ground_truth.json").exists():
+        raise SystemExit("No corpus. Run: python -m evals.generate_corpus")
+    gt = json.loads((corpus / "ground_truth.json").read_text())
+    init_db()
+    t0 = time.perf_counter()
+    report = sync_once(LocalFolder(corpus))
+    elapsed = time.perf_counter() - t0
+    run_id = time.strftime("%Y%m%d-%H%M%S") + (f"-{args.label}" if args.label else "")
+    run = {"run_id": run_id, "models": settings.models.__dict__, "ingest_seconds": round(elapsed, 1),
+           "sync_errors": report.errors, "extraction": score_extraction(gt)}
+    if args.qa:
+        run["qa"] = score_qa(gt)
+
+    out = HERE / "results"
+    out.mkdir(exist_ok=True)
+    (out / f"{run_id}.json").write_text(json.dumps(run, indent=2, default=str))
+    md = to_markdown(run)
+    (out / f"{run_id}.md").write_text(md)
+    print(md)
+
+
+if __name__ == "__main__":
+    main()
