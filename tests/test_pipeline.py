@@ -84,3 +84,35 @@ def test_unescalated_hallucination_goes_to_review(db, corpus, monkeypatch):
         aum = s.scalars(select(Fact).where(Fact.document_id == doc_id, Fact.metric == "fund_aum")).one()
         assert aum.status == "needs_review"
         assert not aum.checks["quote_in_source"]["ok"]
+
+
+def test_a_file_removed_from_the_folder_leaves_the_table(db, tmp_path):
+    from sqlalchemy import select
+
+    from docintel.connectors.local import LocalFolder
+    from docintel.db import Document, Fact, session_scope
+    from docintel.sync import sync_once
+
+    csv = "as_of_date,fund_name,net_return\n2026-01-31,Alpha Fund,0.01\n2026-02-28,Alpha Fund,0.02\n"
+    (tmp_path / "a.csv").write_text(csv)
+    fake = ScriptedCsvLLM()
+    llm.set_client(fake)
+    try:
+        assert sync_once(LocalFolder(tmp_path)).ingested == ["a.csv"]
+        (tmp_path / "a.csv").unlink()
+        rep = sync_once(LocalFolder(tmp_path))
+    finally:
+        llm.set_client(None)
+    assert rep.removed == ["a.csv"]
+    with session_scope() as s:
+        assert s.scalar(select(Document)).status == "superseded"
+        assert not s.scalars(select(Fact)).all()
+
+
+class ScriptedCsvLLM:
+    def parse(self, *, model, system, content, output, effort="medium"):
+        from docintel.schemas import ColumnMetric, CsvMapping
+
+        return CsvMapping(layout="long", fund_column="fund_name", date_column="as_of_date",
+                          metric_columns=[ColumnMetric(column="net_return", metric="monthly_return", unit="decimal_fraction")]), \
+            CallStats(model, 5, 100, 50)

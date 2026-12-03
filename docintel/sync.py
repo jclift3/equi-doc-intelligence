@@ -24,12 +24,14 @@ log = logging.getLogger("docintel.sync")
 class SyncReport:
     seen: int = 0
     ingested: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
 
 def sync_once(connector) -> SyncReport:
     report = SyncReport()
-    for f in connector.list_files():
+    files = list(connector.list_files())  # a listing error raises here, before anything is retired
+    for f in files:
         report.seen += 1
         key = f"seen:{connector.source}:{f.source_id}"
         with session_scope() as s:
@@ -49,9 +51,29 @@ def sync_once(connector) -> SyncReport:
         except Exception as e:  # one bad file must not stop the folder
             log.exception("failed on %s", f.name)
             report.errors.append(f"{f.name}: {e}")
+    report.removed = retire_missing(connector.source, {f.source_id for f in files})
     with session_scope() as s:
         set_state(s, f"last_sync:{connector.source}", time.strftime("%Y-%m-%dT%H:%M:%S%z"))
     return report
+
+
+def retire_missing(source: str, present: set[str]) -> list[str]:
+    """A file deleted from the folder no longer counts: its document is superseded and its values leave the table."""
+    from sqlalchemy import select
+
+    from .db import Document, SyncState
+
+    removed = []
+    with session_scope() as s:
+        for d in s.scalars(select(Document).where(Document.source == source, Document.status != "superseded")):
+            if d.source_id not in present:
+                d.status, d.error = "superseded", "removed from the source folder"
+                d.facts.clear()
+                removed.append(d.name)
+                st = s.get(SyncState, f"seen:{source}:{d.source_id}")
+                if st is not None:
+                    s.delete(st)
+    return removed
 
 
 def drive_connector():
