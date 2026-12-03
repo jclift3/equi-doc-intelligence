@@ -271,8 +271,8 @@ def results_body(run: dict) -> str:
     total_cost = run["extract_cost"] + run["qa_cost"]
     correct = sum(d["correct"] for d in run["docs"])
     accepted = sum(d["accepted"] for d in run["docs"])
-    accepted_wrong = accepted - sum(d["accepted_correct"] for d in run["docs"])
-    review = sum(d["review"] for d in run["docs"])
+    accepted_wrong = round(accepted * (1 - run["auto_accept_precision"]))  # repeats of a correct value aren't wrong
+    review = sum(d["review"] for d in run["docs"] if "scan" in d["name"].lower())
     maxn = max(d["truth"] for d in run["docs"]) or 1
     scale = 560 / maxn
     rows = []
@@ -334,9 +334,9 @@ def evals_body(runs: list[dict]) -> str:
     trs = []
     for i, r in enumerate(runs):
         acc = sum(d["accepted"] for d in r["docs"])
-        wrong = acc - sum(d["accepted_correct"] for d in r["docs"])
+        wrong = round(acc * (1 - r["auto_accept_precision"]))
         note = {0: "baseline", 1: "found: YTD stored as a November return", 2: "after the code fixes",
-                3: "harder set: 5 new failure modes", 4: "after the code fixes", 5: "+ comparison layer, 6 new questions"}.get(i, "")
+                3: "harder set: 5 new failure modes", 4: "after the code fixes", 5: "+ comparison layer, 6 new questions", 6: "+ fund terms, 5 new questions"}.get(i, "")
         trs.append(
             f'<tr class="{"last" if i == len(runs) - 1 else ""}"><td>Run {i + 1} <span style="color:var(--text-2);font-weight:400">· {note}</span></td>'
             f'<td>{len([d for d in r["docs"] if d["status"] != "missing"])}</td><td>{r["f1"]:.3f}</td><td>{wrong}</td><td>{r["review_rate"] * 100:.0f}%</td>'

@@ -508,7 +508,7 @@ def to_markdown(run: dict) -> str:
               "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in run["extraction"]["per_document"]:
         lines.append(f"| {r['document']} | {r.get('tier', 'core')} | {r['status']} | {r.get('truth', '')} | {r.get('predicted', '')} | {r.get('correct', '')} | "
-                     f"{r.get('accepted', '')} | {r.get('accepted_correct', '')} | {r.get('review', '')} | {r['cost_usd']} | {r['latency_s']} |")
+                     f"{r.get('accepted', '')} | {r.get('accepted_right', r.get('accepted_correct', ''))} | {r.get('review', '')} | {r['cost_usd']} | {r['latency_s']} |")
     unmatched = [(r["document"], u) for r in run["extraction"]["per_document"] for u in r.get("unmatched", [])]
     if unmatched:
         lines += ["", "### Predictions that don't match ground truth", "",

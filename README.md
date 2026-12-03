@@ -12,7 +12,7 @@ sentence it came from.
 
 ## Results
 
-![Eval results: 301 of 301 values correct, 0 wrong values in the trusted table, 21 of 21 questions, $0.70 per run](docs/img/results.png)
+![Eval results: 363 of 364 values correct, 0 wrong values in the trusted table, 26 of 26 questions, $0.98 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -33,6 +33,12 @@ sentence it came from.
   fund covers. It also checks managers' own risk figures against their monthly returns, and
   each result lists the source values it was computed from. On ground truth, 131 of 131
   derived statistics match.
+- **Fund terms, with their quotes.** Fees, hurdle, high-water mark, dealing frequency, notice,
+  lock-up, minimum, strategy and base currency are extracted like any other value. Numbers
+  pass the same checks; categorical terms must come from a closed list and be stated in
+  their quote. A Terms table puts funds side by side, with a computed "max wait" to a
+  dealing date. In run 9, all 61 stated terms were found, none was wrong, and Ask answered
+  5 of 5 new terms questions (lock-ups, cheapest fee, notice, fastest access).
 - **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
   90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
   scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
@@ -52,6 +58,11 @@ exact quote and every check it passed.
 and a check of what managers report against what their own monthly returns show.
 
 ![Compare page: scorecard over a common window, return vs volatility chart, correlation matrix, and reported vs computed figures](docs/img/app-compare.png)
+
+**Terms side by side.** Fees and liquidity as each fund's documents state them. Fund-wide
+terms fill in for every share class; select a row to see each term's quote.
+
+![Terms table: strategy, currency, fees, hurdle, high-water mark, dealing, notice, lock-up, minimum and max wait for each fund](docs/img/app-terms.png)
 
 <table>
 <tr>
@@ -80,9 +91,9 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 70 tests in ~10s, no API key needed
+make test                     # 80 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
-make eval                     # full eval against the real API (~$0.70)
+make eval                     # full eval against the real API (~$1)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
 python -m docintel.sync watch --folder <id|url>   # keep polling
 ```
@@ -112,6 +123,8 @@ scope (`drive.readonly`), and it keeps the token locally in `data/`.
 | Decide which names are the same fund | Code (token rules + alias table), with people merging | A wrong merge silently corrupts data |
 | Answer questions | LLM picks a tool, code runs the query and math | Numbers in answers always come from the database |
 | Compare funds (Sharpe, drawdown, correlation, coverage) | Code, over one common window | Derived numbers must be reproducible and traceable to their inputs |
+| Read fund terms (fees, liquidity, strategy) | LLM picks from closed lists, code checks each against its quote | Free text can't be compared across funds; a closed list can |
+| Convert terms ("1-year lock-up", "$5 million") | Code, exact conversions only | "3 months' notice" has no exact day count, so it goes to review rather than becoming 90 |
 
 **The checks.** Each value is checked for:
 - `quote_in_source`: the quote exists in the document.
@@ -125,9 +138,15 @@ Each document is checked for:
 - `balance_recon`: opening + subscriptions − redemptions + P&L = closing.
 - `no_conflict`: the same fund, metric and period isn't reported twice with different values.
 
+Categorical terms are checked for:
+- `value_allowed`: the value is on the closed list (for example `quarterly`, not "bi-monthly").
+- `term_in_quote`: the quote states it. A currency or dealing frequency must appear in the
+  quote, and "no high-water mark" can't be stored as "yes". A strategy label is the model's
+  classification of the quoted description, and is marked as such.
+
 **Ask's tools.** The model can only call typed tools: `list_funds`, `get_values`, `rank_funds`,
 `compound_return`, `search_documents`, and the comparison tools `fund_scorecard`,
-`compare_funds`, `correlation`, `data_coverage` and `reported_vs_computed`. It picks the tool
+`compare_funds`, `correlation`, `data_coverage`, `reported_vs_computed` and `fund_terms`. It picks the tool
 and writes the sentence; every number comes back from code with the fact IDs behind it. A
 metric no tool provides, such as beta to an index, gets "not available" rather than a guess,
 and the eval set tests for that.
@@ -197,8 +216,8 @@ In order of what would most improve trust in the numbers:
    with a queue so a burst of uploads is processed in parallel.
 5. **Multi-user.** Postgres, per-user OAuth, row-level access by fund, and an API that is
    separate from the UI.
-6. **Fund terms.** Extract strategy, fees, liquidity and lock-up with quotes, so the
-   comparison page can filter and normalize by terms, not just by returns.
+6. **Fee-adjusted comparison.** Use the extracted terms to put funds on one fee basis (for
+   example net return at a common gross return), and add gates and side-pocket terms.
 7. **Sign checks.** Cross-check signs from prose against tables or YTD compounding where both
    exist, since signs are the one thing the checks don't confirm today.
 
