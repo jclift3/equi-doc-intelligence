@@ -25,6 +25,8 @@ class MetricKind(str, Enum):
     RATE = "rate"  # fee rates, stored as decimal fraction
     RATIO = "ratio"  # unitless (Sharpe)
     PRICE = "price"  # NAV per share
+    DURATION = "duration"  # lock-up in months, notice in days (the unit is in the metric key)
+    TEXT = "text"  # a categorical fund term; stored in Fact.text_value, one of MetricSpec.allowed
 
 
 class PeriodType(str, Enum):
@@ -42,7 +44,14 @@ class MetricSpec:
     # Plausibility bounds on the *normalized* value. Outside => needs review.
     lower: float | None = None
     upper: float | None = None
+    allowed: tuple[str, ...] = ()  # TEXT metrics only: the closed vocabulary
+    is_term: bool = False  # a fund term (fees, liquidity, strategy) rather than performance or account data
 
+
+STRATEGIES = ("global_macro", "managed_futures", "equity_long_short", "sector_equity", "credit",
+              "multi_strategy", "relative_value", "event_driven", "other")
+CURRENCIES = ("USD", "EUR", "GBP", "CHF", "JPY", "CAD", "AUD", "SEK", "NOK", "SGD", "HKD")
+FREQUENCIES = ("daily", "weekly", "monthly", "quarterly", "semi_annual", "annual")
 
 _SPECS = [
     MetricSpec("monthly_return", "Monthly return", MetricKind.RETURN, PeriodType.MONTH, -0.6, 0.6),
@@ -61,8 +70,18 @@ _SPECS = [
     MetricSpec("contributions", "Contributions", MetricKind.AMOUNT, PeriodType.MONTH, 0.0, 1e11),
     MetricSpec("withdrawals", "Withdrawals / redemptions", MetricKind.AMOUNT, PeriodType.MONTH, 0.0, 1e11),
     MetricSpec("net_pnl", "Net profit / loss", MetricKind.AMOUNT, PeriodType.MONTH, -1e11, 1e11),
-    MetricSpec("management_fee_rate", "Management fee", MetricKind.RATE, PeriodType.POINT, 0.0, 0.1),
-    MetricSpec("performance_fee_rate", "Performance fee", MetricKind.RATE, PeriodType.POINT, 0.0, 0.5),
+    # Fund terms. Numbers go through the same checks as every other value; categorical terms
+    # are picked from a closed list and must be backed by a quote that says so.
+    MetricSpec("management_fee_rate", "Management fee", MetricKind.RATE, PeriodType.POINT, 0.0, 0.1, is_term=True),
+    MetricSpec("performance_fee_rate", "Performance / incentive fee", MetricKind.RATE, PeriodType.POINT, 0.0, 0.5, is_term=True),
+    MetricSpec("hurdle_rate", "Hurdle rate", MetricKind.RATE, PeriodType.POINT, 0.0, 0.25, is_term=True),
+    MetricSpec("redemption_notice_days", "Redemption notice (days)", MetricKind.DURATION, PeriodType.POINT, 0.0, 730.0, is_term=True),
+    MetricSpec("lockup_months", "Lock-up (months)", MetricKind.DURATION, PeriodType.POINT, 0.0, 120.0, is_term=True),
+    MetricSpec("min_investment", "Minimum investment", MetricKind.AMOUNT, PeriodType.POINT, 0.0, 1e10, is_term=True),
+    MetricSpec("strategy", "Strategy", MetricKind.TEXT, PeriodType.POINT, allowed=STRATEGIES, is_term=True),
+    MetricSpec("base_currency", "Base currency", MetricKind.TEXT, PeriodType.POINT, allowed=CURRENCIES, is_term=True),
+    MetricSpec("redemption_frequency", "Redemption frequency", MetricKind.TEXT, PeriodType.POINT, allowed=FREQUENCIES, is_term=True),
+    MetricSpec("high_water_mark", "High-water mark", MetricKind.TEXT, PeriodType.POINT, allowed=("yes", "no"), is_term=True),
 ]
 
 METRICS: dict[str, MetricSpec] = {s.key: s for s in _SPECS}
@@ -85,8 +104,14 @@ MetricKey = Literal[
     "net_pnl",
     "management_fee_rate",
     "performance_fee_rate",
+    "hurdle_rate",
+    "redemption_notice_days",
+    "lockup_months",
+    "min_investment",
 ]
-assert set(METRICS) == set(MetricKey.__args__), "MetricKey and METRICS out of sync"
+TermKey = Literal["strategy", "base_currency", "redemption_frequency", "high_water_mark"]
+TERMS = [s.key for s in _SPECS if s.is_term]
+assert set(METRICS) == set(MetricKey.__args__) | set(TermKey.__args__), "MetricKey/TermKey and METRICS out of sync"
 
 DocType = Literal[
     "fund_factsheet",
@@ -96,7 +121,7 @@ DocType = Literal[
     "other",
 ]
 
-Unit = Literal["percent", "bps", "decimal_fraction", "currency", "ratio"]
+Unit = Literal["percent", "bps", "decimal_fraction", "currency", "ratio", "days", "months", "years"]
 Scale = Literal["units", "thousands", "millions", "billions"]
 
 
@@ -130,6 +155,18 @@ class ExtractedValue(BaseModel):
     page: int = Field(description="1-based page number where the quote appears")
 
 
+class ExtractedTerm(BaseModel):
+    term: TermKey
+    value: str = Field(
+        description=(
+            "One value from the closed list for this term. strategy: " + ", ".join(STRATEGIES) + ". base_currency: an "
+            "ISO code. redemption_frequency: " + ", ".join(FREQUENCIES) + ". high_water_mark: yes or no."
+        )
+    )
+    source_quote: str = Field(description="A short verbatim span from the document that states this term.")
+    page: int = Field(description="1-based page number where the quote appears")
+
+
 class ExtractedFund(BaseModel):
     fund_name: str = Field(description="Fund or program name as written, without share class")
     share_class: str | None = None
@@ -137,6 +174,7 @@ class ExtractedFund(BaseModel):
     strategy: str | None = None
     base_currency: str | None = None
     values: list[ExtractedValue]
+    terms: list[ExtractedTerm] = Field(default_factory=list, description="Categorical fund terms the document states")
 
 
 class DocumentExtraction(BaseModel):

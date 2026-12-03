@@ -23,7 +23,7 @@ from datetime import date, timedelta
 from rapidfuzz import fuzz
 
 from .normalize import parse_number
-from .schemas import METRICS
+from .schemas import METRICS, MetricKind
 
 HARD_CHECKS = ("quote_in_source", "number_in_quote", "printed_matches", "period_valid", "in_range")
 RETURN_TOLERANCE = 0.0025  # 25 bps: allows for rounding of printed monthly figures
@@ -44,6 +44,7 @@ class Candidate:
     currency: str | None = None
     is_estimate: bool = False
     pre_grounded: bool = False  # True for CSV rows: the quote is generated from the cell itself
+    text_value: str | None = None  # categorical terms
     checks: dict[str, dict] = field(default_factory=dict)
 
     def check(self, name: str, ok: bool, detail: str = "") -> None:
@@ -112,6 +113,11 @@ def check_value(
             score = fuzz.partial_ratio(q, full) if q and full else 0
             c.check("quote_in_source", score >= 92, f"fuzzy match {score:.0f}/100")
 
+    if METRICS[c.metric].kind == MetricKind.TEXT:
+        _check_text_term(c)
+        _check_period(c, today, as_of)
+        return
+
     # number_in_quote
     if c.raw_value is None:
         c.check("number_in_quote", False, "no number reported")
@@ -129,7 +135,19 @@ def check_value(
         detail = "sign taken from surrounding words"
     c.check("printed_matches", ok, detail)
 
-    # period_valid
+    _check_period(c, today, as_of)
+
+    # in_range
+    spec = METRICS[c.metric]
+    if c.value is None:
+        c.check("in_range", False, "no value" if c.raw_value is None else f"no exact conversion from {c.value_as_printed!r}")
+    else:
+        lo_ok = spec.lower is None or c.value >= spec.lower
+        hi_ok = spec.upper is None or c.value <= spec.upper
+        c.check("in_range", lo_ok and hi_ok, "" if lo_ok and hi_ok else f"{c.value} outside [{spec.lower}, {spec.upper}]")
+
+
+def _check_period(c: Candidate, today: date, as_of: date | None) -> None:
     if c.period_end is None:
         c.check("period_valid", False, "period missing or unparseable")
     else:
@@ -141,14 +159,39 @@ def check_value(
             f"period ends after the document's as-of date {as_of}" if after_doc else "")
         c.check("period_valid", not (future or after_doc), detail)
 
-    # in_range
+
+# Words a quote must contain for a categorical term to count as stated, not guessed.
+_CURRENCY_WORDS = {"USD": ("usd", "us$", "u.s. dollar", "us dollar", "$"), "EUR": ("eur", "euro", "€"),
+                   "GBP": ("gbp", "sterling", "£"), "JPY": ("jpy", "yen", "¥"), "CHF": ("chf", "swiss franc")}
+_FREQUENCY_WORDS = {"daily": ("daily", "each business day", "every business day"), "weekly": ("weekly",),
+                    "monthly": ("monthly", "each month", "every month"), "quarterly": ("quarterly", "each quarter", "every quarter"),
+                    "semi_annual": ("semi-annual", "semi annual", "semiannual", "twice a year"),
+                    "annual": ("annual", "annually", "yearly", "once a year")}
+_HWM_WORDS = ("high-water", "high water", "highwater", "hwm", "loss carryforward", "loss carry-forward")
+_NEGATIONS = ("no ", "not ", "without", "none")
+
+
+def _check_text_term(c: Candidate) -> None:
+    """A categorical term must be from the closed list and, where it can be, visibly stated in its quote."""
     spec = METRICS[c.metric]
-    if c.value is None:
-        c.check("in_range", False, "no value")
-    else:
-        lo_ok = spec.lower is None or c.value >= spec.lower
-        hi_ok = spec.upper is None or c.value <= spec.upper
-        c.check("in_range", lo_ok and hi_ok, "" if lo_ok and hi_ok else f"{c.value} outside [{spec.lower}, {spec.upper}]")
+    v = (c.text_value or "").strip()
+    c.check("value_allowed", v in spec.allowed, "" if v in spec.allowed else f"{v!r} is not one of {', '.join(spec.allowed)}")
+    q = norm_text(c.source_quote)
+    if c.metric == "base_currency":
+        words = _CURRENCY_WORDS.get(v, (v.lower(),))
+        ok = any(w in q for w in words)
+        c.check("term_in_quote", ok, "" if ok else f"quote doesn't mention {v}")
+    elif c.metric == "redemption_frequency":
+        words = _FREQUENCY_WORDS.get(v, (v,))
+        ok = any(w in q for w in words)
+        c.check("term_in_quote", ok, "" if ok else f"quote doesn't say {v}")
+    elif c.metric == "high_water_mark":
+        mentions = any(w in q for w in _HWM_WORDS)
+        negated = any(n in q for n in _NEGATIONS)
+        ok = mentions and ((v == "no") == negated)
+        c.check("term_in_quote", ok, "" if ok else "quote doesn't support this high-water-mark answer")
+    else:  # strategy: the label is the model's classification of the quoted description
+        c.check("term_in_quote", True, "category assigned by the model from the quoted description")
 
 
 def check_document(cands: list[Candidate]) -> None:
@@ -164,7 +207,7 @@ def _check_conflicts(cands: list[Candidate]) -> None:
         if c.period_end and c.value is not None:
             by_key[c.key].append(c)
     for group in by_key.values():
-        values = {round(c.value, 8) for c in group}
+        values = {c.text_value or round(c.value, 8) for c in group}
         if len(values) > 1:
             for c in group:
                 c.check("no_conflict", False, f"document reports {len(values)} different values")

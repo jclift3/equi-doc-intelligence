@@ -9,6 +9,10 @@ Each run uses a fresh database and writes evals/results/<run>.md and .json.
 Scoring is deterministic (no LLM judge): a predicted fact is correct if fund,
 metric, period (and share class where the truth has one) match a ground-truth
 fact from the same document and the value is equal after normalization.
+Precision counts correct predictions (a fund-wide fee repeated per share class is
+still correct); recall counts distinct ground-truth facts found. A categorical term
+(strategy, currency...) that ground truth doesn't list for a document is correct if
+it agrees with the fund's known terms.
 """
 
 from __future__ import annotations
@@ -46,6 +50,12 @@ def _close(a: float, b: float) -> bool:
     return abs(a - b) <= max(1e-6, abs(b) * 1e-6)
 
 
+def _same(got, want) -> bool:
+    if isinstance(got, str) or isinstance(want, str):
+        return got == want
+    return _close(got, want)
+
+
 # --------------------------------------------------------------------------- #
 # Extraction scoring
 # --------------------------------------------------------------------------- #
@@ -56,6 +66,7 @@ def score_extraction(gt: dict) -> dict:
 
     from docintel.db import Document, ExtractionRun, Fact, Fund, session_scope
     from docintel.normalize import alias_key, names_match
+    from docintel.schemas import TERMS
 
     truth_funds = gt["funds"]
 
@@ -82,7 +93,8 @@ def score_extraction(gt: dict) -> dict:
             latency_by_doc[r.document_id] += r.latency_ms or 0
         models_used = Counter((r.step, r.model) for r in runs)
 
-        per_doc, totals = [], Counter()
+        per_doc, totals, terms_t = [], Counter(), Counter()
+        fund_terms = gt.get("fund_terms", {})
         for name, spec in gt["documents"].items():
             d = docs.get(name)
             truth = spec["facts"]
@@ -104,9 +116,9 @@ def score_extraction(gt: dict) -> dict:
 
             want = defaultdict(list)
             for t in truth:
-                want[key(t["fund"], t["share_class"], t["metric"], t["period_end"])].append(t["value"])
+                want[key(t["fund"], t["share_class"], t["metric"], t["period_end"])].append(t.get("text_value") or t["value"])
             pred = facts_by_doc.get(d.id, [])
-            tp = tp_acc = wrong_value = acc = 0
+            tp = tp_acc = wrong_value = acc = right = right_acc = 0
             matched = set()
             unmatched = []
             for f in pred:
@@ -115,19 +127,37 @@ def score_extraction(gt: dict) -> dict:
                     k = (k[0], "", k[2], k[3])
                 accepted = f.status == "accepted"
                 acc += accepted
-                if k in want and k not in matched and any(_close(f.value, v) for v in want[k]):
-                    tp += 1
-                    tp_acc += accepted
-                    matched.add(k)
+                got = f.text_value if f.text_value is not None else f.value
+                ok = k in want and any(_same(got, v) for v in want[k])
+                if not ok and k not in want and f.text_value is not None:
+                    # A categorical term the document states but ground truth doesn't list for it:
+                    # right if it agrees with what we know about the fund.
+                    ok = fund_terms.get(k[0], {}).get(f.metric) == f.text_value
+                if ok:
+                    right += 1  # a correct prediction, even if it repeats one (e.g. a fund-wide fee given per class)
+                    right_acc += accepted
+                    if k in want and k not in matched:
+                        tp += 1
+                        tp_acc += accepted
+                        matched.add(k)
                 elif k in want:
                     wrong_value += 1
                     unmatched.append((f, k, "wrong value"))
                 else:
                     unmatched.append((f, k, "no such fact in the document"))
+                if f.metric in TERMS and not spec.get("scanned"):
+                    terms_t["predicted"] += 1
+                    terms_t["right"] += ok
+                    terms_t["accepted"] += accepted
+                    terms_t["right_acc"] += ok and accepted
+            for t in truth:
+                if t["metric"] in TERMS and not spec.get("scanned"):
+                    terms_t["truth"] += 1
+                    terms_t["found"] += key(t["fund"], t["share_class"], t["metric"], t["period_end"]) in matched
             n_truth = sum(len(v) for v in want.values())
-            row.update(truth=n_truth, predicted=len(pred), correct=tp, accepted=acc, accepted_correct=tp_acc,
-                       wrong_value=wrong_value, review=len(pred) - acc)
-            for k in ("truth", "predicted", "correct", "accepted", "accepted_correct", "wrong_value", "review"):
+            row.update(truth=n_truth, predicted=len(pred), correct=tp, right=right, accepted=acc, accepted_correct=tp_acc,
+                       accepted_right=right_acc, wrong_value=wrong_value, review=len(pred) - acc)
+            for k in ("truth", "predicted", "correct", "right", "accepted", "accepted_correct", "accepted_right", "wrong_value", "review"):
                 totals[k] += row[k]
             row["unmatched"] = [
                 {"fund": funds[f.fund_id].name, "share_class": f.share_class, "metric": f.metric,
@@ -145,9 +175,9 @@ def score_extraction(gt: dict) -> dict:
             "routing_accuracy": ratio(totals["routing_ok"], totals["docs"]),
             "truth_facts": totals["truth"],
             "predicted_facts": totals["predicted"],
-            "precision": ratio(totals["correct"], totals["predicted"]),
+            "precision": ratio(totals["right"], totals["predicted"]),
             "recall": ratio(totals["correct"], totals["truth"]),
-            "auto_accept_precision": ratio(totals["accepted_correct"], totals["accepted"]),
+            "auto_accept_precision": ratio(totals["accepted_right"], totals["accepted"]),
             "auto_accept_recall": ratio(totals["accepted_correct"], totals["truth"]),
             "review_rate": ratio(totals["review"], totals["predicted"]),
             "wrong_values": totals["wrong_value"],
@@ -166,13 +196,19 @@ def score_extraction(gt: dict) -> dict:
             rows = [r for r in per_doc if r["tier"] == tier and "truth" in r]
             t = Counter()
             for r in rows:
-                for k in ("truth", "predicted", "correct", "accepted", "accepted_correct", "wrong_value"):
+                for k in ("truth", "predicted", "correct", "right", "accepted", "accepted_right", "wrong_value"):
                     t[k] += r[k]
-            by_tier[tier] = {"documents": len(rows), "truth_facts": t["truth"], "precision": ratio(t["correct"], t["predicted"]),
+            by_tier[tier] = {"documents": len(rows), "truth_facts": t["truth"], "precision": ratio(t["right"], t["predicted"]),
                              "recall": ratio(t["correct"], t["truth"]),
-                             "auto_accept_precision": ratio(t["accepted_correct"], t["accepted"]),
-                             "accepted_wrong": t["accepted"] - t["accepted_correct"], "wrong_values": t["wrong_value"]}
+                             "auto_accept_precision": ratio(t["accepted_right"], t["accepted"]),
+                             "accepted_wrong": t["accepted"] - t["accepted_right"], "wrong_values": t["wrong_value"]}
         summary["by_tier"] = by_tier
+        summary["terms"] = {  # fees, liquidity and strategy, text documents only
+            "truth": terms_t["truth"], "predicted": terms_t["predicted"],
+            "precision": ratio(terms_t["right"], terms_t["predicted"]), "recall": ratio(terms_t["found"], terms_t["truth"]),
+            "auto_accept_precision": ratio(terms_t["right_acc"], terms_t["accepted"]),
+            "accepted_wrong": terms_t["accepted"] - terms_t["right_acc"],
+        }
         review_reasons = []
         for d in docs.values():
             if d.has_text_layer is False:
@@ -227,7 +263,43 @@ def gold_questions(gt: dict) -> list[dict]:
         {"q": "What did Larkspur Relative Value Fund II return in Q3 2026?", "number": final[("Larkspur Relative Value Fund II", None, "qtd_return", "2026-09-30")], "tier": "hard"},
         {"q": "What was the ending capital in our Juniper account at the end of September 2026?", "number": final[("Juniper Healthcare Opportunities Fund", None, "ending_balance", "2026-09-30")], "amount": True, "tier": "hard"},
         {"q": "What was Meridian's calendar year-to-date return through October 2026?", "number": mer_ytd, "tier": "hard"},
-    ] + derived_questions(gt)
+    ] + derived_questions(gt) + terms_questions(gt)
+
+
+def terms_questions(gt: dict) -> list[dict]:
+    """Questions about fees and liquidity, answered from the terms ground truth."""
+    terms = defaultdict(dict)  # (fund, share class) -> metric -> value
+    for d in gt["documents"].values():
+        if d["scanned"]:
+            continue
+        for f in d["facts"]:
+            terms[(f["fund"], f["share_class"])][f["metric"]] = f.get("text_value") or f["value"]
+
+    def term(fund, metric):
+        return {k: v[metric] for k, v in terms.items() if k[0] == fund and metric in v}
+
+    fees = {k: v["management_fee_rate"] for k, v in terms.items() if "management_fee_rate" in v}
+    cheapest = min(fees, key=fees.get)
+    locked = sorted({k[0] for k, v in terms.items() if v.get("lockup_months")})
+    period_days = {"daily": 1, "weekly": 7, "monthly": 30, "quarterly": 91, "semi_annual": 182, "annual": 365}
+    wait = {}
+    for (fund, _), v in terms.items():
+        if "redemption_notice_days" in v and v.get("redemption_frequency") in period_days and not v.get("lockup_months"):
+            wait[fund] = v["redemption_notice_days"] + period_days[v["redemption_frequency"]]
+    fastest = min(wait, key=wait.get)
+    jun = term("Juniper Healthcare Opportunities Fund", "lockup_months")
+    nb_notice = term("Northbrook Global Macro Fund", "redemption_notice_days")
+    months = int(next(iter(jun.values())))
+    return [
+        {"q": "What is the lock-up on the Juniper Healthcare Opportunities Fund?", "tier": "terms",
+         "text_any": [f"{months} months", f"{months}-month", f"{months // 12} years", f"{months // 12}-year", "two years", "two-year"]},
+        {"q": "Which fund charges the lowest management fee?", "fund": cheapest[0], "tier": "terms",
+         "text_any": [f"{fees[cheapest] * 100:.2f}%"]},
+        {"q": "How much notice does Northbrook need for a redemption, and how often can we redeem?", "tier": "terms",
+         "text_all": [f"{int(next(iter(nb_notice.values())))} days", "monthly"]},
+        {"q": "Which funds have a lock-up?", "tier": "terms", "text_all": [f.split()[0].lower() for f in locked] + ["fund ii"]},
+        {"q": "Which fund that has no lock-up gets us our money back fastest after a redemption request?", "fund": fastest, "tier": "terms"},
+    ]
 
 
 def derived_questions(gt: dict) -> list[dict]:
@@ -271,6 +343,10 @@ def grade(g: dict, text: str) -> bool:
     ok = True
     if "fund" in g:
         ok &= g["fund"].split()[0].lower() in low
+    if "text_any" in g:
+        ok &= any(t.lower() in low for t in g["text_any"])
+    if "text_all" in g:
+        ok &= all(t.lower() in low for t in g["text_all"])
     if "number" in g:
         exact = any(n.lower() in low for n in _number_variants(g))
         if not exact and not g.get("amount") and not g.get("ratio"):
@@ -398,7 +474,8 @@ def seed_truth(gt: dict) -> None:
             for f in d["facts"]:
                 fund = resolve_fund(s, f["fund"])
                 s.add(Fact(document=doc, fund_id=fund.id, metric=f["metric"], period_end=date.fromisoformat(f["period_end"]),
-                           value=f["value"], value_as_printed=str(f["value"]), share_class=f["share_class"], source_quote="truth",
+                           value=f["value"], text_value=f.get("text_value"), value_as_printed=str(f.get("text_value") or f["value"]),
+                           share_class=f["share_class"], source_quote="truth",
                            page=1, status="accepted", checks={}, is_estimate=f["is_estimate"]))
 
 
@@ -421,6 +498,11 @@ def to_markdown(run: dict) -> str:
         for tier, t in s["by_tier"].items():
             lines.append(f"| {tier} | {t['documents']} | {t['truth_facts']} | {t['precision']} | {t['recall']} | "
                          f"{t['auto_accept_precision']} | {t['accepted_wrong']} | {t['wrong_values']} |")
+    if s.get("terms"):
+        t = s["terms"]
+        lines += ["", f"Fund terms (fees, liquidity, strategy; text documents): {t['truth']} in ground truth, {t['predicted']} predicted, "
+                  f"precision {t['precision']}, recall {t['recall']}, auto-accept precision {t['auto_accept_precision']}, "
+                  f"accepted but wrong {t['accepted_wrong']}."]
     lines += ["", f"Unresolved fund names: {s['unresolved_funds'] or 'none'}", "", f"LLM calls: {s['llm_calls']}", "",
               "| document | tier | status | truth | predicted | correct | accepted | accepted correct | review | cost $ | latency s |",
               "|---|---|---|---|---|---|---|---|---|---|---|"]

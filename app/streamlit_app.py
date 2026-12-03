@@ -70,7 +70,7 @@ def show_evidence(fact_id: int) -> None:
         if f is None:
             return
         st.markdown(f"**{f.fund.name}** {f.share_class or ''} · {METRIC_LABELS[f.metric]} · {f.period_end}")
-        st.markdown(f"Value **{format_value(f.metric, f.value)}** (printed as `{f.value_as_printed}`)"
+        st.markdown(f"Value **{format_value(f.metric, f.value, f.text_value)}** (printed as `{f.value_as_printed}`)"
                     + (" · *estimate*" if f.is_estimate else ""))
         where = "row" if f.document.name.lower().endswith(".csv") else "page"
         st.markdown(f"Source: **{f.document.name}**, {where} {f.page}")
@@ -135,7 +135,11 @@ def page_data() -> None:
     if isinstance(rng, tuple) and len(rng) == 2:
         sel = sel[(sel["period_end"] >= rng[0]) & (sel["period_end"] <= rng[1])]
 
-    if METRICS[metric].kind.value in ("return", "rate"):
+    text_metric = METRICS[metric].kind.value == "text"
+    if text_metric:
+        sel = sel.assign(display=sel["text_value"].str.replace("_", " "))
+        fmt = None
+    elif METRICS[metric].kind.value in ("return", "rate"):
         sel = sel.assign(display=sel["value"] * 100)
         fmt = "%.2f%%"
     else:
@@ -155,7 +159,8 @@ def page_data() -> None:
     table = sel[["fact_id", "fund", "share_class", "period_end", "display", "is_estimate", "conflict", "status", "document", "page"]]
     event = st.dataframe(
         table.sort_values(["fund", "period_end"]), hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
-        column_config={"display": st.column_config.NumberColumn(METRIC_LABELS[metric], format=fmt),
+        column_config={"display": (st.column_config.TextColumn(METRIC_LABELS[metric]) if text_metric
+                                   else st.column_config.NumberColumn(METRIC_LABELS[metric], format=fmt)),
                        "fact_id": st.column_config.NumberColumn("id"), "conflict": st.column_config.CheckboxColumn("sources disagree")},
     )
     st.download_button("Download CSV", sel.drop(columns=["display"]).to_csv(index=False), f"{metric}.csv", "text/csv")
@@ -188,11 +193,13 @@ def heatmap(grid: pd.DataFrame, lo: float = -5, hi: float = 5, cmap: str = "RdYl
 def page_compare() -> None:
     import altair as alt
 
-    from docintel.query import tool_compare_funds, tool_correlation, tool_data_coverage, tool_reported_vs_computed
+    from docintel.query import (tool_compare_funds, tool_correlation, tool_data_coverage, tool_fund_terms,
+                                tool_reported_vs_computed)
 
     st.title("Compare funds")
     st.caption("Every statistic is computed in code from accepted monthly returns, over one window that every fund "
-               "covers, so the comparison is like for like. Nothing on this page comes from the model.")
+               "covers, so the comparison is like for like. No statistic on this page comes from the model; terms are "
+               "extracted values, each checked against its quote.")
     df = current_facts(facts_frame(False))
     if df.empty or "monthly_return" not in set(df["metric"]):
         st.info("No monthly returns yet.")
@@ -268,6 +275,40 @@ def page_compare() -> None:
         else:
             st.caption("No manager-reported risk figures to check.")
 
+    st.subheader("Terms")
+    st.caption("Fees, liquidity and strategy as each fund's documents state them; select a row to see the quotes. "
+               "A blank is a term no document states, not a zero. Max wait = notice plus one full dealing "
+               "period, the longest wait for a request that just misses a deadline (ignores gates and payment delays).")
+    terms = tool_fund_terms(picked).data["funds"]
+    if terms:
+        def cell(e, m):
+            t = e["terms"].get(m)
+            if not t:
+                return ""
+            return (t.get("currency", "") + " " + t["display"]).strip() if m == "min_investment" else t["display"]
+        cols = {"strategy": "Strategy", "base_currency": "Ccy", "management_fee_rate": "Mgmt fee",
+                "performance_fee_rate": "Perf fee", "hurdle_rate": "Hurdle", "high_water_mark": "HWM",
+                "redemption_frequency": "Dealing", "redemption_notice_days": "Notice", "lockup_months": "Lock-up",
+                "min_investment": "Minimum"}
+        tdf = pd.DataFrame([{"Fund": e["fund"] + (f" ({e['share_class']})" if e["share_class"] else ""),
+                             **{label: cell(e, m) for m, label in cols.items()},
+                             "Max wait (days)": e.get("liquidity", {}).get("max_days_from_request_to_dealing_date")}
+                            for e in terms])
+        ev = st.dataframe(tdf, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
+                          column_config={"Fund": st.column_config.TextColumn(width="large"),
+                                         "Max wait (days)": st.column_config.NumberColumn(width="small")})
+        sel_rows = ev.selection.rows if ev and ev.selection else []
+        if sel_rows:
+            e = terms[sel_rows[0]]
+            with st.container(border=True):
+                for m, t in e["terms"].items():
+                    st.markdown(f"**{METRIC_LABELS[m]}**: {t['display']} · {t['document']}, page {t['page']}"
+                                + (" · whole fund" if t["applies_to"] == "whole fund" and e["share_class"] else "")
+                                + (" · changed over time" if t.get("changed_over_time") else ""))
+                    st.code(t["quote"], language=None, wrap_lines=True)
+    else:
+        st.caption("No fund terms on file yet.")
+
     st.subheader("Data coverage")
     cov = tool_data_coverage(picked).data["funds"]
     st.dataframe(pd.DataFrame([{
@@ -286,7 +327,8 @@ def page_ask() -> None:
     st.caption("Answers come from the database through typed query tools. Every number cites the data point it came from.")
     examples = ["Which fund had the best January 2026 return?", "What was Northbrook's YTD return as of October 2026?",
                 "Which fund has the best Sharpe ratio over the months all funds share?",
-                "Is Cobalt's reported drawdown consistent with its monthly returns?"]
+                "Is Cobalt's reported drawdown consistent with its monthly returns?",
+                "Which funds have a lock-up, and how long until we could get money out of each?"]
     cols = st.columns(len(examples))
     for c, q in zip(cols, examples):
         if c.button(q, width="stretch"):
@@ -339,7 +381,7 @@ def page_documents() -> None:
         st.markdown("**LLM calls**")
         st.dataframe(runs, hide_index=True, width="stretch")
         facts = pd.DataFrame([{"id": f.id, "fund": f.fund.name, "class": f.share_class, "metric": f.metric, "period": f.period_end,
-                               "value": format_value(f.metric, f.value), "printed": f.value_as_printed, "status": f.status,
+                               "value": format_value(f.metric, f.value, f.text_value), "printed": f.value_as_printed, "status": f.status,
                                "failed checks": ", ".join(k for k, v in (f.checks or {}).items() if not v["ok"]), "page": f.page}
                               for f in d.facts])
         st.markdown("**Extracted values**")
@@ -364,14 +406,23 @@ def page_review() -> None:
             with st.container(border=True):
                 c1, c2 = st.columns([3, 2])
                 c1.markdown(f"**{f.fund.name}** {f.share_class or ''} · {METRIC_LABELS[f.metric]} · {f.period_end} → "
-                            f"**{format_value(f.metric, f.value)}**  \n{f.document.name}, page {f.page}")
+                            f"**{format_value(f.metric, f.value, f.text_value)}**  \n{f.document.name}, page {f.page}")
                 c1.code(f.source_quote, language=None, wrap_lines=True)
                 c2.markdown("\n".join(f"- ❌ `{k}` {v.get('detail', '')}" for k, v in failed.items()))
                 b1, b2, b3 = c2.columns([1, 1, 2])
-                new_val = b3.number_input("Corrected value (stored form)", value=float(f.value), format="%.6f", key=f"v{f.id}",
-                                          label_visibility="collapsed")
+                allowed = METRICS[f.metric].allowed
+                if allowed:
+                    new_val = b3.selectbox("Corrected value", allowed, key=f"v{f.id}", label_visibility="collapsed",
+                                           index=allowed.index(f.text_value) if f.text_value in allowed else 0)
+                else:
+                    new_val = b3.number_input("Corrected value (stored form)", value=float(f.value), format="%.6f", key=f"v{f.id}",
+                                              label_visibility="collapsed")
                 if b1.button("Accept", key=f"a{f.id}"):
-                    f.value, f.status, f.reviewed_by_human = new_val, "accepted", True
+                    if allowed:
+                        f.text_value = new_val
+                    else:
+                        f.value = new_val
+                    f.status, f.reviewed_by_human = "accepted", True
                     s.commit()
                     st.rerun()
                 if b2.button("Reject", key=f"r{f.id}"):

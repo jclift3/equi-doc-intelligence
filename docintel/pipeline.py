@@ -209,6 +209,7 @@ def _store(s: Session, doc: Document, cands: list[Candidate], run_id: int | None
                 metric=c.metric,
                 period_end=period_end,
                 value=c.value,
+                text_value=c.text_value,
                 currency=c.currency,
                 is_estimate=c.is_estimate,
                 value_as_printed=c.value_as_printed[:64],
@@ -219,6 +220,8 @@ def _store(s: Session, doc: Document, cands: list[Candidate], run_id: int | None
                 extraction_run_id=run_id,
             )
         )
+        if c.metric == "strategy" and c.passed:
+            fund.strategy = c.text_value
 
 
 def reprocess(doc_id: int) -> None:

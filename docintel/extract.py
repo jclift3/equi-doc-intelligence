@@ -17,13 +17,14 @@ import pandas as pd
 from .llm import CallStats, get_client
 from .normalize import parse_number, parse_period, to_canonical
 from .parsing import ParsedDocument
-from .schemas import METRICS, CsvMapping, DocumentClassification, DocumentExtraction
+from .schemas import METRICS, CsvMapping, MetricKind, DocumentClassification, DocumentExtraction
 from .validate import Candidate
 
-PROMPT_VERSION = "2026-12-03.1"
+PROMPT_VERSION = "2026-12-04.1"
 MAX_TEXT_CHARS = 400_000
 
-_METRIC_GUIDE = "\n".join(f"- {s.key}: {s.label}" for s in METRICS.values())
+_METRIC_GUIDE = "\n".join(f"- {s.key}: {s.label}" for s in METRICS.values() if s.kind != MetricKind.TEXT)
+_TERM_GUIDE = "\n".join(f"- {s.key}: one of {', '.join(s.allowed)}" for s in METRICS.values() if s.kind == MetricKind.TEXT)
 
 EXTRACT_SYSTEM = f"""You extract structured performance and account data from documents that \
 fund managers and administrators send to investors: factsheets, monthly letters, \
@@ -53,6 +54,9 @@ a closing balance the last day). Flows and P&L for a period use the period's las
 7. Separate funds and share classes into their own entries. Do not extract benchmark or index returns \
 as if they were the fund.
 8. If the document is not a fund or account document, return doc_type "other" with no funds.
+9. Fund terms. When the document states them (a terms box, a fee line, a liquidity sentence), extract the numeric ones as values dated at the document's as-of date: management_fee_rate, performance_fee_rate ("incentive fee" is the same thing), hurdle_rate, redemption_notice_days (unit days), lockup_months (unit months or years, as printed: "1-year lock-up" -> value 1, unit years), min_investment (unit currency). Put categorical terms in the fund's `terms` list, each with its own verbatim quote:
+{_TERM_GUIDE}
+Only extract a term the document states. Don't infer a strategy from the fund's name alone, don't infer a base currency from the currency of one table, and don't record a term the document only implies. If terms differ by share class, give them per class; if they apply to the whole fund, give them once without a class.
 """
 
 CLASSIFY_SYSTEM = (
@@ -141,6 +145,21 @@ def extraction_to_candidates(ex: DocumentExtraction) -> list[Candidate]:
                     page=v.page,
                     currency=v.currency or fund.base_currency,
                     is_estimate=v.is_estimate,
+                )
+            )
+        for t in fund.terms:
+            cands.append(
+                Candidate(
+                    fund_name=fund.fund_name,
+                    share_class=fund.share_class,
+                    metric=t.term,
+                    period_end=parse_period(t.term, ex.as_of_date) if ex.as_of_date else None,
+                    value=0.0,
+                    text_value=t.value.strip(),
+                    value_as_printed=t.value.strip()[:64],
+                    raw_value=None,
+                    source_quote=t.source_quote,
+                    page=t.page,
                 )
             )
     return cands

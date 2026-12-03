@@ -22,7 +22,7 @@ from .config import settings
 from .db import Document, Fact, Fund, session_scope
 from .llm import get_client
 from .normalize import alias_key, format_value, month_end, names_match, parse_period
-from .schemas import METRICS, PeriodType
+from .schemas import METRICS, TERMS, MetricKind, PeriodType
 
 # --------------------------------------------------------------------------- #
 # Data access
@@ -42,6 +42,7 @@ def facts_frame(include_unreviewed: bool = False) -> pd.DataFrame:
                 Fact.metric,
                 Fact.period_end,
                 Fact.value,
+                Fact.text_value,
                 Fact.currency,
                 Fact.is_estimate,
                 Fact.status,
@@ -57,7 +58,7 @@ def facts_frame(include_unreviewed: bool = False) -> pd.DataFrame:
             .where(Fact.status.in_(statuses), Document.status != "superseded")
         ).all()
     df = pd.DataFrame(rows, columns=[
-        "fact_id", "fund", "fund_id", "strategy", "share_class", "metric", "period_end", "value", "currency",
+        "fact_id", "fund", "fund_id", "strategy", "share_class", "metric", "period_end", "value", "text_value", "currency",
         "is_estimate", "status", "page", "quote", "document", "document_id", "doc_as_of", "ingested_at",
     ])
     if not df.empty:
@@ -77,12 +78,13 @@ def current_facts(df: pd.DataFrame) -> pd.DataFrame:
     key = ["fund_id", "share_class", "metric", "period_end"]
     as_of = pd.to_datetime(df["doc_as_of"]).astype("datetime64[ns]")
     ingested = pd.to_datetime(df["ingested_at"], utc=True).dt.tz_localize(None).astype("datetime64[ns]")
-    df = df.assign(_as_of=as_of.fillna(ingested))
+    df = df.assign(_as_of=as_of.fillna(ingested),
+                   _v=df["text_value"].where(df["text_value"].notna(), df["value"].round(6).astype(str)))
     ordered = df.sort_values(["is_estimate", "_as_of", "fact_id"], ascending=[True, False, False])
-    stats = df.groupby(key).agg(n_sources=("fact_id", "count"), n_values=("value", lambda v: v.round(6).nunique()))
+    stats = df.groupby(key).agg(n_sources=("fact_id", "count"), n_values=("_v", "nunique"))
     best = ordered.drop_duplicates(key, keep="first").merge(stats.reset_index(), on=key)
     best["conflict"] = best["n_values"] > 1
-    return best.drop(columns=["_as_of", "n_values"])
+    return best.drop(columns=["_as_of", "_v", "n_values"])
 
 
 # --------------------------------------------------------------------------- #
@@ -115,14 +117,16 @@ def _match_funds(names: list[str] | None, df: pd.DataFrame) -> tuple[list[int], 
 
 
 def _row(r: pd.Series) -> dict:
+    text = r.get("text_value")
+    text = None if text is None or pd.isna(text) else str(text)
     return {
         "fact_id": int(r.fact_id),
         "fund": r.fund,
         "share_class": r.share_class or None,
         "metric": r.metric,
         "period_end": r.period_end.isoformat(),
-        "value": round(float(r.value), 8),
-        "display": format_value(r.metric, float(r.value)),
+        "value": text if text is not None else round(float(r.value), 8),
+        "display": format_value(r.metric, float(r.value), text),
         "estimate": bool(r.is_estimate),
         "conflicting_sources": bool(r.get("conflict", False)),
         "document": r.document,
@@ -188,6 +192,8 @@ def tool_rank_funds(
 ) -> ToolResult:
     if metric not in METRICS:
         return ToolResult({"error": f"unknown metric {metric}", "valid_metrics": list(METRICS)})
+    if METRICS[metric].is_term:
+        return ToolResult({"error": f"{metric} is a fund term; use fund_terms to compare terms across funds"})
     window = _period_window(metric, period)
     if window is None:
         return ToolResult({"error": f"could not parse period {period!r}; use YYYY-MM or YYYY-MM-DD"})
@@ -483,6 +489,73 @@ def tool_reported_vs_computed(funds: list[str] | None = None, include_unreviewed
                        "tolerances": {k: v for k, v in an.TOLERANCE.items()}}, list(dict.fromkeys(ids)))
 
 
+# --------------------------------------------------------------------------- #
+# Fund terms: fees, liquidity, strategy, each traced to its quote
+# --------------------------------------------------------------------------- #
+
+# Days in one dealing period, for the liquidity estimate below.
+_PERIOD_DAYS = {"daily": 1, "weekly": 7, "monthly": 30, "quarterly": 91, "semi_annual": 182, "annual": 365}
+
+
+def terms_table(include_unreviewed: bool = False) -> list[dict]:
+    """Latest stated value of every term, per fund and share class. Fund-wide terms fill in for each class."""
+    df = current_facts(facts_frame(include_unreviewed))
+    if df.empty:
+        return []
+    t = df[df["metric"].isin(TERMS)].sort_values("period_end")
+    out = []
+    for fid, g in t.groupby("fund_id"):
+        latest = g.drop_duplicates(["share_class", "metric"], keep="last")
+        history = g.groupby(["share_class", "metric"])
+        classes = sorted(c for c in latest["share_class"].unique() if c) or [""]
+        for cls in classes:
+            entry = {"fund": g["fund"].iloc[0], "share_class": cls or None, "terms": {}}
+            for scope in ("", cls) if cls else ("",):
+                for _, r in latest[latest["share_class"] == scope].iterrows():
+                    row = _row(r)
+                    vals = history.get_group((scope, r.metric))
+                    shown = vals["text_value"].where(vals["text_value"].notna(), vals["value"].round(6).astype(str))
+                    entry["terms"][r.metric] = {
+                        "value": row["value"], "display": row["display"], "fact_id": row["fact_id"],
+                        "as_of": row["period_end"], "applies_to": "share class" if scope else "whole fund",
+                        **({"currency": r.currency} if isinstance(r.currency, str) and r.currency else {}),
+                        "quote": r.quote, "document": r.document, "page": row["page"],
+                        **({"changed_over_time": True} if shown.nunique() > 1 else {}),
+                        **({"conflicting_sources": True} if row["conflicting_sources"] else {}),
+                    }
+            entry["terms"] = {m: entry["terms"][m] for m in TERMS if m in entry["terms"]}
+            out.append(entry)
+    for e in out:
+        tm = e["terms"]
+        freq, notice = tm.get("redemption_frequency"), tm.get("redemption_notice_days")
+        if freq and notice and freq["value"] in _PERIOD_DAYS:
+            lock = tm.get("lockup_months")
+            e["liquidity"] = {
+                "max_days_from_request_to_dealing_date": int(notice["value"] + _PERIOD_DAYS[freq["value"]]),
+                "after_lockup_of_months": lock["value"] if lock else None,
+                "method": "notice period plus one full dealing period (a request that just misses a notice deadline); "
+                          "ignores gates and payment delays",
+                "cite": cite([notice["fact_id"], freq["fact_id"]] + ([lock["fact_id"]] if lock else [])),
+            }
+    return out
+
+
+def tool_fund_terms(funds: list[str] | None = None, include_unreviewed: bool = False) -> ToolResult:
+    """Fees, liquidity and strategy for each fund, as the documents state them."""
+    rows = terms_table(include_unreviewed)
+    unmatched: list[str] = []
+    if funds and rows:
+        names = pd.DataFrame({"fund_id": range(len(rows)), "fund": [r["fund"] for r in rows]})
+        idx, unmatched = _match_funds(funds, names)
+        keep = {rows[i]["fund"] for i in idx}
+        rows = [r for r in rows if r["fund"] in keep]
+    ids = [t["fact_id"] for r in rows for t in r["terms"].values()]
+    known = {r["fund"] for r in rows}
+    allfunds = set(facts_frame(include_unreviewed)["fund"].unique()) if not funds else set()
+    return ToolResult({"funds": rows, "funds_with_no_terms_on_file": sorted(allfunds - known), "unmatched_funds": unmatched,
+                       "note": "only terms a document states are listed; a missing term is unknown, not zero"}, ids)
+
+
 TOOLS = {
     "list_funds": tool_list_funds,
     "get_values": tool_get_values,
@@ -494,6 +567,7 @@ TOOLS = {
     "correlation": tool_correlation,
     "data_coverage": tool_data_coverage,
     "reported_vs_computed": tool_reported_vs_computed,
+    "fund_terms": tool_fund_terms,
 }
 DERIVED_TOOLS = {"fund_scorecard", "compare_funds", "correlation", "reported_vs_computed"}
 
@@ -550,7 +624,7 @@ TOOL_SPECS = [
     },
     {
         "name": "search_documents",
-        "description": "Keyword search across the text of ingested documents. Use for qualitative questions (commentary, fees terms, outlook) that the numeric tools cannot answer.",
+        "description": "Keyword search across the text of ingested documents. Use for qualitative questions (commentary, outlook) that the numeric tools cannot answer.",
         "input_schema": {
             "type": "object",
             "properties": {"query": {"type": "string"}},
@@ -621,6 +695,17 @@ TOOL_SPECS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "fund_terms",
+        "description": "Fund terms as the documents state them: management and performance fee, hurdle, high-water mark, redemption frequency and notice, lock-up, minimum investment, strategy, base currency. Each term has a fact_id and its quote. Also gives a liquidity estimate (longest wait from a redemption request to a dealing date). Use for fees, liquidity, lock-up, strategy or 'which fund is cheapest / most liquid' questions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 ASK_SYSTEM = """You answer an allocator's questions about fund documents that have been ingested \
@@ -643,6 +728,9 @@ result's "cite" (or "computed_cite") string exactly as given, e.g. [F15-F24, F26
 yourself, and never cite a reported figure's id for a computed one. If the user asks for a figure the manager reports, \
 give the reported value (get_values) first and cite it; add the computed one only as a cross-check.
 - To compare funds over time, use compare_funds so every fund covers the same months, and name any excluded funds.
+- For fees, liquidity, lock-ups, strategy or currency use fund_terms. A term no document states is unknown: \
+say so, never assume zero or "none". Note when a term applies to one share class only. For the liquidity \
+estimate, cite its "cite" string and say how it is computed.
 - If a metric is not something these tools provide (for example beta to a market index, IRR, net-of-fee \
 returns), say it is not available rather than approximating it."""
 

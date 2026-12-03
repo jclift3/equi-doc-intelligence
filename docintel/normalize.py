@@ -67,9 +67,19 @@ _FLOWS = {"contributions", "withdrawals"}
 _SCALE = {"units": 1.0, "thousands": 1e3, "millions": 1e6, "billions": 1e9}
 
 
-def to_canonical(metric: str, value: float, unit: str, scale: str = "units") -> float:
+_DURATION = {  # (metric, unit) -> multiplier. Anything else (e.g. notice given in months) has no exact
+    # conversion, so it returns None and the value goes to review instead of being guessed.
+    ("lockup_months", "months"): 1.0, ("lockup_months", "years"): 12.0,
+    ("redemption_notice_days", "days"): 1.0,
+}
+
+
+def to_canonical(metric: str, value: float, unit: str, scale: str = "units") -> float | None:
     """Convert a value in the document's unit into the stored representation."""
     kind = METRICS[metric].kind
+    if kind == MetricKind.DURATION:
+        mult = _DURATION.get((metric, unit))
+        return None if mult is None else value * mult
     if kind in (MetricKind.RETURN, MetricKind.RATE):
         if unit == "percent":
             return value / 100.0
@@ -83,8 +93,12 @@ def to_canonical(metric: str, value: float, unit: str, scale: str = "units") -> 
     return value
 
 
-def format_value(metric: str, value: float) -> str:
+def format_value(metric: str, value: float, text: str | None = None) -> str:
     kind = METRICS[metric].kind
+    if kind == MetricKind.TEXT:
+        return (text or "").replace("_", " ")
+    if kind == MetricKind.DURATION:
+        return f"{value:g} " + ("months" if metric == "lockup_months" else "days")
     if kind in (MetricKind.RETURN, MetricKind.RATE):
         signed = kind == MetricKind.RETURN and metric != "annualized_volatility"
         return f"{value * 100:+.2f}%" if signed else f"{value * 100:.2f}%"

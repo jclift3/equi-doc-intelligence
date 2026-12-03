@@ -9,6 +9,49 @@
     "Meridian Equity Long/Short Fund",
     "Northbrook Global Macro Fund"
   ],
+  "fund_terms": {
+    "Northbrook Global Macro Fund": {
+      "strategy": "global_macro",
+      "base_currency": "USD",
+      "redemption_frequency": "monthly",
+      "high_water_mark": "yes"
+    },
+    "Halcyon Credit Opportunities Fund": {
+      "strategy": "credit",
+      "base_currency": "USD",
+      "redemption_frequency": "quarterly",
+      "high_water_mark": "yes"
+    },
+    "Meridian Equity Long/Short Fund": {
+      "strategy": "equity_long_short",
+      "base_currency": "USD"
+    },
+    "Cobalt Systematic Trend Program": {
+      "strategy": "managed_futures",
+      "base_currency": "USD",
+      "redemption_frequency": "monthly",
+      "high_water_mark": "yes"
+    },
+    "Aster Multi-Strategy Fund": {
+      "strategy": "multi_strategy",
+      "base_currency": "EUR"
+    },
+    "Juniper Healthcare Opportunities Fund": {
+      "strategy": "sector_equity",
+      "base_currency": "USD",
+      "redemption_frequency": "quarterly"
+    },
+    "Larkspur Relative Value Fund": {
+      "strategy": "relative_value",
+      "base_currency": "USD",
+      "redemption_frequency": "quarterly"
+    },
+    "Larkspur Relative Value Fund II": {
+      "strategy": "relative_value",
+      "base_currency": "USD",
+      "redemption_frequency": "quarterly"
+    }
+  },
   "documents": {
     "Northbrook_GM_Factsheet_Sep2026.pdf": {
       "doc_type": "fund_factsheet",
@@ -22,7 +65,8 @@
           "metric": "fund_aum",
           "period_end": "2026-09-30",
           "value": 1280000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -30,7 +74,8 @@
           "metric": "management_fee_rate",
           "period_end": "2026-09-30",
           "value": 0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -38,7 +83,62 @@
           "metric": "performance_fee_rate",
           "period_end": "2026-09-30",
           "value": 0.2,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "strategy",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "global_macro"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "base_currency",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "USD"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "monthly"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-09-30",
+          "value": 30.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "high_water_mark",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "yes"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "min_investment",
+          "period_end": "2026-09-30",
+          "value": 1000000.0,
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -46,7 +146,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": 0.0119,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -54,7 +155,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": 0.0025,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -62,7 +164,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": 0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -70,7 +173,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": 0.0226,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -78,7 +182,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0472,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -86,7 +191,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": 0.031,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -94,7 +200,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": 0.0136,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -102,7 +209,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": 0.0141,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -110,7 +218,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": -0.0398,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -118,7 +227,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": -0.0039,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -126,7 +236,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": -0.0052,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -134,7 +245,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": -0.0239,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -142,7 +254,8 @@
           "metric": "ytd_return",
           "period_end": "2025-12-31",
           "value": 0.0852,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -150,7 +263,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.007,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -158,7 +272,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": -0.0118,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -166,7 +281,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": -0.0194,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -174,7 +290,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": -0.003,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -182,7 +299,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": -0.0241,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -190,7 +308,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -198,7 +317,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0435,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -206,7 +326,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0152,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -214,7 +335,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.0597,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -222,7 +344,8 @@
           "metric": "ytd_return",
           "period_end": "2026-09-30",
           "value": -0.0524,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -238,7 +361,8 @@
           "metric": "fund_aum",
           "period_end": "2026-10-31",
           "value": 1300000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -246,7 +370,8 @@
           "metric": "management_fee_rate",
           "period_end": "2026-10-31",
           "value": 0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -254,7 +379,62 @@
           "metric": "performance_fee_rate",
           "period_end": "2026-10-31",
           "value": 0.2,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "strategy",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "global_macro"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "base_currency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "USD"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "monthly"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-10-31",
+          "value": 30.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "high_water_mark",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "yes"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "min_investment",
+          "period_end": "2026-10-31",
+          "value": 1000000.0,
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -262,7 +442,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": 0.0119,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -270,7 +451,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": 0.0025,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -278,7 +460,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": 0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -286,7 +469,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": 0.0226,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -294,7 +478,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0472,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -302,7 +487,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": 0.031,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -310,7 +496,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": 0.0136,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -318,7 +505,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": 0.0141,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -326,7 +514,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": -0.0398,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -334,7 +523,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": -0.0039,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -342,7 +532,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": -0.0052,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -350,7 +541,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": -0.0239,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -358,7 +550,8 @@
           "metric": "ytd_return",
           "period_end": "2025-12-31",
           "value": 0.0852,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -366,7 +559,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.007,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -374,7 +568,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": -0.0118,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -382,7 +577,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": -0.0194,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -390,7 +586,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": -0.003,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -398,7 +595,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": -0.0241,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -406,7 +604,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -414,7 +613,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0435,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -422,7 +622,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0152,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -430,7 +631,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.0597,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -438,7 +640,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0234,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -446,7 +649,8 @@
           "metric": "ytd_return",
           "period_end": "2026-10-31",
           "value": -0.0302,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -462,7 +666,8 @@
           "metric": "fund_aum",
           "period_end": "2026-09-30",
           "value": 438500000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -470,7 +675,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0207,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -478,7 +684,8 @@
           "metric": "qtd_return",
           "period_end": "2026-09-30",
           "value": 0.0184,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -486,7 +693,8 @@
           "metric": "ytd_return",
           "period_end": "2026-09-30",
           "value": 0.043,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -494,7 +702,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0211,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -502,7 +711,8 @@
           "metric": "qtd_return",
           "period_end": "2026-09-30",
           "value": 0.0196,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -510,7 +720,116 @@
           "metric": "ytd_return",
           "period_end": "2026-09-30",
           "value": 0.0467,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class A",
+          "metric": "management_fee_rate",
+          "period_end": "2026-09-30",
+          "value": 0.0175,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class A",
+          "metric": "min_investment",
+          "period_end": "2026-09-30",
+          "value": 1000000.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "management_fee_rate",
+          "period_end": "2026-09-30",
+          "value": 0.0125,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "min_investment",
+          "period_end": "2026-09-30",
+          "value": 10000000.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "performance_fee_rate",
+          "period_end": "2026-09-30",
+          "value": 0.15,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "hurdle_rate",
+          "period_end": "2026-09-30",
+          "value": 0.05,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "high_water_mark",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "yes"
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "quarterly"
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-09-30",
+          "value": 90.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "lockup_months",
+          "period_end": "2026-09-30",
+          "value": 12.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "base_currency",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "USD"
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "strategy",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "credit"
         }
       ]
     },
@@ -526,7 +845,8 @@
           "metric": "fund_aum",
           "period_end": "2026-10-31",
           "value": 445000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -534,7 +854,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0136,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -542,7 +863,8 @@
           "metric": "qtd_return",
           "period_end": "2026-10-31",
           "value": 0.0136,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -550,7 +872,8 @@
           "metric": "ytd_return",
           "period_end": "2026-10-31",
           "value": 0.0572,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -558,7 +881,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.014,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -566,7 +890,8 @@
           "metric": "qtd_return",
           "period_end": "2026-10-31",
           "value": 0.014,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -574,7 +899,116 @@
           "metric": "ytd_return",
           "period_end": "2026-10-31",
           "value": 0.0614,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class A",
+          "metric": "management_fee_rate",
+          "period_end": "2026-10-31",
+          "value": 0.0175,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class A",
+          "metric": "min_investment",
+          "period_end": "2026-10-31",
+          "value": 1000000.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "management_fee_rate",
+          "period_end": "2026-10-31",
+          "value": 0.0125,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "min_investment",
+          "period_end": "2026-10-31",
+          "value": 10000000.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "performance_fee_rate",
+          "period_end": "2026-10-31",
+          "value": 0.15,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "hurdle_rate",
+          "period_end": "2026-10-31",
+          "value": 0.05,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "high_water_mark",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "yes"
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "quarterly"
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-10-31",
+          "value": 90.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "lockup_months",
+          "period_end": "2026-10-31",
+          "value": 12.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "base_currency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "USD"
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": null,
+          "metric": "strategy",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "credit"
         }
       ]
     },
@@ -590,7 +1024,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0131,
-          "is_estimate": true
+          "is_estimate": true,
+          "text_value": null
         }
       ]
     },
@@ -606,7 +1041,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": -0.0109,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -614,7 +1050,8 @@
           "metric": "ytd_return",
           "period_end": "2026-08-31",
           "value": 0.1417,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -630,7 +1067,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0156,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -638,7 +1076,8 @@
           "metric": "ytd_return",
           "period_end": "2026-09-30",
           "value": 0.1595,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -654,7 +1093,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0157,
-          "is_estimate": true
+          "is_estimate": true,
+          "text_value": null
         }
       ]
     },
@@ -670,7 +1110,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": 0.0422,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -678,7 +1119,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": -0.048,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -686,7 +1128,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": -0.0139,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -694,7 +1137,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0059,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -702,7 +1146,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": -0.0087,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -710,7 +1155,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0228,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -718,7 +1164,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": 0.0423,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -726,7 +1173,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": -0.0121,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -734,7 +1182,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0415,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -742,7 +1191,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0236,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -750,7 +1200,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.076,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -758,7 +1209,80 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0145,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "strategy",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "managed_futures"
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "base_currency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "USD"
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "management_fee_rate",
+          "period_end": "2026-10-31",
+          "value": 0.02,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "performance_fee_rate",
+          "period_end": "2026-10-31",
+          "value": 0.2,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "high_water_mark",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "yes"
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "monthly"
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-10-31",
+          "value": 5.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Cobalt Systematic Trend Program",
+          "share_class": null,
+          "metric": "min_investment",
+          "period_end": "2026-10-31",
+          "value": 250000.0,
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -766,7 +1290,8 @@
           "metric": "annualized_volatility",
           "period_end": "2026-10-31",
           "value": 0.118,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -774,7 +1299,8 @@
           "metric": "sharpe_ratio",
           "period_end": "2026-10-31",
           "value": 0.64,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -782,7 +1308,8 @@
           "metric": "max_drawdown",
           "period_end": "2026-10-31",
           "value": -0.142,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -798,7 +1325,8 @@
           "metric": "beginning_balance",
           "period_end": "2026-09-01",
           "value": 2345678.9,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -806,7 +1334,8 @@
           "metric": "contributions",
           "period_end": "2026-09-30",
           "value": 0.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -814,7 +1343,8 @@
           "metric": "withdrawals",
           "period_end": "2026-09-30",
           "value": 120000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -822,7 +1352,8 @@
           "metric": "net_pnl",
           "period_end": "2026-09-30",
           "value": 28043.55,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -830,7 +1361,8 @@
           "metric": "ending_balance",
           "period_end": "2026-09-30",
           "value": 2253722.45,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -838,7 +1370,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0126,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -854,7 +1387,8 @@
           "metric": "beginning_balance",
           "period_end": "2026-10-01",
           "value": 2253722.45,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -862,7 +1396,8 @@
           "metric": "contributions",
           "period_end": "2026-10-31",
           "value": 250000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -870,7 +1405,8 @@
           "metric": "withdrawals",
           "period_end": "2026-10-31",
           "value": 0.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -878,7 +1414,8 @@
           "metric": "net_pnl",
           "period_end": "2026-10-31",
           "value": -14771.96,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -886,7 +1423,8 @@
           "metric": "ending_balance",
           "period_end": "2026-10-31",
           "value": 2488950.49,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -894,7 +1432,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": -0.0059,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -910,7 +1449,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": -0.002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -918,7 +1458,8 @@
           "metric": "fund_aum",
           "period_end": "2026-01-31",
           "value": 251000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -926,7 +1467,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.0038,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -934,7 +1476,8 @@
           "metric": "fund_aum",
           "period_end": "2026-01-31",
           "value": 251000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -942,7 +1485,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.007,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -950,7 +1494,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0375,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -958,7 +1503,8 @@
           "metric": "fund_aum",
           "period_end": "2026-02-28",
           "value": 252000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -966,7 +1512,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0067,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -974,7 +1521,8 @@
           "metric": "fund_aum",
           "period_end": "2026-02-28",
           "value": 252000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -982,7 +1530,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": -0.0118,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -990,7 +1539,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": 0.0039,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -998,7 +1548,8 @@
           "metric": "fund_aum",
           "period_end": "2026-03-31",
           "value": 253000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1006,7 +1557,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": -0.0053,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1014,7 +1566,8 @@
           "metric": "fund_aum",
           "period_end": "2026-03-31",
           "value": 253000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1022,7 +1575,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": -0.0194,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1030,7 +1584,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0091,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1038,7 +1593,8 @@
           "metric": "fund_aum",
           "period_end": "2026-04-30",
           "value": 254000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1046,7 +1602,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0224,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1054,7 +1611,8 @@
           "metric": "fund_aum",
           "period_end": "2026-04-30",
           "value": 254000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1062,7 +1620,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": -0.003,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1070,7 +1629,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": -0.0085,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1078,7 +1638,8 @@
           "metric": "fund_aum",
           "period_end": "2026-05-31",
           "value": 255000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1086,7 +1647,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": 0.0088,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1094,7 +1656,8 @@
           "metric": "fund_aum",
           "period_end": "2026-05-31",
           "value": 255000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1102,7 +1665,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": -0.0241,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1110,7 +1674,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.0109,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1118,7 +1683,8 @@
           "metric": "fund_aum",
           "period_end": "2026-06-30",
           "value": 256000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1126,7 +1692,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": -0.0012,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1134,7 +1701,8 @@
           "metric": "fund_aum",
           "period_end": "2026-06-30",
           "value": 256000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1142,7 +1710,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1150,7 +1719,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.031,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1158,7 +1728,8 @@
           "metric": "fund_aum",
           "period_end": "2026-07-31",
           "value": 257000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1166,7 +1737,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0111,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1174,7 +1746,8 @@
           "metric": "fund_aum",
           "period_end": "2026-07-31",
           "value": 257000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1182,7 +1755,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0435,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1190,7 +1764,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0253,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1198,7 +1773,8 @@
           "metric": "fund_aum",
           "period_end": "2026-08-31",
           "value": 258000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1206,7 +1782,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0042,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1214,7 +1791,8 @@
           "metric": "fund_aum",
           "period_end": "2026-08-31",
           "value": 258000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1222,7 +1800,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0152,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1230,7 +1809,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.054,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1238,7 +1818,8 @@
           "metric": "fund_aum",
           "period_end": "2026-09-30",
           "value": 259000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1246,7 +1827,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.005,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1254,7 +1836,8 @@
           "metric": "fund_aum",
           "period_end": "2026-09-30",
           "value": 259000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1262,7 +1845,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.0597,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1270,7 +1854,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0251,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1278,7 +1863,8 @@
           "metric": "fund_aum",
           "period_end": "2026-10-31",
           "value": 260000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1286,7 +1872,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0006,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1294,7 +1881,8 @@
           "metric": "fund_aum",
           "period_end": "2026-10-31",
           "value": 260000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -1302,7 +1890,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0234,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -1318,7 +1907,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.0048,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1326,7 +1916,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": -0.002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1334,7 +1925,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.0132,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1342,7 +1934,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0098,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1350,7 +1943,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0407,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1358,7 +1952,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0181,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1366,7 +1961,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": 0.0036,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1374,7 +1970,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": 0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1382,7 +1979,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": 0.0126,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1390,7 +1988,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0107,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1398,7 +1997,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0116,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1406,7 +2006,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0074,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1414,7 +2015,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": 0.0045,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1422,7 +2024,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": 0.037,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1430,7 +2033,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": 0.0009,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1438,7 +2042,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": -0.0094,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1446,7 +2051,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.0388,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1454,7 +2060,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.0178,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1462,7 +2069,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": -0.0126,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1470,7 +2078,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0048,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1478,7 +2087,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": -0.0066,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1486,7 +2096,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0105,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1494,7 +2105,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": -0.0109,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1502,7 +2114,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": -0.0011,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1510,7 +2123,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0207,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1518,7 +2132,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0156,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1526,7 +2141,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0126,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1534,7 +2150,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0136,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -1542,7 +2159,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": -0.0085,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -1550,7 +2168,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": -0.0059,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -1566,7 +2185,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": 0.0257,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1574,7 +2194,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": -0.0355,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1582,7 +2203,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": 0.0006,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1590,7 +2212,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": -0.0096,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1598,7 +2221,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0479,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1606,7 +2230,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": 0.0208,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1614,7 +2239,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": -0.0036,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1622,7 +2248,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": 0.0077,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1630,7 +2257,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": -0.003,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1638,7 +2266,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": 0.0615,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1646,7 +2275,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": 0.0231,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1654,7 +2284,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": 0.0364,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1662,7 +2293,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": -0.0002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1670,7 +2302,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": -0.0014,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1678,7 +2311,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": -0.0055,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1686,7 +2320,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": 0.0031,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1694,7 +2329,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0178,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1702,7 +2338,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": -0.0053,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1710,7 +2347,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": 0.0015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1718,7 +2356,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": -0.0022,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1726,7 +2365,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": 0.0031,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1734,7 +2374,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": 0.0045,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1742,7 +2383,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": 0.008,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1750,7 +2392,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": 0.0028,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1758,7 +2401,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": 0.0083,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1766,7 +2410,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": -0.0345,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1774,7 +2419,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": 0.0203,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1782,7 +2428,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": 0.0414,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1790,7 +2437,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0445,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1798,7 +2446,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": 0.0455,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1806,7 +2455,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": -0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1814,7 +2464,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": 0.0409,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1822,7 +2473,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": 0.0249,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1830,7 +2482,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": -0.0174,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1838,7 +2491,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": 0.0422,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -1846,7 +2500,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": -0.048,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -1869,7 +2524,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0111,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1877,7 +2533,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0042,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1885,7 +2542,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.005,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund",
@@ -1893,7 +2551,8 @@
           "metric": "qtd_return",
           "period_end": "2026-09-30",
           "value": 0.0103,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund II",
@@ -1901,7 +2560,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0053,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund II",
@@ -1909,7 +2569,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0091,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund II",
@@ -1917,7 +2578,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0006,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Larkspur Relative Value Fund II",
@@ -1925,7 +2587,53 @@
           "metric": "qtd_return",
           "period_end": "2026-09-30",
           "value": 0.0151,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Larkspur Relative Value Fund",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "quarterly"
+        },
+        {
+          "fund": "Larkspur Relative Value Fund",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-09-30",
+          "value": 45.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Larkspur Relative Value Fund II",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "quarterly"
+        },
+        {
+          "fund": "Larkspur Relative Value Fund II",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-09-30",
+          "value": 45.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Larkspur Relative Value Fund II",
+          "share_class": null,
+          "metric": "lockup_months",
+          "period_end": "2026-09-30",
+          "value": 12.0,
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -1941,7 +2649,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": 0.0257,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1949,7 +2658,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": -0.002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1957,7 +2667,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": -0.0355,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1965,7 +2676,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0375,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1973,7 +2685,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": 0.0006,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1981,7 +2694,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": 0.0039,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1989,7 +2703,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": -0.0096,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1997,7 +2712,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0091,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2005,7 +2721,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0479,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2013,7 +2730,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": -0.0085,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2021,7 +2739,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": 0.0208,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2029,7 +2748,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.0109,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2037,7 +2757,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": -0.0036,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2045,7 +2766,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.031,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2053,7 +2775,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": 0.0077,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2061,7 +2784,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0253,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2069,7 +2793,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": -0.003,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2077,7 +2802,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": -0.054,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2085,7 +2811,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": 0.0615,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2093,7 +2820,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.0251,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2101,7 +2829,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": 0.0231,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2109,7 +2838,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": 0.0364,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2117,7 +2847,8 @@
           "metric": "ytd_return",
           "period_end": "2025-12-31",
           "value": 0.1816,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2125,7 +2856,80 @@
           "metric": "ytd_return",
           "period_end": "2026-10-31",
           "value": 0.0777,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "strategy",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "sector_equity"
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "management_fee_rate",
+          "period_end": "2026-10-31",
+          "value": 0.02,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "performance_fee_rate",
+          "period_end": "2026-10-31",
+          "value": 0.2,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "quarterly"
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-10-31",
+          "value": 60.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "lockup_months",
+          "period_end": "2026-10-31",
+          "value": 24.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "min_investment",
+          "period_end": "2026-10-31",
+          "value": 5000000.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "base_currency",
+          "period_end": "2026-10-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "USD"
         }
       ]
     },
@@ -2141,7 +2945,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": -0.0085,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -2157,7 +2962,8 @@
           "metric": "beginning_balance",
           "period_end": "2026-09-01",
           "value": 4512300.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2165,7 +2971,8 @@
           "metric": "contributions",
           "period_end": "2026-09-30",
           "value": 0.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2173,7 +2980,8 @@
           "metric": "withdrawals",
           "period_end": "2026-09-30",
           "value": 250000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2181,7 +2989,8 @@
           "metric": "net_pnl",
           "period_end": "2026-09-30",
           "value": -230200.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -2189,7 +2998,8 @@
           "metric": "ending_balance",
           "period_end": "2026-09-30",
           "value": 4032100.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -2205,7 +3015,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": 0.0249,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2213,7 +3024,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": 0.0066,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2221,7 +3033,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": -0.0006,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2229,7 +3042,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": 0.0092,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2237,7 +3051,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0083,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2245,7 +3060,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": -0.0002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2253,7 +3069,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": 0.0199,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2261,7 +3078,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": -0.0083,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2269,7 +3087,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": 0.0024,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2277,7 +3096,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": 0.0087,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2285,7 +3105,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": 0.0025,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2293,7 +3114,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": 0.0082,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2301,7 +3123,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.0052,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2309,7 +3132,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": 0.0102,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2317,7 +3141,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": 0.004,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2325,7 +3150,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": 0.0111,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2333,7 +3159,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": 0.0049,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2341,7 +3168,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": -0.009,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2349,7 +3177,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": -0.0122,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2357,7 +3186,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0109,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2365,7 +3195,8 @@
           "metric": "monthly_return",
           "period_end": "2026-09-30",
           "value": 0.0211,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -2373,7 +3204,8 @@
           "metric": "monthly_return",
           "period_end": "2026-10-31",
           "value": 0.014,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     },
@@ -2389,7 +3221,8 @@
           "metric": "fund_aum",
           "period_end": "2026-08-31",
           "value": 1260000000.0,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2397,7 +3230,8 @@
           "metric": "management_fee_rate",
           "period_end": "2026-08-31",
           "value": 0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2405,7 +3239,62 @@
           "metric": "performance_fee_rate",
           "period_end": "2026-08-31",
           "value": 0.2,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "strategy",
+          "period_end": "2026-08-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "global_macro"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "base_currency",
+          "period_end": "2026-08-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "USD"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "redemption_frequency",
+          "period_end": "2026-08-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "monthly"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "redemption_notice_days",
+          "period_end": "2026-08-31",
+          "value": 30.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "high_water_mark",
+          "period_end": "2026-08-31",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": "yes"
+        },
+        {
+          "fund": "Northbrook Global Macro Fund",
+          "share_class": null,
+          "metric": "min_investment",
+          "period_end": "2026-08-31",
+          "value": 1000000.0,
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2413,7 +3302,8 @@
           "metric": "monthly_return",
           "period_end": "2025-01-31",
           "value": 0.0119,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2421,7 +3311,8 @@
           "metric": "monthly_return",
           "period_end": "2025-02-28",
           "value": 0.0025,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2429,7 +3320,8 @@
           "metric": "monthly_return",
           "period_end": "2025-03-31",
           "value": 0.015,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2437,7 +3329,8 @@
           "metric": "monthly_return",
           "period_end": "2025-04-30",
           "value": 0.0226,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2445,7 +3338,8 @@
           "metric": "monthly_return",
           "period_end": "2025-05-31",
           "value": 0.0472,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2453,7 +3347,8 @@
           "metric": "monthly_return",
           "period_end": "2025-06-30",
           "value": 0.031,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2461,7 +3356,8 @@
           "metric": "monthly_return",
           "period_end": "2025-07-31",
           "value": 0.0136,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2469,7 +3365,8 @@
           "metric": "monthly_return",
           "period_end": "2025-08-31",
           "value": 0.0141,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2477,7 +3374,8 @@
           "metric": "monthly_return",
           "period_end": "2025-09-30",
           "value": -0.0398,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2485,7 +3383,8 @@
           "metric": "monthly_return",
           "period_end": "2025-10-31",
           "value": -0.0039,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2493,7 +3392,8 @@
           "metric": "monthly_return",
           "period_end": "2025-11-30",
           "value": -0.0052,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2501,7 +3401,8 @@
           "metric": "monthly_return",
           "period_end": "2025-12-31",
           "value": -0.0239,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2509,7 +3410,8 @@
           "metric": "ytd_return",
           "period_end": "2025-12-31",
           "value": 0.0852,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2517,7 +3419,8 @@
           "metric": "monthly_return",
           "period_end": "2026-01-31",
           "value": 0.007,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2525,7 +3428,8 @@
           "metric": "monthly_return",
           "period_end": "2026-02-28",
           "value": -0.0118,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2533,7 +3437,8 @@
           "metric": "monthly_return",
           "period_end": "2026-03-31",
           "value": -0.0194,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2541,7 +3446,8 @@
           "metric": "monthly_return",
           "period_end": "2026-04-30",
           "value": -0.003,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2549,7 +3455,8 @@
           "metric": "monthly_return",
           "period_end": "2026-05-31",
           "value": -0.0241,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2557,7 +3464,8 @@
           "metric": "monthly_return",
           "period_end": "2026-06-30",
           "value": 0.002,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2565,7 +3473,8 @@
           "metric": "monthly_return",
           "period_end": "2026-07-31",
           "value": 0.0435,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2573,7 +3482,8 @@
           "metric": "monthly_return",
           "period_end": "2026-08-31",
           "value": 0.0152,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         },
         {
           "fund": "Northbrook Global Macro Fund",
@@ -2581,7 +3491,8 @@
           "metric": "ytd_return",
           "period_end": "2026-08-31",
           "value": 0.0078,
-          "is_estimate": false
+          "is_estimate": false,
+          "text_value": null
         }
       ]
     }

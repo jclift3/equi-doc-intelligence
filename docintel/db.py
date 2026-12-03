@@ -117,7 +117,8 @@ class Fact(Base):
     share_class: Mapped[str | None] = mapped_column(String(64))
     metric: Mapped[str] = mapped_column(String(64), index=True)
     period_end: Mapped[date] = mapped_column(Date, index=True)
-    value: Mapped[float] = mapped_column(Float)  # normalized
+    value: Mapped[float] = mapped_column(Float)  # normalized; 0 for categorical terms
+    text_value: Mapped[str | None] = mapped_column(String(64))  # categorical terms (strategy, currency...)
     currency: Mapped[str | None] = mapped_column(String(8))
     is_estimate: Mapped[bool] = mapped_column(default=False)
     value_as_printed: Mapped[str] = mapped_column(String(64))
@@ -157,6 +158,20 @@ SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns() -> None:
+    """Tiny forward-only migration so an existing database picks up new nullable columns."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    for table in Base.metadata.sorted_tables:
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name not in have and col.nullable:
+                with engine.begin() as conn:
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}'))
 
 
 @contextmanager

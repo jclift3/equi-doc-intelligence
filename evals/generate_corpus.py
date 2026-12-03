@@ -95,8 +95,9 @@ class Truth:
     share_class: str | None
     metric: str
     period_end: str
-    value: float  # normalized: returns as decimal fraction, amounts in units
+    value: float  # normalized: returns as decimal fraction, amounts in units; 0 for categorical terms
     is_estimate: bool = False
+    text_value: str | None = None  # categorical terms (strategy, base_currency, ...)
 
 
 GT: dict[str, dict] = {}
@@ -113,6 +114,33 @@ def t_ret(facts, key, metric, y, m, pct, est=False):
 
 def t_amt(facts, key, metric, d: date, amount):
     facts.append(Truth(CANONICAL[key], SHARE_CLASS.get(key), metric, d.isoformat(), float(amount)))
+
+
+def t_terms(facts, key, asof: date, share_class=None, **terms):
+    """Record fund terms printed in a document. Numbers are normalized; strings are categorical terms."""
+    for metric, v in terms.items():
+        if isinstance(v, str):
+            facts.append(Truth(CANONICAL[key], share_class, metric, asof.isoformat(), 0.0, text_value=v))
+        else:
+            facts.append(Truth(CANONICAL[key], share_class, metric, asof.isoformat(), float(v)))
+
+
+# Every fund's categorical terms, whether or not a document states them. Scoring uses this so that a
+# term a model reads correctly from a document that doesn't list it in ground truth isn't counted as an error.
+FUND_TERMS = {
+    "northbrook": dict(strategy="global_macro", base_currency="USD"),
+    "halcyon_a": dict(strategy="credit", base_currency="USD"),
+    "meridian": dict(strategy="equity_long_short", base_currency="USD"),
+    "cobalt": dict(strategy="managed_futures", base_currency="USD"),
+    "aster": dict(strategy="multi_strategy", base_currency="EUR"),
+    "juniper": dict(strategy="sector_equity", base_currency="USD"),
+    "larkspur": dict(strategy="relative_value", base_currency="USD", redemption_frequency="quarterly"),
+    "larkspur2": dict(strategy="relative_value", base_currency="USD", redemption_frequency="quarterly"),
+}
+FUND_TERMS["northbrook"].update(redemption_frequency="monthly", high_water_mark="yes")
+FUND_TERMS["halcyon_a"].update(redemption_frequency="quarterly", high_water_mark="yes")
+FUND_TERMS["cobalt"].update(redemption_frequency="monthly", high_water_mark="yes")
+FUND_TERMS["juniper"].update(redemption_frequency="quarterly")
 
 
 def fmt(v: float, paren=False, sign=False) -> str:
@@ -160,9 +188,13 @@ def northbrook_factsheet(y: int, m: int, fname: str) -> None:
         Spacer(1, 8),
         P("Net Performance (%) - negative figures shown in parentheses", "Heading3"),
     ]
+    story[-1:-1] = [table([["Key terms", ""], ["Strategy", "Global macro (discretionary)"], ["Base currency", "USD"],
+                           ["Dealing", "Monthly, 30 days' notice"], ["High-water mark", "Yes"],
+                           ["Minimum investment", "USD 1,000,000"]], col_widths=[140, 180], font=7), Spacer(1, 6)]
     t_amt(facts, "northbrook", "fund_aum", asof, aum * 1e9)
-    facts.append(Truth(CANONICAL["northbrook"], None, "management_fee_rate", asof.isoformat(), 0.015))
-    facts.append(Truth(CANONICAL["northbrook"], None, "performance_fee_rate", asof.isoformat(), 0.20))
+    t_terms(facts, "northbrook", asof, management_fee_rate=0.015, performance_fee_rate=0.20, strategy="global_macro",
+            base_currency="USD", redemption_frequency="monthly", redemption_notice_days=30, high_water_mark="yes",
+            min_investment=1_000_000)
     rows = [["Year", *ABBR, "YTD"]]
     for yy in (2025, 2026):
         last = 12 if yy < y else m
@@ -211,8 +243,19 @@ def halcyon_report(y: int, m: int, fname: str) -> None:
         t_ret(facts, key, "monthly_return", y, m, mtd)
         t_ret(facts, key, "qtd_return", y, m, q)
         t_ret(facts, key, "ytd_return", y, m, yv)
+    t_terms(facts, "halcyon_a", asof, "Class A", management_fee_rate=0.0175, min_investment=1_000_000)
+    t_terms(facts, "halcyon_a", asof, "Class I", management_fee_rate=0.0125, min_investment=10_000_000)
+    t_terms(facts, "halcyon_a", asof, performance_fee_rate=0.15, hurdle_rate=0.05, high_water_mark="yes",
+            redemption_frequency="quarterly", redemption_notice_days=90, lockup_months=12, base_currency="USD", strategy="credit")
     story += [table(rows), Spacer(1, 10), P("Portfolio characteristics", "Heading3"),
               table([["Metric", "Value"], ["Number of issuers", "64"], ["Average price", "91.4"], ["Gross leverage", "1.3x"]]),
+              Spacer(1, 10), P("Key terms", "Heading3"),
+              table([["Term", "Class A", "Class I"], ["Management fee", "1.75%", "1.25%"],
+                     ["Minimum investment", "USD 1,000,000", "USD 10,000,000"]]),
+              Spacer(1, 4),
+              P("Both classes: incentive fee 15% over a 5% annual hurdle, with a high-water mark. Quarterly redemptions "
+                "on 90 days' notice after a 1-year lock-up. Base currency USD. Strategy: opportunistic credit "
+                "(stressed and distressed corporate debt)."),
               Spacer(1, 10),
               P("The portfolio benefited from tighter spreads in stressed telecom and a successful restructuring "
                 "exit. We continue to see opportunity in private credit secondaries.")]
@@ -261,7 +304,14 @@ def cobalt_factsheet(y: int, m: int, fname: str) -> None:
         rows.append([f"{calendar.month_abbr[mm]}-{str(yy)[2:]}", str(bps)])
         facts.append(Truth(CANONICAL["cobalt"], None, "monthly_return", month_end(yy, mm).isoformat(), bps / 10000))
     story += [table(rows), Spacer(1, 8),
-              P("Risk statistics (since inception, annualized): volatility 11.8%, Sharpe ratio 0.64, maximum drawdown -14.2%.")]
+              P("Risk statistics (since inception, annualized): volatility 11.8%, Sharpe ratio 0.64, maximum drawdown -14.2%."),
+              Spacer(1, 6),
+              P("Fund terms. Strategy: systematic trend following (managed futures). Base currency: USD. "
+                "Management fee 2.00%, performance fee 20% subject to a high-water mark. "
+                "Monthly dealing on 5 days' notice. Minimum subscription USD 250,000.")]
+    t_terms(facts, "cobalt", month_end(y, m), strategy="managed_futures", base_currency="USD", management_fee_rate=0.02,
+            performance_fee_rate=0.20, high_water_mark="yes", redemption_frequency="monthly", redemption_notice_days=5,
+            min_investment=250_000)
     asof = month_end(y, m).isoformat()
     facts += [Truth(CANONICAL["cobalt"], None, "annualized_volatility", asof, 0.118),
               Truth(CANONICAL["cobalt"], None, "sharpe_ratio", asof, 0.64),
@@ -409,7 +459,12 @@ def larkspur_quarterly(y: int, q: int, fname: str) -> None:
              P("Both funds delivered positive carry in a quarter of low volatility. Fund II, launched in January 2025 "
                "with a higher risk budget, continues to run roughly 1.2x the gross exposure of the flagship fund."),
              Spacer(1, 6), table(rows, col_widths=[200, 60, 60, 60, 70]), Spacer(1, 8),
-             P("Net of all fees. Fund II is closed to new investors.", "Italic")]
+             P("Net of all fees. Fund II is closed to new investors.", "Italic"),
+             P("Terms are unchanged: both funds offer quarterly liquidity on 45 days' notice, and Fund II carries "
+               "a 12-month lock-up.")]
+    qend = month_end(y, months[-1])
+    t_terms(facts, "larkspur", qend, redemption_frequency="quarterly", redemption_notice_days=45)
+    t_terms(facts, "larkspur2", qend, redemption_frequency="quarterly", redemption_notice_days=45, lockup_months=12)
     build_pdf(OUT / fname, story)
 
 
@@ -435,7 +490,14 @@ def juniper_transposed_factsheet(y: int, m: int, fname: str) -> None:
              P(f"Juniper Healthcare Opportunities Fund &mdash; Factsheet as of {month_end(y, m).strftime('%B %d, %Y')}", "Heading2"),
              P("Net returns by month. Figures for months not yet reported are shown as a dash."),
              Spacer(1, 6), table(rows, col_widths=[120, 80, 80]), Spacer(1, 8),
-             P("Biotech M&amp;A activity and a rebound in tools names drove the quarter.")]
+             P("Biotech M&amp;A activity and a rebound in tools names drove the quarter."),
+             Spacer(1, 6),
+             P("Key terms: Strategy: long-biased healthcare sector equity. Management fee 2.0%; performance fee 20%. "
+               "Redemptions quarterly on 60 days' notice, subject to a 2-year hard lock-up. Minimum investment "
+               "$5 million. Base currency: USD.")]
+    t_terms(facts, "juniper", month_end(y, m), strategy="sector_equity", management_fee_rate=0.02, performance_fee_rate=0.20,
+            redemption_frequency="quarterly", redemption_notice_days=60, lockup_months=24, min_investment=5_000_000,
+            base_currency="USD")
     build_pdf(OUT / fname, story)
 
 
@@ -544,6 +606,7 @@ def main() -> None:
 
     payload = {
         "funds": sorted(set(CANONICAL.values())),
+        "fund_terms": {CANONICAL[k]: v for k, v in FUND_TERMS.items()},
         "documents": {k: {**v, "facts": [asdict(f) for f in v["facts"]]} for k, v in GT.items()},
     }
     (OUT / "ground_truth.json").write_text(json.dumps(payload, indent=2))
