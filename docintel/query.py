@@ -324,7 +324,8 @@ into a database. Today is {today}. Latest data in the database: {latest}.
 
 Rules:
 - Get every number from a tool. Never compute, estimate or recall numbers yourself; for multi-month \
-returns call compound_return.
+returns call compound_return. A calendar year-to-date return that isn't stored is the \
+compound_return of the monthly returns from January through that month: compute it that way and say so.
 - Cite the fact_id of each number you state, like [F123]. For document search results cite [D<document_id>].
 - If the data needed is missing, say exactly what is missing. Do not guess.
 - Mention when a value is an estimate or when sources conflict.

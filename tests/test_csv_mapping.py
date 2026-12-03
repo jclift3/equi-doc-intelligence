@@ -65,3 +65,19 @@ def test_mapping_with_invented_column_is_rejected(corpus):
     bad = MAPPINGS[fname].model_copy(update={"fund_column": "Fund Name"})
     with pytest.raises(MappingError):
         apply_csv_mapping(bad, parsed.table)
+
+
+def test_mapping_that_drops_most_numbers_is_rejected():
+    import pandas as pd
+    import pytest
+
+    from docintel.extract import MappingError, apply_csv_mapping, check_coverage
+    from docintel.schemas import CsvMapping
+
+    df = pd.DataFrame({"Month": ["31/01/2026", "28/02/2026"], "Fund A": ["1.00%", "2.00%"], "Fund B": ["0.50%", "0.10%"]})
+    lazy = CsvMapping(layout="wide_funds_as_columns", date_column="Month", dayfirst=True, metric_columns=[],
+                      wide_metric="monthly_return", wide_unit="percent", ignored_columns=["Fund A", "Fund B"])
+    with pytest.raises(MappingError):
+        check_coverage(lazy, df, apply_csv_mapping(lazy, df))
+    good = lazy.model_copy(update={"ignored_columns": []})
+    check_coverage(good, df, apply_csv_mapping(good, df))

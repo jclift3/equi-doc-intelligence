@@ -187,6 +187,18 @@ def validate_mapping(m: CsvMapping, df: pd.DataFrame) -> None:
         raise MappingError("no way to identify the fund")
 
 
+def check_coverage(m: CsvMapping, df: pd.DataFrame, cands: list[Candidate], minimum: float = 0.5) -> None:
+    """A mapping that turns most of the file's numbers into nothing is wrong, even if it is well-formed."""
+    skip = {m.date_column, m.fund_column}
+    numeric = sum(
+        1 for col in df.columns if col not in skip for cell in df[col]
+        if isinstance(cell, str) and parse_number(cell) is not None
+    )
+    usable = sum(1 for c in cands if c.value is not None and c.period_end is not None)
+    if numeric and usable < minimum * numeric:
+        raise MappingError(f"mapping produced {usable} usable values from {numeric} numeric cells")
+
+
 def apply_csv_mapping(m: CsvMapping, df: pd.DataFrame) -> list[Candidate]:
     """Deterministically turn every cell the mapping covers into a candidate fact."""
     validate_mapping(m, df)

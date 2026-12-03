@@ -16,6 +16,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import sys
 import tempfile
 import time
@@ -106,6 +108,7 @@ def score_extraction(gt: dict) -> dict:
             pred = facts_by_doc.get(d.id, [])
             tp = tp_acc = wrong_value = acc = 0
             matched = set()
+            unmatched = []
             for f in pred:
                 k = key(fund_canon.get(f.fund_id), f.share_class, f.metric, f.period_end.isoformat())
                 if k not in want and k[1]:  # a fund-level figure (e.g. AUM) reported against one class
@@ -118,11 +121,20 @@ def score_extraction(gt: dict) -> dict:
                     matched.add(k)
                 elif k in want:
                     wrong_value += 1
+                    unmatched.append((f, k, "wrong value"))
+                else:
+                    unmatched.append((f, k, "no such fact in the document"))
             n_truth = sum(len(v) for v in want.values())
             row.update(truth=n_truth, predicted=len(pred), correct=tp, accepted=acc, accepted_correct=tp_acc,
                        wrong_value=wrong_value, review=len(pred) - acc)
             for k in ("truth", "predicted", "correct", "accepted", "accepted_correct", "wrong_value", "review"):
                 totals[k] += row[k]
+            row["unmatched"] = [
+                {"fund": funds[f.fund_id].name, "share_class": f.share_class, "metric": f.metric,
+                 "period": f.period_end.isoformat(), "value": f.value, "printed": f.value_as_printed,
+                 "status": f.status, "why": why}
+                for f, _, why in unmatched
+            ]
             per_doc.append(row)
 
         def ratio(a, b):
@@ -236,7 +248,12 @@ def grade(g: dict, text: str) -> bool:
     if "fund" in g:
         ok &= g["fund"].split()[0].lower() in low
     if "number" in g:
-        ok &= any(n.lower() in low for n in _number_variants(g))
+        exact = any(n.lower() in low for n in _number_variants(g))
+        if not exact and not g.get("amount") and not g.get("ratio"):
+            # Compounding printed (rounded) figures can land 1 bp away from compounding the raw months.
+            pcts = [float(x) for x in re.findall(r"[-+]?\d+\.\d+(?=%)", low)]
+            exact = any(abs(abs(p) - abs(g["number"] * 100)) <= 0.02 for p in pcts)
+        ok &= exact
     return ok
 
 
@@ -283,6 +300,12 @@ def to_markdown(run: dict) -> str:
     for r in run["extraction"]["per_document"]:
         lines.append(f"| {r['document']} | {r.get('tier', 'core')} | {r['status']} | {r.get('truth', '')} | {r.get('predicted', '')} | {r.get('correct', '')} | "
                      f"{r.get('accepted', '')} | {r.get('accepted_correct', '')} | {r.get('review', '')} | {r['cost_usd']} | {r['latency_s']} |")
+    unmatched = [(r["document"], u) for r in run["extraction"]["per_document"] for u in r.get("unmatched", [])]
+    if unmatched:
+        lines += ["", "### Predictions that don't match ground truth", "",
+                  "| document | fund | class | metric | period | printed | status | why |", "|---|---|---|---|---|---|---|---|"]
+        for d, u in unmatched[:60]:
+            lines.append(f"| {d} | {u['fund']} | {u['share_class'] or ''} | {u['metric']} | {u['period']} | {u['printed']} | {u['status']} | {u['why']} |")
     reasons = run["extraction"].get("review_reasons") or []
     if reasons:
         lines += ["", "### Sent to review (text documents)", "", "| document | metric | period | printed | failed checks |", "|---|---|---|---|---|"]
@@ -332,6 +355,9 @@ def main() -> None:
     out = HERE / "results"
     out.mkdir(exist_ok=True)
     (out / f"{run_id}.json").write_text(json.dumps(run, indent=2, default=str))
+    db_file = Path(os.environ["DATABASE_URL"].removeprefix("sqlite:///"))
+    if db_file.exists():
+        shutil.copy(db_file, out / f"{run_id}.db")  # for digging into a failure; gitignored
     md = to_markdown(run)
     (out / f"{run_id}.md").write_text(md)
     print(md)

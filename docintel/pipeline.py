@@ -21,7 +21,7 @@ from . import extract as ex
 from .config import DATA_DIR, settings
 from .db import Document, ExtractionRun, Fact, session_scope
 from .llm import LLMError
-from .normalize import parse_period, resolve_fund
+from .normalize import canonical_share_class, parse_period, resolve_fund
 from .parsing import parse
 from .validate import Candidate, check_document, check_value
 
@@ -158,6 +158,7 @@ def _csv_candidates(s: Session, doc: Document, df) -> list[Candidate]:
         mapping, step = ex.map_csv(df, doc.name, model)
         try:
             cands = ex.apply_csv_mapping(mapping, df)
+            ex.check_coverage(mapping, df, cands)
         except ex.MappingError as e:
             step.error = str(e)
             _log_run(s, doc, step)
@@ -204,7 +205,7 @@ def _store(s: Session, doc: Document, cands: list[Candidate], run_id: int | None
             Fact(
                 document=doc,
                 fund_id=fund.id,
-                share_class=c.share_class,
+                share_class=canonical_share_class(c.share_class),
                 metric=c.metric,
                 period_end=period_end,
                 value=c.value,

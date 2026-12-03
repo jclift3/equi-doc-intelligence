@@ -131,3 +131,18 @@ def test_numbered_sibling_funds_stay_apart():
     assert names_match(alias_key("Larkspur RV II"), two)
     assert names_match(alias_key("Larkspur Relative Value Fund LP"), one)
     assert not names_match(alias_key("Fund Two 2"), alias_key("Fund Two"))
+
+
+def test_share_class_labels_collapse_to_one_form():
+    from docintel.normalize import canonical_share_class
+
+    assert canonical_share_class("Class I (Institutional)") == canonical_share_class("class i") == "Class I"
+    assert canonical_share_class("Class A USD") == "Class A USD"
+    assert canonical_share_class("  ") is None
+
+
+def test_flows_are_stored_as_sizes():
+    from docintel.normalize import to_canonical
+
+    assert to_canonical("withdrawals", -250.0, "units", "thousands") == 250_000.0
+    assert to_canonical("net_pnl", -230.2, "units", "thousands") == -230_200.0

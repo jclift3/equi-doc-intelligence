@@ -8,3 +8,4 @@ evals/results/*.json
 .pytest_cache/
 .DS_Store
 docs/figures/html/
+evals/results/*.db

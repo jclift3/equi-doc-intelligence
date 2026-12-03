@@ -63,6 +63,7 @@ def parse_number(text: str) -> float | None:
     return -value if negative else value
 
 
+_FLOWS = {"contributions", "withdrawals"}
 _SCALE = {"units": 1.0, "thousands": 1e3, "millions": 1e6, "billions": 1e9}
 
 
@@ -76,6 +77,8 @@ def to_canonical(metric: str, value: float, unit: str, scale: str = "units") -> 
             return value / 10_000.0
         return value  # decimal_fraction
     if kind in (MetricKind.AMOUNT, MetricKind.PRICE):
+        if metric in _FLOWS:
+            value = abs(value)  # "(250.0)" withdrawals: the metric carries the direction, the value is a size
         return value * _SCALE.get(scale or "units", 1.0)
     return value
 
@@ -87,6 +90,19 @@ def format_value(metric: str, value: float) -> str:
     if kind == MetricKind.AMOUNT:
         return f"{value:,.0f}"
     return f"{value:,.4g}"
+
+
+_CLASS_RE = re.compile(r"\bclass\s+([a-z0-9]{1,4})\b(?:\s+(usd|eur|gbp|chf|jpy)\b)?", re.IGNORECASE)
+
+
+def canonical_share_class(raw: str | None) -> str | None:
+    """'Class I (Institutional)', 'class i', 'CLASS I SHARES' -> 'Class I'. Anything else is kept as written."""
+    if not raw or not str(raw).strip():
+        return None
+    m = _CLASS_RE.search(str(raw))
+    if not m:
+        return str(raw).strip()
+    return f"Class {m.group(1).upper()}" + (f" {m.group(2).upper()}" if m.group(2) else "")
 
 
 # --------------------------------------------------------------------------- #
