@@ -86,7 +86,8 @@ def to_canonical(metric: str, value: float, unit: str, scale: str = "units") -> 
 def format_value(metric: str, value: float) -> str:
     kind = METRICS[metric].kind
     if kind in (MetricKind.RETURN, MetricKind.RATE):
-        return f"{value * 100:+.2f}%" if kind == MetricKind.RETURN else f"{value * 100:.2f}%"
+        signed = kind == MetricKind.RETURN and metric != "annualized_volatility"
+        return f"{value * 100:+.2f}%" if signed else f"{value * 100:.2f}%"
     if kind == MetricKind.AMOUNT:
         return f"{value:,.0f}"
     return f"{value:,.4g}"

@@ -17,6 +17,7 @@ from rapidfuzz import fuzz, process
 from rapidfuzz.utils import default_process
 from sqlalchemy import select
 
+from . import analytics as an
 from .config import settings
 from .db import Document, Fact, Fund, session_scope
 from .llm import get_client
@@ -74,7 +75,9 @@ def current_facts(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df.assign(n_sources=[], conflict=[])
     key = ["fund_id", "share_class", "metric", "period_end"]
-    df = df.assign(_as_of=pd.to_datetime(df["doc_as_of"]).fillna(pd.to_datetime(df["ingested_at"], utc=True).dt.tz_localize(None)))
+    as_of = pd.to_datetime(df["doc_as_of"]).astype("datetime64[ns]")
+    ingested = pd.to_datetime(df["ingested_at"], utc=True).dt.tz_localize(None).astype("datetime64[ns]")
+    df = df.assign(_as_of=as_of.fillna(ingested))
     ordered = df.sort_values(["is_estimate", "_as_of", "fact_id"], ascending=[True, False, False])
     stats = df.groupby(key).agg(n_sources=("fact_id", "count"), n_values=("value", lambda v: v.round(6).nunique()))
     best = ordered.drop_duplicates(key, keep="first").merge(stats.reset_index(), on=key)
@@ -248,13 +251,224 @@ def tool_search_documents(query: str, limit: int = 5) -> ToolResult:
     return ToolResult({"results": hits[:limit]})
 
 
+# --------------------------------------------------------------------------- #
+# Derived-metric tools: comparisons computed in code (see analytics.py)
+# --------------------------------------------------------------------------- #
+
+_PCT = {"cumulative_return", "annualized_return", "annualized_volatility", "max_drawdown", "best_month",
+        "worst_month", "pct_positive_months", "computed", "reported", "difference"}
+
+
+def _fmt_stats(st: dict) -> dict:
+    out = {}
+    for k, v in st.items():
+        if v is None or k == "months":
+            out[k] = v
+        elif k in _PCT:
+            out[k] = round(v, 6)
+            out[k + "_display"] = f"{v * 100:+.2f}%" if k not in ("annualized_volatility", "pct_positive_months") else f"{v * 100:.2f}%"
+        else:
+            out[k] = round(v, 4)
+    return out
+
+
+def _period(p: str | None) -> pd.Period | None:
+    if not p:
+        return None
+    w = _period_window("monthly_return", p)
+    return pd.Period(w[0], "M") if w else None
+
+
+def _latest_contiguous(r: pd.Series) -> pd.Series:
+    if r.empty:
+        return r
+    idx = r.index
+    start = len(idx) - 1
+    while start > 0 and (idx[start] - idx[start - 1]).n == 1:
+        start -= 1
+    return r.iloc[start:]
+
+
+def _series_for(funds: list[str] | None, include_unreviewed: bool):
+    df = current_facts(facts_frame(include_unreviewed))
+    if df.empty:
+        return df, {}, list(funds or [])
+    ids, unmatched = _match_funds(funds, df)
+    allser = an.monthly_series(df)
+    return df, {i: allser[i] for i in ids if i in allser}, unmatched
+
+
+def tool_fund_scorecard(fund: str, start: str | None = None, end: str | None = None,
+                        include_unreviewed: bool = False) -> ToolResult:
+    """Risk/return statistics for one fund over its latest unbroken run of monthly returns."""
+    _, ser, unmatched = _series_for([fund], include_unreviewed)
+    if not ser:
+        return ToolResult({"error": f"no monthly returns for {fund!r}", "unmatched_funds": unmatched})
+    x = next(iter(ser.values()))
+    r, ids = x.returns, x.fact_ids
+    s, e = _period(start), _period(end)
+    if s is not None:
+        r = r[r.index >= s]
+    if e is not None:
+        r = r[r.index <= e]
+    run = _latest_contiguous(r)
+    used = ids[run.index]
+    data = {
+        "fund": x.fund, "share_class": x.share_class or None,
+        "window": [str(run.index.min()), str(run.index.max())] if len(run) else None,
+        "gaps_before_window": an.gaps(r) or None,
+        **_fmt_stats(an.stats(run)),
+        "method": "computed in code from the monthly returns listed in source_fact_ids; rf = 0",
+        "source_fact_ids": used.astype(int).tolist(),
+    }
+    if len(run) < an.MIN_MONTHS:
+        data["note"] = f"only {len(run)} consecutive months; annualized statistics need at least {an.MIN_MONTHS}"
+    return ToolResult(data, used.astype(int).tolist())
+
+
+def tool_compare_funds(funds: list[str] | None = None, start: str | None = None, end: str | None = None,
+                       sort_by: str = "sharpe_ratio", include_unreviewed: bool = False) -> ToolResult:
+    """Score funds side by side over one common window so the comparison is like for like."""
+    _, ser, unmatched = _series_for(funds, include_unreviewed)
+    excluded = []
+    cands = []
+    for x in ser.values():
+        if len(_latest_contiguous(x.returns)) < an.MIN_MONTHS:
+            excluded.append({"fund": x.fund, "reason": f"fewer than {an.MIN_MONTHS} consecutive monthly returns"})
+        else:
+            cands.append(x)
+    # A window the user names is kept as is, and funds that don't cover it are excluded;
+    # otherwise the window is the stretch every fund covers.
+    w = an.common_window(cands)
+    if w is not None and (start or end):
+        w = (_period(start) or w[0], _period(end) or w[1])
+        w = w if w[0] <= w[1] else None
+    if w is None:
+        return ToolResult({"error": "the funds have no overlapping months", "excluded": excluded})
+    rows, all_ids = [], []
+    for x in cands:
+        r, ids, missing = an.window_slice(x, w)
+        if missing:
+            excluded.append({"fund": x.fund, "reason": "missing months in the window", "missing_months": missing})
+            continue
+        rows.append({"fund": x.fund, "share_class": x.share_class or None, **_fmt_stats(an.stats(r)),
+                     "source_fact_count": len(ids)})
+        all_ids += ids.astype(int).tolist()
+    key = sort_by if rows and sort_by in rows[0] else "sharpe_ratio"
+    rows.sort(key=lambda d: (d.get(key) is None, -(d.get(key) or 0)))
+    return ToolResult({
+        "window": [str(w[0]), str(w[1])], "months": (w[1] - w[0]).n + 1, "sorted_by": key, "funds": rows,
+        "excluded": excluded, "unmatched_funds": unmatched,
+        "method": "every fund measured over the same months; computed in code from accepted monthly returns; rf = 0",
+    }, all_ids)
+
+
+def tool_correlation(funds: list[str] | None = None, start: str | None = None, end: str | None = None,
+                     include_unreviewed: bool = False) -> ToolResult:
+    """Pairwise correlation of monthly returns over the months each pair has in common."""
+    _, ser, unmatched = _series_for(funds, include_unreviewed)
+    s, e = _period(start), _period(end)
+    xs = list(ser.values())
+    pairs, ids = [], []
+    for i, a in enumerate(xs):
+        for b in xs[i + 1:]:
+            ra, rb = a.returns, b.returns
+            if s is not None:
+                ra, rb = ra[ra.index >= s], rb[rb.index >= s]
+            if e is not None:
+                ra, rb = ra[ra.index <= e], rb[rb.index <= e]
+            c, n = an.correlation(ra, rb)
+            common = ra.index.intersection(rb.index)
+            pairs.append({"fund_a": a.fund, "fund_b": b.fund, "correlation": None if c is None else round(c, 3),
+                          "months": n, **({"window": [str(common.min()), str(common.max())]} if n else {}),
+                          **({"note": f"needs at least {an.MIN_MONTHS} common months"} if c is None else {})})
+            ids += a.fact_ids[common].astype(int).tolist() + b.fact_ids[common].astype(int).tolist()
+    pairs.sort(key=lambda d: (d["correlation"] is None, -(d["correlation"] or 0)))
+    return ToolResult({"pairs": pairs, "unmatched_funds": unmatched}, list(dict.fromkeys(ids)))
+
+
+def tool_data_coverage(funds: list[str] | None = None, include_unreviewed: bool = False) -> ToolResult:
+    """How complete and how fresh each fund's data is, and what is still waiting for review."""
+    allf = facts_frame(include_unreviewed=True)
+    df = current_facts(allf[allf["status"] == "accepted"] if not include_unreviewed else allf)
+    if df.empty:
+        return ToolResult({"funds": []})
+    ids, unmatched = _match_funds(funds, df)
+    ser = an.monthly_series(df)
+    latest_month = max(pd.Period(d, "M") for d in df["period_end"])
+    out = []
+    for fid in ids:
+        g = df[df["fund_id"] == fid]
+        x = ser.get(fid)
+        last = x.returns.index.max() if x else None
+        out.append({
+            "fund": g["fund"].iloc[0],
+            "metrics": sorted(g["metric"].unique().tolist()),
+            "monthly_returns": {
+                "months": int(len(x.returns)), "first": str(x.returns.index.min()), "last": str(last),
+                "gaps": an.gaps(x.returns), "months_behind_latest_in_database": int((latest_month - last).n),
+            } if x else None,
+            "documents": int(g["document_id"].nunique()),
+            "values_awaiting_review": int(((allf["fund_id"] == fid) & (allf["status"] == "needs_review")).sum()),
+            "periods_with_conflicting_sources": int(g["conflict"].sum()),
+            "estimates_only": int(g["is_estimate"].sum()),
+        })
+    return ToolResult({"latest_month_in_database": str(latest_month), "funds": out, "unmatched_funds": unmatched})
+
+
+def tool_reported_vs_computed(funds: list[str] | None = None, include_unreviewed: bool = False) -> ToolResult:
+    """Check managers' own risk/return figures against the same figure recomputed from their monthly returns."""
+    df, ser, unmatched = _series_for(funds, include_unreviewed)
+    if df.empty:
+        return ToolResult({"checks": []})
+    rows, ids = [], []
+    reported = df[df["metric"].isin(list(an.RECOMPUTABLE) + ["one_year_return"]) & df["fund_id"].isin(list(ser))]
+    for _, f in reported.iterrows():
+        x = ser[int(f.fund_id)]
+        upto = x.returns[x.returns.index <= pd.Period(f.period_end, "M")]
+        if f.metric == "one_year_return":
+            r = upto.iloc[-12:]
+            if len(r) < 12 or len(_latest_contiguous(r)) < 12:
+                continue
+            key, val = "cumulative_return", an.stats(r)["cumulative_return"]
+        else:
+            r = _latest_contiguous(upto)
+            key = an.RECOMPUTABLE[f.metric]
+            val = an.stats(r).get(key)
+        if val is None:
+            continue
+        diff = float(f.value) - val
+        tol = an.TOLERANCE.get(key, 0.005)
+        row = {
+            "fund": x.fund, "metric": f.metric, "as_of": f.period_end.isoformat(),
+            "reported": round(float(f.value), 6), "reported_display": format_value(f.metric, float(f.value)),
+            "reported_fact_id": int(f.fact_id),
+            "computed": round(val, 6), "difference": round(diff, 6),
+            "months_used": len(r), "window": [str(r.index.min()), str(r.index.max())],
+            "consistent": abs(diff) <= tol,
+        }
+        if not row["consistent"]:
+            row["note"] = ("differs by more than the tolerance; the manager's figure may cover a longer history "
+                           "than the months on file, use another method, or be wrong")
+        rows.append(row)
+        ids += [int(f.fact_id)] + x.fact_ids[r.index].astype(int).tolist()
+    return ToolResult({"checks": rows, "unmatched_funds": unmatched,
+                       "tolerances": {k: v for k, v in an.TOLERANCE.items()}}, list(dict.fromkeys(ids)))
+
+
 TOOLS = {
     "list_funds": tool_list_funds,
     "get_values": tool_get_values,
     "rank_funds": tool_rank_funds,
     "compound_return": tool_compound_return,
     "search_documents": tool_search_documents,
+    "fund_scorecard": tool_fund_scorecard,
+    "compare_funds": tool_compare_funds,
+    "correlation": tool_correlation,
+    "data_coverage": tool_data_coverage,
+    "reported_vs_computed": tool_reported_vs_computed,
 }
+DERIVED_TOOLS = {"fund_scorecard", "compare_funds", "correlation", "reported_vs_computed"}
 
 _METRIC_ENUM = list(METRICS)
 TOOL_SPECS = [
@@ -317,6 +531,69 @@ TOOL_SPECS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "fund_scorecard",
+        "description": "Risk/return statistics for one fund computed from its monthly returns: cumulative and annualized return, annualized volatility, Sharpe, Sortino, max drawdown, best/worst month, % positive months. Uses the latest unbroken run of months in the optional window.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "fund": {"type": "string"},
+                "start": {"type": "string", "description": "YYYY-MM, optional"},
+                "end": {"type": "string", "description": "YYYY-MM, optional"},
+            },
+            "required": ["fund"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "compare_funds",
+        "description": "Compare funds like for like: the same statistics as fund_scorecard, for every fund over ONE common window of months. Use for any 'which fund is best/riskiest/most consistent' question that spans more than one period. Funds with too little history or gaps are listed under 'excluded'.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+                "start": {"type": "string", "description": "YYYY-MM, optional"},
+                "end": {"type": "string", "description": "YYYY-MM, optional"},
+                "sort_by": {"type": "string", "enum": ["sharpe_ratio", "sortino_ratio", "annualized_return", "cumulative_return", "annualized_volatility", "max_drawdown", "worst_month", "pct_positive_months"]},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "correlation",
+        "description": "Pairwise correlation of funds' monthly returns over the months each pair shares. Use for diversification questions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+                "start": {"type": "string", "description": "YYYY-MM, optional"},
+                "end": {"type": "string", "description": "YYYY-MM, optional"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "data_coverage",
+        "description": "How complete and current each fund's data is: months of returns, gaps, how stale the latest month is, values awaiting review, conflicting sources. Use before drawing conclusions, and for 'what are we missing' questions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "reported_vs_computed",
+        "description": "Check the risk/return figures a manager reports (volatility, Sharpe, drawdown, since-inception and 1-year returns) against the same figure recomputed from the monthly returns on file.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 ASK_SYSTEM = """You answer an allocator's questions about fund documents that have been ingested \
@@ -331,7 +608,14 @@ compound_return of the monthly returns from January through that month: compute 
 - Mention when a value is an estimate or when sources conflict.
 - Returns are stored as decimals; use the tool's "display" field when quoting them.
 - Be brief: lead with the answer in one or two sentences, then a short supporting list if useful.
-- When a question names a month without a year, assume the most recent such month in the data."""
+- When a question names a month without a year, assume the most recent such month in the data.
+- Derived statistics (Sharpe, volatility, drawdown, correlation...) come only from fund_scorecard, compare_funds, \
+correlation or reported_vs_computed. Say they are computed, give the window and number of months, e.g. \
+"computed from 22 monthly returns, 2025-01 to 2026-10". If the user asks for a figure the manager reports, \
+give the reported value (get_values) first and cite it; add the computed one only as a cross-check.
+- To compare funds over time, use compare_funds so every fund covers the same months, and name any excluded funds.
+- If a metric is not something these tools provide (for example beta to a market index, IRR, net-of-fee \
+returns), say it is not available rather than approximating it."""
 
 
 @dataclass
@@ -349,6 +633,7 @@ def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> 
     messages: list[dict] = [{"role": "user", "content": question}]
     trace: list[dict] = []
     cited: list[int] = []
+    derived: list[int] = []
     cost = 0.0
     client = get_client()
 
@@ -360,7 +645,10 @@ def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> 
         if resp.stop_reason != "tool_use" or not tool_uses:
             text = "".join(b.text for b in resp.content if b.type == "text").strip()
             mentioned = {int(x) for x in re.findall(r"\[F(\d+)\]", text)}
-            return Answer(text, [f for f in dict.fromkeys(cited) if f in mentioned] or list(dict.fromkeys(cited)), trace, cost)
+            sources = [f for f in dict.fromkeys(cited) if f in mentioned] or list(dict.fromkeys(cited))
+            # Derived statistics are computed from many values; their inputs are the sources too.
+            sources += [f for f in dict.fromkeys(derived) if f not in sources]
+            return Answer(text, sources, trace, cost)
         results = []
         for tu in tool_uses:
             fn = TOOLS.get(tu.name)
@@ -374,7 +662,7 @@ def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> 
                 is_error = "error" in result.data
             except TypeError as e:
                 result, is_error = ToolResult({"error": f"bad arguments: {e}"}), True
-            cited.extend(result.fact_ids)
+            (derived if tu.name in DERIVED_TOOLS else cited).extend(result.fact_ids)
             trace.append({"tool": tu.name, "input": tu.input, "output": result.data})
             results.append(
                 {"type": "tool_result", "tool_use_id": tu.id, "content": json.dumps(result.data, default=str), "is_error": is_error}

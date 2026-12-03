@@ -165,31 +165,128 @@ def page_data() -> None:
             show_evidence(int(table.sort_values(["fund", "period_end"]).iloc[rows[0]]["fact_id"]))
 
 
-def heatmap(grid: pd.DataFrame):
-    """Red-to-green cells with blanks left blank (Streamlit shows NaN as "None" otherwise)."""
+def heatmap(grid: pd.DataFrame, lo: float = -5, hi: float = 5, cmap: str = "RdYlGn", fmt: str = "{:.2f}"):
+    """Coloured cells with blanks left blank (Streamlit shows NaN as "None" otherwise)."""
     from matplotlib import colormaps
     from matplotlib.colors import to_hex
 
-    cmap = colormaps["RdYlGn"]
+    cm = colormaps[cmap]
 
     def color(v):
         if pd.isna(v):
             return ""
-        x = min(max((v + 5) / 10, 0), 1)
-        r, g, b, _ = cmap(x)
+        x = min(max((v - lo) / (hi - lo), 0), 1)
+        r, g, b, _ = cm(x)
         ink = "#000" if 0.2 < x < 0.8 else "#fff"
         return f"background-color: {to_hex((r, g, b))}; color: {ink}"
 
-    text = grid.map(lambda v: "" if pd.isna(v) else f"{v:.2f}")
+    text = grid.map(lambda v: "" if pd.isna(v) else fmt.format(v))
     colors = grid.map(color)
     return text.style.apply(lambda _: colors, axis=None)
 
+
+def page_compare() -> None:
+    import altair as alt
+
+    from docintel.query import tool_compare_funds, tool_correlation, tool_data_coverage, tool_reported_vs_computed
+
+    st.title("Compare funds")
+    st.caption("Every statistic is computed in code from accepted monthly returns, over one window that every fund "
+               "covers, so the comparison is like for like. Nothing on this page comes from the model.")
+    df = current_facts(facts_frame(False))
+    if df.empty or "monthly_return" not in set(df["metric"]):
+        st.info("No monthly returns yet.")
+        return
+    c1, c2 = st.columns([3, 2])
+    picked = c1.multiselect("Funds (all if empty)", sorted(df["fund"].unique())) or None
+    auto = tool_compare_funds(picked).data
+    labels = [str(m) for m in sorted({pd.Period(d, "M") for d in df.loc[df["metric"] == "monthly_return", "period_end"]})]
+    default = tuple(auto["window"]) if "window" in auto else (labels[0], labels[-1])
+    span = c2.select_slider("Window (starts on the months every fund covers)", options=labels, value=default) \
+        if len(labels) > 1 else default
+    custom = tuple(span) != default
+    res = tool_compare_funds(picked, span[0], span[1]).data if custom else auto
+    if "error" in res:
+        st.warning(res["error"])
+        return
+
+    st.subheader(f"Scorecard · {res['window'][0]} to {res['window'][1]} ({res['months']} months)")
+    rows = pd.DataFrame(res["funds"])
+    if rows.empty:
+        st.info("No fund has every month of that window.")
+    else:
+        cols = {"fund": "Fund", "annualized_return": "Ann. return %", "annualized_volatility": "Volatility %",
+                "sharpe_ratio": "Sharpe", "sortino_ratio": "Sortino", "max_drawdown": "Max drawdown %",
+                "worst_month": "Worst month %", "pct_positive_months": "Up months %", "source_fact_count": "Source values"}
+        view = rows[list(cols)].copy()
+        for c in ("annualized_return", "annualized_volatility", "max_drawdown", "worst_month", "pct_positive_months"):
+            view[c] = view[c] * 100
+        view = view.rename(columns=cols)
+        st.dataframe(view, hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.2f") for c in list(cols.values())[1:-1]})
+        pts = pd.DataFrame({"fund": view["Fund"], "label": view["Fund"].map(lambda n: " ".join(n.split()[:2])),
+                            "vol": view["Volatility %"], "ret": view["Ann. return %"], "sharpe": view["Sharpe"]})
+        base = alt.Chart(pts).encode(
+            x=alt.X("vol:Q", title="Annualized volatility %", scale=alt.Scale(zero=True)),
+            y=alt.Y("ret:Q", title="Annualized return %"),
+            tooltip=[alt.Tooltip("fund:N", title="Fund"), alt.Tooltip("ret:Q", title="Return %", format=".2f"),
+                     alt.Tooltip("vol:Q", title="Volatility %", format=".2f"), alt.Tooltip("sharpe:Q", title="Sharpe", format=".2f")])
+        chart = (base.mark_rule(color="#bbb").encode(y=alt.datum(0))
+                 + base.mark_circle(size=160, color="#2b6cb0", opacity=0.9)
+                 + base.mark_text(align="left", dx=10, fontSize=13).encode(text="label:N"))
+        st.altair_chart(chart.properties(height=330, title="Return vs. volatility, same months for every fund"), width="stretch")
+    if res["excluded"]:
+        st.caption("Not compared: " + "; ".join(f"{e['fund']} ({e['reason']})" for e in res["excluded"]))
+
+    left, right = st.columns([1, 1])
+    with left:
+        st.subheader("Correlation of monthly returns")
+        pairs = [p for p in tool_correlation(picked, span[0] if custom else None, span[1] if custom else None).data["pairs"]
+                 if p["correlation"] is not None]
+        names = sorted({p["fund_a"] for p in pairs} | {p["fund_b"] for p in pairs})
+        mat = pd.DataFrame(index=names, columns=names, dtype=float)
+        for p in pairs:
+            mat.loc[p["fund_a"], p["fund_b"]] = mat.loc[p["fund_b"], p["fund_a"]] = p["correlation"]
+        short = {n: " ".join(n.split()[:2]) for n in names}
+        if len(set(short.values())) < len(short):
+            short = {n: n for n in names}
+        mat = mat.rename(index=short, columns=short)
+        st.dataframe(heatmap(mat, lo=-1, hi=1, cmap="RdBu_r", fmt="{:.2f}"), width="stretch")
+        st.caption("Over the months each pair shares (at least 6). Low or negative means the funds diversify each other.")
+    with right:
+        st.subheader("Reported vs. computed")
+        checks = tool_reported_vs_computed(picked).data["checks"]
+        if checks:
+            show = lambda m, v: format_value(m, v) if m != "sharpe_ratio" else f"{v:.2f}"
+            st.dataframe(pd.DataFrame([{
+                "Fund": " ".join(c["fund"].split()[:2]), "Figure": METRIC_LABELS[c["metric"]],
+                "Manager says": show(c["metric"], c["reported"]), "Our data says": show(c["metric"], c["computed"]),
+                "n": c["months_used"], "": "✅" if c["consistent"] else "⚠️"} for c in checks]),
+                hide_index=True, width="stretch")
+            st.caption("A manager's own risk figures, recomputed from the monthly returns on file. A gap usually means "
+                       "their figure covers a longer history than we hold, which is worth asking for.")
+        else:
+            st.caption("No manager-reported risk figures to check.")
+
+    st.subheader("Data coverage")
+    cov = tool_data_coverage(picked).data["funds"]
+    st.dataframe(pd.DataFrame([{
+        "Fund": c["fund"],
+        "Months of returns": c["monthly_returns"]["months"] if c["monthly_returns"] else 0,
+        "From": c["monthly_returns"]["first"] if c["monthly_returns"] else "",
+        "To": c["monthly_returns"]["last"] if c["monthly_returns"] else "",
+        "Gaps": ", ".join(c["monthly_returns"]["gaps"]) if c["monthly_returns"] else "",
+        "Months stale": c["monthly_returns"]["months_behind_latest_in_database"] if c["monthly_returns"] else None,
+        "Awaiting review": c["values_awaiting_review"],
+        "Conflicting periods": c["periods_with_conflicting_sources"],
+        "Documents": c["documents"]} for c in cov]), hide_index=True, width="stretch")
 
 def page_ask() -> None:
     st.title("Ask")
     st.caption("Answers come from the database through typed query tools. Every number cites the data point it came from.")
     examples = ["Which fund had the best January 2026 return?", "What was Northbrook's YTD return as of October 2026?",
-                "Compound Larkspur's returns for Q1 2026", "Which funds had a negative September 2026?"]
+                "Which fund has the best Sharpe ratio over the months all funds share?",
+                "Is Cobalt's reported drawdown consistent with its monthly returns?"]
     cols = st.columns(len(examples))
     for c, q in zip(cols, examples):
         if c.button(q, width="stretch"):
@@ -363,6 +460,7 @@ def page_connect() -> None:
 PAGES = {
     "Overview": page_overview,
     "Data": page_data,
+    "Compare": page_compare,
     "Ask": page_ask,
     "Documents": page_documents,
     "Review queue": page_review,

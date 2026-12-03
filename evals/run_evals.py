@@ -227,6 +227,30 @@ def gold_questions(gt: dict) -> list[dict]:
         {"q": "What did Larkspur Relative Value Fund II return in Q3 2026?", "number": final[("Larkspur Relative Value Fund II", None, "qtd_return", "2026-09-30")], "tier": "hard"},
         {"q": "What was the ending capital in our Juniper account at the end of September 2026?", "number": final[("Juniper Healthcare Opportunities Fund", None, "ending_balance", "2026-09-30")], "amount": True, "tier": "hard"},
         {"q": "What was Meridian's calendar year-to-date return through October 2026?", "number": mer_ytd, "tier": "hard"},
+    ] + derived_questions(gt)
+
+
+def derived_questions(gt: dict) -> list[dict]:
+    """Comparison questions whose answers are computed from ground-truth monthly returns."""
+    from docintel import analytics as an
+
+    t = truth_series(gt)
+    long = {f: s for f, s in t.items() if len(s) >= an.MIN_MONTHS}
+    start = max(s.index.min() for s in long.values())
+    end = min(s.index.max() for s in long.values())
+    win = {f: an.stats(s[(s.index >= start) & (s.index <= end)]) for f, s in long.items()}
+    best_sharpe = max(win, key=lambda f: win[f]["sharpe_ratio"])
+    deepest = min(win, key=lambda f: win[f]["max_drawdown"])
+    nb, cb = t["Northbrook Global Macro Fund"], t["Cobalt Systematic Trend Program"]
+    corr, _ = an.correlation(nb, cb)
+    return [
+        {"q": "Comparing all funds over the months they have in common, which has the best Sharpe ratio?", "fund": best_sharpe, "tier": "derived"},
+        {"q": f"Which fund had the deepest drawdown from {start.strftime('%B %Y')} to {end.strftime('%B %Y')}?", "fund": deepest,
+         "number": win[deepest]["max_drawdown"], "tier": "derived"},
+        {"q": "What is Northbrook's annualized volatility, based on its monthly returns?", "number": an.stats(nb)["annualized_volatility"], "tier": "derived"},
+        {"q": "Is Cobalt's reported maximum drawdown consistent with the monthly returns we have?", "number": an.stats(cb)["max_drawdown"], "tier": "derived"},
+        {"q": "How correlated are Northbrook's and Cobalt's monthly returns?", "number": corr, "ratio": True, "tier": "derived"},
+        {"q": "What is Aster's beta to the S&P 500?", "missing": True, "tier": "derived"},
     ]
 
 
@@ -276,6 +300,97 @@ def score_qa(gt: dict) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# Derived-metric scoring: the comparison layer, checked against ground truth
+# --------------------------------------------------------------------------- #
+
+DERIVED_KEYS = ("cumulative_return", "annualized_return", "annualized_volatility", "sharpe_ratio",
+                "sortino_ratio", "max_drawdown", "worst_month", "best_month", "pct_positive_months")
+
+
+def truth_series(gt: dict) -> dict:
+    """Each fund's monthly returns from ground truth, picked the same way the app picks them:
+    finals over estimates, text-layer documents only, and the share class with the most months."""
+    import pandas as pd
+
+    final = {}
+    facts = [f for d in gt["documents"].values() if not d["scanned"] for f in d["facts"] if f["metric"] == "monthly_return"]
+    for f in sorted(facts, key=lambda f: f["is_estimate"], reverse=True):
+        final[(f["fund"], f["share_class"] or "", f["period_end"])] = f["value"]
+    by = defaultdict(dict)
+    for (fund, cls, p), v in final.items():
+        by[(fund, cls)][pd.Period(p[:7], "M")] = v
+    out = {}
+    for (fund, cls), d in by.items():
+        if fund not in out or len(d) > len(out[fund]):
+            out[fund] = pd.Series(d).sort_index()
+    return out
+
+
+def score_derived(gt: dict) -> dict:
+    """compare_funds and fund_scorecard from the database vs the same statistics on ground truth."""
+    from docintel import analytics as an
+    from docintel.query import tool_compare_funds, tool_fund_scorecard
+
+    truth = truth_series(gt)
+    rows = []
+
+    def check(scope, fund, got: dict, want: dict):
+        for k in DERIVED_KEYS:
+            if k not in want or want[k] is None:
+                continue
+            g = got.get(k)
+            rows.append({"scope": scope, "fund": fund, "metric": k, "expected": round(want[k], 6),
+                         "got": g, "correct": g is not None and abs(g - want[k]) <= (1e-4 if "ratio" in k else 1e-5)})
+
+    cmp = tool_compare_funds().data
+    w = (pd_period(cmp["window"][0]), pd_period(cmp["window"][1])) if "window" in cmp else None
+    for f in cmp.get("funds", []):
+        t = truth.get(f["fund"])
+        if t is None or w is None:
+            continue
+        check(f"compare {cmp['window'][0]}..{cmp['window'][1]}", f["fund"], f, an.stats(t[(t.index >= w[0]) & (t.index <= w[1])]))
+    for fund, t in truth.items():
+        got = tool_fund_scorecard(fund).data
+        run = t[t.index >= pd_period(got["window"][0])] if got.get("window") else t.iloc[:0]
+        check("full history", fund, got, an.stats(run))
+    expected_in_compare = {f for f, t in truth.items() if len(t) >= an.MIN_MONTHS}
+    compared = {f["fund"] for f in cmp.get("funds", [])}
+    n = sum(r["correct"] for r in rows)
+    return {"summary": {"checks": len(rows), "correct": n, "accuracy": round(n / len(rows), 4) if rows else None,
+                        "window": cmp.get("window"), "funds_compared": len(compared),
+                        "funds_missing_from_compare": sorted(expected_in_compare - compared),
+                        "excluded": cmp.get("excluded", [])},
+            "rows": rows}
+
+
+def pd_period(s: str):
+    import pandas as pd
+
+    return pd.Period(s, "M")
+
+
+def seed_truth(gt: dict) -> None:
+    """Load ground truth straight into the database, with no LLM: checks the derived layer for free."""
+    from datetime import date
+
+    from docintel.db import Document, Fact, session_scope
+    from docintel.normalize import resolve_fund
+
+    with session_scope() as s:
+        for name, d in gt["documents"].items():
+            if d["scanned"]:
+                continue
+            doc = Document(source="truth", source_id=name, name=name, mime_type="", content_hash=name, status="processed")
+            s.add(doc)
+            s.flush()
+            for f in d["facts"]:
+                fund = resolve_fund(s, f["fund"])
+                s.add(Fact(document=doc, fund_id=fund.id, metric=f["metric"], period_end=date.fromisoformat(f["period_end"]),
+                           value=f["value"], value_as_printed=str(f["value"]), share_class=f["share_class"], source_quote="truth",
+                           page=1, status="accepted", checks={}, is_estimate=f["is_estimate"]))
+
+
+# --------------------------------------------------------------------------- #
 # Report
 # --------------------------------------------------------------------------- #
 
@@ -312,6 +427,15 @@ def to_markdown(run: dict) -> str:
         for r in reasons:
             failed = "; ".join(f"{k}: {v}" for k, v in r["failed"].items())
             lines.append(f"| {r['document']} | {r['metric']} | {r['period']} | {r['printed']} | {failed} |")
+    if "derived" in run:
+        d = run["derived"]["summary"]
+        lines += ["", "## Derived metrics (comparison layer)", "",
+                  f"{d['correct']}/{d['checks']} statistics match ground truth. Common window {d['window']}, "
+                  f"{d['funds_compared']} funds compared; missing from compare: {d['funds_missing_from_compare'] or 'none'}.", ""]
+        bad = [r for r in run["derived"]["rows"] if not r["correct"]]
+        if bad:
+            lines += ["| scope | fund | metric | expected | got |", "|---|---|---|---|---|"]
+            lines += [f"| {r['scope']} | {r['fund']} | {r['metric']} | {r['expected']} | {r['got']} |" for r in bad[:40]]
     if "qa" in run:
         q = run["qa"]["summary"]
         lines += ["", "## Question answering", "", f"Accuracy: {q['correct']}/{q['questions']} ({q['accuracy']:.0%}), cost ${q['cost_usd']}", "",
@@ -330,6 +454,8 @@ def main() -> None:
     p.add_argument("--no-escalation", action="store_true")
     p.add_argument("--qa", action="store_true", help="also run the question-answering evals")
     p.add_argument("--label", default="")
+    p.add_argument("--from-truth", action="store_true",
+                   help="skip extraction: load ground truth into the database and score only the derived metrics (no API calls)")
     args = p.parse_args()
     _configure(args)
 
@@ -343,12 +469,21 @@ def main() -> None:
         raise SystemExit("No corpus. Run: python -m evals.generate_corpus")
     gt = json.loads((corpus / "ground_truth.json").read_text())
     init_db()
+    if args.from_truth:
+        seed_truth(gt)
+        d = score_derived(gt)
+        print(json.dumps(d["summary"], indent=2, default=str))
+        for r in d["rows"]:
+            if not r["correct"]:
+                print("MISMATCH", r)
+        raise SystemExit(0 if d["summary"]["correct"] == d["summary"]["checks"] else 1)
     t0 = time.perf_counter()
     report = sync_once(LocalFolder(corpus))
     elapsed = time.perf_counter() - t0
     run_id = time.strftime("%Y%m%d-%H%M%S") + (f"-{args.label}" if args.label else "")
     run = {"run_id": run_id, "models": settings.models.__dict__, "ingest_seconds": round(elapsed, 1),
-           "sync_errors": report.errors, "extraction": score_extraction(gt)}
+           "sync_errors": report.errors, "extraction": score_extraction(gt),
+           "derived": score_derived(gt)}
     if args.qa:
         run["qa"] = score_qa(gt)
 

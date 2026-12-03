@@ -28,6 +28,11 @@ sentence it came from.
   The hard tier scored 62%, so each failure was fixed in code with a test. Run 5 scored 100%
   again.
 
+- **Comparable across funds, not just per document.** A comparison layer computes Sharpe,
+  Sortino, volatility, drawdown, correlation and data coverage in code, over one window every
+  fund covers. It also checks managers' own risk figures against their monthly returns, and
+  each result lists the source values it was computed from. On ground truth, 131 of 131
+  derived statistics match.
 - **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
   90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
   scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
@@ -42,6 +47,11 @@ sentence it came from.
 exact quote and every check it passed.
 
 ![Data page: monthly returns heatmap, data points, and the evidence panel for one value](docs/img/app-data.png)
+
+**Compare funds like for like.** Same months for every fund, risk/return chart, correlation,
+and a check of what managers report against what their own monthly returns show.
+
+![Compare page: scorecard over a common window, return vs volatility chart, correlation matrix, and reported vs computed figures](docs/img/app-compare.png)
 
 <table>
 <tr>
@@ -70,7 +80,8 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 60 tests in ~10s, no API key needed
+make test                     # 69 tests in ~10s, no API key needed
+python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$0.50)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
 python -m docintel.sync watch --folder <id|url>   # keep polling
@@ -100,6 +111,7 @@ scope (`drive.readonly`), and it keeps the token locally in `data/`.
 | Parse a CSV | LLM maps headers once, then pandas does every row | The model never retypes 500 numbers |
 | Decide which names are the same fund | Code (token rules + alias table), with people merging | A wrong merge silently corrupts data |
 | Answer questions | LLM picks a tool, code runs the query and math | Numbers in answers always come from the database |
+| Compare funds (Sharpe, drawdown, correlation, coverage) | Code, over one common window | Derived numbers must be reproducible and traceable to their inputs |
 
 **The checks.** Each value is checked for:
 - `quote_in_source`: the quote exists in the document.
@@ -112,6 +124,13 @@ Each document is checked for:
 - `ytd_compounding`: monthly returns compound to the stated YTD, within 25 bps.
 - `balance_recon`: opening + subscriptions − redemptions + P&L = closing.
 - `no_conflict`: the same fund, metric and period isn't reported twice with different values.
+
+**Ask's tools.** The model can only call typed tools: `list_funds`, `get_values`, `rank_funds`,
+`compound_return`, `search_documents`, and the comparison tools `fund_scorecard`,
+`compare_funds`, `correlation`, `data_coverage` and `reported_vs_computed`. It picks the tool
+and writes the sentence; every number comes back from code with the fact IDs behind it. A
+metric no tool provides, such as beta to an index, gets "not available" rather than a guess,
+and the eval set tests for that.
 
 **Model routing.** Haiku classifies documents and maps CSVs, Sonnet extracts and answers,
 and Opus re-extracts once when a check fails. Models are set in `.env`. Every call is
@@ -153,6 +172,7 @@ docintel/
   validate.py     deterministic checks
   pipeline.py     orchestration, escalation, storage
   query.py        query tools + tool-using Q&A
+  analytics.py    derived metrics: Sharpe, drawdown, correlation, common windows
   connectors/     gdrive.py, local.py (same interface)
   sync.py         polling worker
 app/              Streamlit UI
@@ -177,15 +197,18 @@ In order of what would most improve trust in the numbers:
    with a queue so a burst of uploads is processed in parallel.
 5. **Multi-user.** Postgres, per-user OAuth, row-level access by fund, and an API that is
    separate from the UI.
-6. **Sign checks.** Cross-check signs from prose against tables or YTD compounding where both
+6. **Fund terms.** Extract strategy, fees, liquidity and lock-up with quotes, so the
+   comparison page can filter and normalize by terms, not just by returns.
+7. **Sign checks.** Cross-check signs from prose against tables or YTD compounding where both
    exist, since signs are the one thing the checks don't confirm today.
 
 ## Extending to options B and C
 
 Options B and C reuse the shared core: connectors → parse → extract → validate → facts.
 
-- **Option B** adds a market-data connector and metric functions (volatility, drawdown,
-  Sharpe) over the same facts table. It also adds a memo writer whose claims cite fact IDs,
-  the same way Ask does now.
-- **Option C** adds anomaly rules over the facts time series, and a Slack connector to
+- **Option B** adds a market-data connector, so the comparison layer that already computes
+  volatility, drawdown and Sharpe can add beta and alpha against benchmarks. It also adds a
+  memo writer whose claims cite fact IDs and computed statistics, the same way Ask does now.
+- **Option C** adds anomaly rules over the facts time series (the data-coverage and
+  reported-vs-computed checks are the first two), and a Slack connector to
   deliver them.
