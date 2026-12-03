@@ -71,7 +71,8 @@ def show_evidence(fact_id: int) -> None:
         st.markdown(f"**{f.fund.name}** {f.share_class or ''} · {METRIC_LABELS[f.metric]} · {f.period_end}")
         st.markdown(f"Value **{format_value(f.metric, f.value)}** (printed as `{f.value_as_printed}`)"
                     + (" · *estimate*" if f.is_estimate else ""))
-        st.markdown(f"Source: **{f.document.name}**, page {f.page}")
+        where = "row" if f.document.name.lower().endswith(".csv") else "page"
+        st.markdown(f"Source: **{f.document.name}**, {where} {f.page}")
         st.code(f.source_quote, language=None, wrap_lines=True)
         checks = pd.DataFrame([{"check": k, "ok": "✅" if v["ok"] else "❌", "detail": v.get("detail", "")} for k, v in (f.checks or {}).items()])
         if not checks.empty:
@@ -125,7 +126,8 @@ def page_data() -> None:
                           if "monthly_return" in df["metric"].unique() else 0, format_func=METRIC_LABELS.get)
     funds = c2.multiselect("Funds", sorted(df["fund"].unique()))
     lo, hi = min(df["period_end"]), max(df["period_end"])
-    rng = c3.date_input("Period", value=(lo, hi), min_value=lo, max_value=hi)
+    default_lo = max(lo, (pd.Timestamp(hi) - pd.DateOffset(months=11)).date().replace(day=1))
+    rng = c3.date_input("Period", value=(default_lo, hi), min_value=lo, max_value=hi)
     sel = df[df["metric"] == metric]
     if funds:
         sel = sel[sel["fund"].isin(funds)]
@@ -143,10 +145,9 @@ def page_data() -> None:
         st.subheader("Monthly returns (%)")
         label = sel["fund"] + sel["share_class"].map(lambda c: f" ({c})" if c else "")
         grid = sel.assign(label=label, month=pd.to_datetime(sel["period_end"]).dt.strftime("%Y-%m")).pivot_table(
-            index="label", columns="month", values="display", aggfunc="first").sort_index(axis=1)
-        st.dataframe(grid.style.format("{:.2f}", na_rep="").background_gradient(cmap="RdYlGn", axis=None, vmin=-5, vmax=5)
-                     .highlight_null(color="white"),
-                     width="stretch")
+            index="label", columns="month", values="display", aggfunc="first").sort_index(axis=1).rename_axis("Fund")
+        grid = grid.dropna(how="all")
+        st.dataframe(heatmap(grid), width="stretch")
 
     st.subheader("Data points")
     st.caption("Select a row to see the exact source quote and the checks it passed.")
@@ -161,6 +162,26 @@ def page_data() -> None:
     if rows:
         with st.container(border=True):
             show_evidence(int(table.sort_values(["fund", "period_end"]).iloc[rows[0]]["fact_id"]))
+
+
+def heatmap(grid: pd.DataFrame):
+    """Red-to-green cells with blanks left blank (Streamlit shows NaN as "None" otherwise)."""
+    from matplotlib import colormaps
+    from matplotlib.colors import to_hex
+
+    cmap = colormaps["RdYlGn"]
+
+    def color(v):
+        if pd.isna(v):
+            return ""
+        x = min(max((v + 5) / 10, 0), 1)
+        r, g, b, _ = cmap(x)
+        ink = "#000" if 0.2 < x < 0.8 else "#fff"
+        return f"background-color: {to_hex((r, g, b))}; color: {ink}"
+
+    text = grid.map(lambda v: "" if pd.isna(v) else f"{v:.2f}")
+    colors = grid.map(color)
+    return text.style.apply(lambda _: colors, axis=None)
 
 
 def page_ask() -> None:
