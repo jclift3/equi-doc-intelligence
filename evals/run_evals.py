@@ -331,8 +331,16 @@ def score_derived(gt: dict) -> dict:
     from docintel import analytics as an
     from docintel.query import tool_compare_funds, tool_fund_scorecard
 
+    from docintel.normalize import alias_key, names_match
+
     truth = truth_series(gt)
     rows = []
+
+    def canon(name: str) -> str | None:
+        """The database may hold 'Aster Multi-Strategy Fund (Cayman) Ltd' for truth's 'Aster Multi-Strategy Fund'."""
+        exact = [f for f in truth if alias_key(name) == alias_key(f)]
+        hits = exact or [f for f in truth if names_match(alias_key(name), alias_key(f))]
+        return hits[0] if len(hits) == 1 else None
 
     def check(scope, fund, got: dict, want: dict):
         for k in DERIVED_KEYS:
@@ -345,6 +353,7 @@ def score_derived(gt: dict) -> dict:
     cmp = tool_compare_funds().data
     w = (pd_period(cmp["window"][0]), pd_period(cmp["window"][1])) if "window" in cmp else None
     for f in cmp.get("funds", []):
+        f = {**f, "fund": canon(f["fund"]) or f["fund"]}
         t = truth.get(f["fund"])
         if t is None or w is None:
             continue
@@ -354,7 +363,7 @@ def score_derived(gt: dict) -> dict:
         run = t[t.index >= pd_period(got["window"][0])] if got.get("window") else t.iloc[:0]
         check("full history", fund, got, an.stats(run))
     expected_in_compare = {f for f, t in truth.items() if len(t) >= an.MIN_MONTHS}
-    compared = {f["fund"] for f in cmp.get("funds", [])}
+    compared = {canon(f["fund"]) or f["fund"] for f in cmp.get("funds", [])}
     n = sum(r["correct"] for r in rows)
     return {"summary": {"checks": len(rows), "correct": n, "accuracy": round(n / len(rows), 4) if rows else None,
                         "window": cmp.get("window"), "funds_compared": len(compared),

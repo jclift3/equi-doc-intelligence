@@ -352,7 +352,7 @@ def tool_compare_funds(funds: list[str] | None = None, start: str | None = None,
             excluded.append({"fund": x.fund, "reason": "missing months in the window", "missing_months": missing})
             continue
         rows.append({"fund": x.fund, "share_class": x.share_class or None, **_fmt_stats(an.stats(r)),
-                     "source_fact_count": len(ids)})
+                     "source_fact_count": len(ids), "source_fact_ids": ids.astype(int).tolist()})
         all_ids += ids.astype(int).tolist()
     key = sort_by if rows and sort_by in rows[0] else "sharpe_ratio"
     rows.sort(key=lambda d: (d.get(key) is None, -(d.get(key) or 0)))
@@ -379,10 +379,12 @@ def tool_correlation(funds: list[str] | None = None, start: str | None = None, e
                 ra, rb = ra[ra.index <= e], rb[rb.index <= e]
             c, n = an.correlation(ra, rb)
             common = ra.index.intersection(rb.index)
+            pair_ids = a.fact_ids[common].astype(int).tolist() + b.fact_ids[common].astype(int).tolist()
             pairs.append({"fund_a": a.fund, "fund_b": b.fund, "correlation": None if c is None else round(c, 3),
+                          "source_fact_ids": pair_ids if c is not None else [],
                           "months": n, **({"window": [str(common.min()), str(common.max())]} if n else {}),
                           **({"note": f"needs at least {an.MIN_MONTHS} common months"} if c is None else {})})
-            ids += a.fact_ids[common].astype(int).tolist() + b.fact_ids[common].astype(int).tolist()
+            ids += pair_ids
     pairs.sort(key=lambda d: (d["correlation"] is None, -(d["correlation"] or 0)))
     return ToolResult({"pairs": pairs, "unmatched_funds": unmatched}, list(dict.fromkeys(ids)))
 
@@ -611,7 +613,8 @@ compound_return of the monthly returns from January through that month: compute 
 - When a question names a month without a year, assume the most recent such month in the data.
 - Derived statistics (Sharpe, volatility, drawdown, correlation...) come only from fund_scorecard, compare_funds, \
 correlation or reported_vs_computed. Say they are computed, give the window and number of months, e.g. \
-"computed from 22 monthly returns, 2025-01 to 2026-10". If the user asks for a figure the manager reports, \
+"computed from 22 monthly returns, 2025-01 to 2026-10", and cite the result's source_fact_ids compactly \
+as a range of the lowest and highest id, like [F136-F158]. If the user asks for a figure the manager reports, \
 give the reported value (get_values) first and cite it; add the computed one only as a cross-check.
 - To compare funds over time, use compare_funds so every fund covers the same months, and name any excluded funds.
 - If a metric is not something these tools provide (for example beta to a market index, IRR, net-of-fee \
