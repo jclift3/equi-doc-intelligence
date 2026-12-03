@@ -141,7 +141,7 @@ def alias_key(name: str) -> str:
     s = name.lower().replace("&", " and ").replace("/", " ")
     s = _NOISE.sub(" ", s)
     s = re.sub(r"[^a-z0-9 ]+", " ", s)
-    s = " ".join(t for t in s.split() if len(t) > 1)  # drop stray share-class letters like "(A)"
+    s = " ".join(t for t in s.split() if len(t) > 1 or t.isdigit())  # drop stray share-class letters like "(A)"
     return s.strip()
 
 
@@ -163,6 +163,9 @@ def _token_covered(tok: str, others: list[str]) -> bool:
     return False
 
 
+_SEQUENCE = {"ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+
+
 def names_match(a: str, b: str) -> bool:
     """Token-level match on normalized names.
 
@@ -173,6 +176,9 @@ def names_match(a: str, b: str) -> bool:
     """
     ta, tb = a.split(), b.split()
     if not ta or not tb or ta[0] != tb[0]:
+        return False
+    # "Fund" and "Fund II" are siblings, not abbreviations of each other.
+    if {t for t in ta if t in _SEQUENCE} != {t for t in tb if t in _SEQUENCE}:
         return False
     def covers(short: list[str], long: list[str]) -> bool:
         return all(_token_covered(t, long) for t in short[1:])

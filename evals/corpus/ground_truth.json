@@ -5,6 +5,7 @@
     "Halcyon Credit Opportunities Fund",
     "Juniper Healthcare Opportunities Fund",
     "Larkspur Relative Value Fund",
+    "Larkspur Relative Value Fund II",
     "Meridian Equity Long/Short Fund",
     "Northbrook Global Macro Fund"
   ],
@@ -13,6 +14,7 @@
       "doc_type": "fund_factsheet",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Northbrook Global Macro Fund",
@@ -228,6 +230,7 @@
       "doc_type": "fund_factsheet",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Northbrook Global Macro Fund",
@@ -451,6 +454,7 @@
       "doc_type": "performance_report",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -514,6 +518,7 @@
       "doc_type": "performance_report",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -577,6 +582,7 @@
       "doc_type": "performance_report",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -592,6 +598,7 @@
       "doc_type": "investor_letter",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -615,6 +622,7 @@
       "doc_type": "investor_letter",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Meridian Equity Long/Short Fund",
@@ -638,6 +646,7 @@
       "doc_type": "performance_report",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -653,6 +662,7 @@
       "doc_type": "fund_factsheet",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Cobalt Systematic Trend Program",
@@ -780,6 +790,7 @@
       "doc_type": "account_statement",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -835,6 +846,7 @@
       "doc_type": "account_statement",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Aster Multi-Strategy Fund",
@@ -890,6 +902,7 @@
       "doc_type": "performance_report",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1297,6 +1310,7 @@
       "doc_type": "performance_report",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Halcyon Credit Opportunities Fund",
@@ -1544,6 +1558,7 @@
       "doc_type": "performance_report",
       "financial": true,
       "scanned": false,
+      "tier": "core",
       "facts": [
         {
           "fund": "Juniper Healthcare Opportunities Fund",
@@ -1839,12 +1854,534 @@
       "doc_type": "other",
       "financial": false,
       "scanned": false,
+      "tier": "core",
       "facts": []
+    },
+    "Larkspur_Quarterly_Q3_2026.pdf": {
+      "doc_type": "investor_letter",
+      "financial": true,
+      "scanned": false,
+      "tier": "hard",
+      "facts": [
+        {
+          "fund": "Larkspur Relative Value Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-07-31",
+          "value": 0.0111,
+          "is_estimate": false
+        },
+        {
+          "fund": "Larkspur Relative Value Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-08-31",
+          "value": 0.0042,
+          "is_estimate": false
+        },
+        {
+          "fund": "Larkspur Relative Value Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-09-30",
+          "value": -0.005,
+          "is_estimate": false
+        },
+        {
+          "fund": "Larkspur Relative Value Fund",
+          "share_class": null,
+          "metric": "qtd_return",
+          "period_end": "2026-09-30",
+          "value": 0.0103,
+          "is_estimate": false
+        },
+        {
+          "fund": "Larkspur Relative Value Fund II",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-07-31",
+          "value": 0.0053,
+          "is_estimate": false
+        },
+        {
+          "fund": "Larkspur Relative Value Fund II",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-08-31",
+          "value": 0.0091,
+          "is_estimate": false
+        },
+        {
+          "fund": "Larkspur Relative Value Fund II",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-09-30",
+          "value": 0.0006,
+          "is_estimate": false
+        },
+        {
+          "fund": "Larkspur Relative Value Fund II",
+          "share_class": null,
+          "metric": "qtd_return",
+          "period_end": "2026-09-30",
+          "value": 0.0151,
+          "is_estimate": false
+        }
+      ]
+    },
+    "Juniper_HCO_Factsheet_Oct2026.pdf": {
+      "doc_type": "fund_factsheet",
+      "financial": true,
+      "scanned": false,
+      "tier": "hard",
+      "facts": [
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-01-31",
+          "value": 0.0257,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-01-31",
+          "value": -0.002,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-02-28",
+          "value": -0.0355,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-02-28",
+          "value": 0.0375,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-03-31",
+          "value": 0.0006,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-03-31",
+          "value": 0.0039,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-04-30",
+          "value": -0.0096,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-04-30",
+          "value": 0.0091,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-05-31",
+          "value": 0.0479,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-05-31",
+          "value": -0.0085,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-06-30",
+          "value": 0.0208,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-06-30",
+          "value": 0.0109,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-07-31",
+          "value": -0.0036,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-07-31",
+          "value": 0.031,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-08-31",
+          "value": 0.0077,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-08-31",
+          "value": 0.0253,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-09-30",
+          "value": -0.003,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-09-30",
+          "value": -0.054,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-10-31",
+          "value": 0.0615,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-10-31",
+          "value": 0.0251,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-11-30",
+          "value": 0.0231,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2025-12-31",
+          "value": 0.0364,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "ytd_return",
+          "period_end": "2025-12-31",
+          "value": 0.1816,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "ytd_return",
+          "period_end": "2026-10-31",
+          "value": 0.0777,
+          "is_estimate": false
+        }
+      ]
+    },
+    "Meridian_Update_October_2026.pdf": {
+      "doc_type": "investor_letter",
+      "financial": true,
+      "scanned": false,
+      "tier": "hard",
+      "facts": [
+        {
+          "fund": "Meridian Equity Long/Short Fund",
+          "share_class": null,
+          "metric": "monthly_return",
+          "period_end": "2026-10-31",
+          "value": -0.0085,
+          "is_estimate": false
+        }
+      ]
+    },
+    "Juniper_Capital_Account_Sep2026.pdf": {
+      "doc_type": "account_statement",
+      "financial": true,
+      "scanned": false,
+      "tier": "hard",
+      "facts": [
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "beginning_balance",
+          "period_end": "2026-09-01",
+          "value": 4512300.0,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "contributions",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "withdrawals",
+          "period_end": "2026-09-30",
+          "value": 250000.0,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "net_pnl",
+          "period_end": "2026-09-30",
+          "value": -230200.0,
+          "is_estimate": false
+        },
+        {
+          "fund": "Juniper Healthcare Opportunities Fund",
+          "share_class": null,
+          "metric": "ending_balance",
+          "period_end": "2026-09-30",
+          "value": 4032100.0,
+          "is_estimate": false
+        }
+      ]
+    },
+    "Halcyon_COF_ClassI_Track_Record.pdf": {
+      "doc_type": "performance_report",
+      "financial": true,
+      "scanned": false,
+      "tier": "hard",
+      "facts": [
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-01-31",
+          "value": 0.0249,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-02-28",
+          "value": 0.0066,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-03-31",
+          "value": -0.0006,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-04-30",
+          "value": 0.0092,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-05-31",
+          "value": 0.0083,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-06-30",
+          "value": -0.0002,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-07-31",
+          "value": 0.0199,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-08-31",
+          "value": -0.0083,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-09-30",
+          "value": 0.0024,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-10-31",
+          "value": 0.0087,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-11-30",
+          "value": 0.0025,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2025-12-31",
+          "value": 0.0082,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-01-31",
+          "value": 0.0052,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-02-28",
+          "value": 0.0102,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-03-31",
+          "value": 0.004,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-04-30",
+          "value": 0.0111,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-05-31",
+          "value": 0.0049,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-06-30",
+          "value": -0.009,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-07-31",
+          "value": -0.0122,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-08-31",
+          "value": 0.0109,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-09-30",
+          "value": 0.0211,
+          "is_estimate": false
+        },
+        {
+          "fund": "Halcyon Credit Opportunities Fund",
+          "share_class": "Class I",
+          "metric": "monthly_return",
+          "period_end": "2026-10-31",
+          "value": 0.014,
+          "is_estimate": false
+        }
+      ]
     },
     "Northbrook_Factsheet_Aug2026_scan.pdf": {
       "doc_type": "fund_factsheet",
       "financial": true,
       "scanned": true,
+      "tier": "core",
       "facts": [
         {
           "fund": "Northbrook Global Macro Fund",

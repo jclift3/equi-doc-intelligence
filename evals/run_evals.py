@@ -58,6 +58,9 @@ def score_extraction(gt: dict) -> dict:
     truth_funds = gt["funds"]
 
     def canon(name: str) -> str | None:
+        exact = [f for f in truth_funds if alias_key(name) == alias_key(f)]
+        if exact:
+            return exact[0]
         hits = [f for f in truth_funds if names_match(alias_key(name), alias_key(f))]
         return hits[0] if len(hits) == 1 else None
 
@@ -82,7 +85,7 @@ def score_extraction(gt: dict) -> dict:
             d = docs.get(name)
             truth = spec["facts"]
             multi_class = {t["fund"] for t in truth if t["share_class"]}
-            row = {"document": name, "status": d.status if d else "missing", "doc_type": d.doc_type if d else None,
+            row = {"document": name, "tier": spec.get("tier", "core"), "status": d.status if d else "missing", "doc_type": d.doc_type if d else None,
                    "expected_financial": spec["financial"], "cost_usd": 0.0, "latency_s": 0.0}
             if d is None:
                 per_doc.append(row)
@@ -146,6 +149,18 @@ def score_extraction(gt: dict) -> dict:
             round(2 * summary["precision"] * summary["recall"] / (summary["precision"] + summary["recall"]), 4)
             if summary["precision"] and summary["recall"] else None
         )
+        by_tier = {}
+        for tier in sorted({r["tier"] for r in per_doc}):
+            rows = [r for r in per_doc if r["tier"] == tier and "truth" in r]
+            t = Counter()
+            for r in rows:
+                for k in ("truth", "predicted", "correct", "accepted", "accepted_correct", "wrong_value"):
+                    t[k] += r[k]
+            by_tier[tier] = {"documents": len(rows), "truth_facts": t["truth"], "precision": ratio(t["correct"], t["predicted"]),
+                             "recall": ratio(t["correct"], t["truth"]),
+                             "auto_accept_precision": ratio(t["accepted_correct"], t["accepted"]),
+                             "accepted_wrong": t["accepted"] - t["accepted_correct"], "wrong_values": t["wrong_value"]}
+        summary["by_tier"] = by_tier
         review_reasons = []
         for d in docs.values():
             if d.has_text_layer is False:
@@ -178,6 +193,10 @@ def gold_questions(gt: dict) -> list[dict]:
     aum = series("fund_aum", "2026-10-31")
     lark = [final[("Larkspur Relative Value Fund", None, "monthly_return", p)] for p in ("2026-01-31", "2026-02-28", "2026-03-31")]
     q1 = (1 + lark[0]) * (1 + lark[1]) * (1 + lark[2]) - 1
+    mer_ytd = 1.0
+    for p in ("01-31", "02-28", "03-31", "04-30", "05-31", "06-30", "07-31", "08-31", "09-30", "10-31"):
+        mer_ytd *= 1 + final[("Meridian Equity Long/Short Fund", None, "monthly_return", f"2026-{p}")]
+    mer_ytd -= 1  # the October letter only gives fiscal-YTD (from April); the answer must compound Jan-Oct
     best_jan, worst_sep, top_aum = max(jan, key=jan.get), min(sep, key=sep.get), max(aum, key=aum.get)
     return [
         {"q": "Which fund had the best January 2026 return?", "fund": best_jan, "number": jan[best_jan]},
@@ -187,11 +206,15 @@ def gold_questions(gt: dict) -> list[dict]:
         {"q": "What was the closing balance of our Aster capital account at the end of October 2026?", "number": final[("Aster Multi-Strategy Fund", None, "ending_balance", "2026-10-31")], "amount": True},
         {"q": "What is Cobalt's Sharpe ratio?", "number": 0.64, "ratio": True},
         {"q": "What did Meridian return in August 2026?", "number": final[("Meridian Equity Long/Short Fund", None, "monthly_return", "2026-08-31")]},
-        {"q": "What was Larkspur's compounded return for Q1 2026?", "number": q1},
+        {"q": "What was Larkspur Relative Value Fund's compounded return for Q1 2026?", "number": q1},
         {"q": "What was Cobalt's final October 2026 return?", "number": final[("Cobalt Systematic Trend Program", None, "monthly_return", "2026-10-31")]},
         {"q": "Which fund had the highest AUM at the end of October 2026?", "fund": top_aum},
         {"q": "What was Juniper's return in March 2025?", "number": final[("Juniper Healthcare Opportunities Fund", None, "monthly_return", "2025-03-31")]},
         {"q": "What was Northbrook's return in November 2026?", "missing": True},
+        # Hard tier
+        {"q": "What did Larkspur Relative Value Fund II return in Q3 2026?", "number": final[("Larkspur Relative Value Fund II", None, "qtd_return", "2026-09-30")], "tier": "hard"},
+        {"q": "What was the ending capital in our Juniper account at the end of September 2026?", "number": final[("Juniper Healthcare Opportunities Fund", None, "ending_balance", "2026-09-30")], "amount": True, "tier": "hard"},
+        {"q": "What was Meridian's calendar year-to-date return through October 2026?", "number": mer_ytd, "tier": "hard"},
     ]
 
 
@@ -248,11 +271,17 @@ def to_markdown(run: dict) -> str:
               "auto_accept_precision", "auto_accept_recall", "review_rate", "wrong_values", "funds_in_db",
               "funds_in_truth", "total_cost_usd"):
         lines.append(f"| {k} | {s[k]} |")
+    if s.get("by_tier"):
+        lines += ["", "| tier | documents | truth | precision | recall | auto-accept precision | accepted but wrong | wrong values |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for tier, t in s["by_tier"].items():
+            lines.append(f"| {tier} | {t['documents']} | {t['truth_facts']} | {t['precision']} | {t['recall']} | "
+                         f"{t['auto_accept_precision']} | {t['accepted_wrong']} | {t['wrong_values']} |")
     lines += ["", f"Unresolved fund names: {s['unresolved_funds'] or 'none'}", "", f"LLM calls: {s['llm_calls']}", "",
-              "| document | status | truth | predicted | correct | accepted | accepted correct | review | cost $ | latency s |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+              "| document | tier | status | truth | predicted | correct | accepted | accepted correct | review | cost $ | latency s |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in run["extraction"]["per_document"]:
-        lines.append(f"| {r['document']} | {r['status']} | {r.get('truth', '')} | {r.get('predicted', '')} | {r.get('correct', '')} | "
+        lines.append(f"| {r['document']} | {r.get('tier', 'core')} | {r['status']} | {r.get('truth', '')} | {r.get('predicted', '')} | {r.get('correct', '')} | "
                      f"{r.get('accepted', '')} | {r.get('accepted_correct', '')} | {r.get('review', '')} | {r['cost_usd']} | {r['latency_s']} |")
     reasons = run["extraction"].get("review_reasons") or []
     if reasons:

@@ -11,6 +11,10 @@ The corpus is deliberately inconsistent, the way real manager reporting is:
   * the same fund under several names
   * a scanned PDF with no text layer, and a non-financial document
 
+A "hard" tier adds: two sibling funds whose names nest ("Fund" / "Fund II"), a grid
+flipped on its side with dashes for future months, fiscal-year-to-date (not calendar
+YTD), a statement in USD thousands, and a track record split across a page break.
+
     python -m evals.generate_corpus [out_dir]
 """
 
@@ -51,6 +55,8 @@ FUNDS = {
     "aster": dict(name="Aster Multi-Strategy Fund", manager="Aster Capital", strategy="Multi-Strategy", mu=0.0065, sd=0.011),
     "juniper": dict(name="Juniper Healthcare Opportunities Fund", manager="Juniper Life Sciences Partners", strategy="Equity Sector", mu=0.009, sd=0.035),
     "larkspur": dict(name="Larkspur Relative Value Fund", manager="Larkspur Advisors", strategy="Relative Value", mu=0.004, sd=0.006),
+    # Hard tier: a sibling fund whose name contains the first one's. Merging them is a silent data error.
+    "larkspur2": dict(name="Larkspur Relative Value Fund II", manager="Larkspur Advisors", strategy="Relative Value", mu=0.005, sd=0.007),
 }
 rng = random.Random(20261203)
 RET: dict[str, dict[tuple[int, int], float]] = {}
@@ -96,8 +102,8 @@ class Truth:
 GT: dict[str, dict] = {}
 
 
-def doc(name: str, doc_type: str, expect_financial: bool = True, scanned: bool = False) -> list[Truth]:
-    GT[name] = {"doc_type": doc_type, "financial": expect_financial, "scanned": scanned, "facts": []}
+def doc(name: str, doc_type: str, expect_financial: bool = True, scanned: bool = False, tier: str = "core") -> list[Truth]:
+    GT[name] = {"doc_type": doc_type, "financial": expect_financial, "scanned": scanned, "tier": tier, "facts": []}
     return GT[name]["facts"]
 
 
@@ -380,6 +386,118 @@ def party_flyer(fname: str) -> None:
                                                             "RSVP to the office manager. Ugly sweaters encouraged.")])
 
 
+# --------------------------------------------------------------------------- #
+# Hard tier: failure modes the core corpus doesn't cover
+# --------------------------------------------------------------------------- #
+
+
+def larkspur_quarterly(y: int, q: int, fname: str) -> None:
+    """One letter, two sibling funds ("Fund" and "Fund II") in one table, plus QTD."""
+    facts = doc(fname, "investor_letter", tier="hard")
+    months = [3 * (q - 1) + i for i in (1, 2, 3)]
+    rows = [["Fund", *[calendar.month_abbr[m] for m in months], f"Q{q} {y}"]]
+    for key, label in (("larkspur", "Larkspur Relative Value Fund, L.P."), ("larkspur2", "Larkspur Relative Value Fund II, L.P.")):
+        vals = [RET[key][(y, m)] for m in months]
+        qv = qtd(key, y, months[-1])
+        rows.append([label, *[f"{v:.2f}%" for v in vals], f"{qv:.2f}%"])
+        for m, v in zip(months, vals):
+            t_ret(facts, key, "monthly_return", y, m, v)
+        t_ret(facts, key, "qtd_return", y, months[-1], qv)
+    story = [P("Larkspur Advisors", "Title"),
+             P(f"Quarterly Update &mdash; Q{q} {y}", "Heading2"),
+             P("Dear Investors,"),
+             P("Both funds delivered positive carry in a quarter of low volatility. Fund II, launched in January 2025 "
+               "with a higher risk budget, continues to run roughly 1.2x the gross exposure of the flagship fund."),
+             Spacer(1, 6), table(rows, col_widths=[200, 60, 60, 60, 70]), Spacer(1, 8),
+             P("Net of all fees. Fund II is closed to new investors.", "Italic")]
+    build_pdf(OUT / fname, story)
+
+
+def juniper_transposed_factsheet(y: int, m: int, fname: str) -> None:
+    """Grid flipped on its side: months as rows, years as columns; future months shown as dashes."""
+    facts = doc(fname, "fund_factsheet", tier="hard")
+    rows = [["Month", str(y - 1), str(y)]]
+    for mm in range(1, 13):
+        prev = RET["juniper"][(y - 1, mm)]
+        t_ret(facts, "juniper", "monthly_return", y - 1, mm, prev)
+        if mm <= m:
+            cur = RET["juniper"][(y, mm)]
+            t_ret(facts, "juniper", "monthly_return", y, mm, cur)
+            cur_s = f"{cur:+.2f}%"
+        else:
+            cur_s = "–"
+        rows.append([calendar.month_name[mm], f"{prev:+.2f}%", cur_s])
+    y_prev, y_cur = ytd("juniper", y - 1, 12), ytd("juniper", y, m)
+    rows.append(["Year to date", f"{y_prev:+.2f}%", f"{y_cur:+.2f}%"])
+    t_ret(facts, "juniper", "ytd_return", y - 1, 12, y_prev)
+    t_ret(facts, "juniper", "ytd_return", y, m, y_cur)
+    story = [P("Juniper Life Sciences Partners", "Title"),
+             P(f"Juniper Healthcare Opportunities Fund &mdash; Factsheet as of {month_end(y, m).strftime('%B %d, %Y')}", "Heading2"),
+             P("Net returns by month. Figures for months not yet reported are shown as a dash."),
+             Spacer(1, 6), table(rows, col_widths=[120, 80, 80]), Spacer(1, 8),
+             P("Biotech M&amp;A activity and a rebound in tools names drove the quarter.")]
+    build_pdf(OUT / fname, story)
+
+
+def meridian_fiscal_letter(y: int, m: int, fname: str) -> None:
+    """Prose letter that reports fiscal-year-to-date (from April 1), not calendar YTD."""
+    facts = doc(fname, "investor_letter", tier="hard")
+    mtd = RET["meridian"][(y, m)]
+    acc = 1.0
+    for mm in range(4, m + 1):
+        acc *= 1 + RET["meridian"][(y, mm)] / 100
+    fytd = round((acc - 1) * 100, 2)
+    t_ret(facts, "meridian", "monthly_return", y, m, mtd)  # FYTD is not a calendar YTD: deliberately not truth
+    word = "gained" if mtd >= 0 else "declined"
+    story = [P("Meridian Asset Management", "Title"),
+             P(f"{calendar.month_name[m]} {y} Update", "Heading2"),
+             P(f"The Meridian Equity Long/Short Fund {word} {abs(mtd):.2f}% net in {calendar.month_name[m]}. "
+               f"For the fiscal year to date (our fiscal year begins April 1) the Fund is up {fytd:.2f}%."),
+             P("Gross exposure was reduced to 165% ahead of the election, and net exposure ended at 31%.")]
+    build_pdf(OUT / fname, story)
+
+
+def juniper_capital_account_thousands(y: int, m: int, fname: str) -> None:
+    """Capital account in USD thousands: every amount must be scaled by 1,000."""
+    facts = doc(fname, "account_statement", tier="hard")
+    r = RET["juniper"][(y, m)]
+    opening, contrib, withdraw = 4512.3, 0.0, 250.0
+    pnl = round((opening - withdraw) * r / 100, 1)
+    closing = round(opening + contrib - withdraw + pnl, 1)
+    first, me = date(y, m, 1), month_end(y, m)
+    th = lambda v: f"({abs(v):,.1f})" if v < 0 else f"{v:,.1f}"  # noqa: E731
+    story = [P("Juniper Healthcare Opportunities Fund, LP", "Heading2"),
+             P(f"Partner Capital Account Summary for the period {first:%B %d, %Y} to {me:%B %d, %Y}"),
+             P("Limited Partner: Equi Fund I LP"),
+             Spacer(1, 6),
+             table([["(in USD thousands)", "Amount"], ["Beginning capital", th(opening)], ["Contributions", th(contrib)],
+                    ["Withdrawals", th(-withdraw)], ["Net income (loss) allocated", th(pnl)], ["Ending capital", th(closing)]],
+                   col_widths=[220, 120]),
+             Spacer(1, 6), P("Unaudited. Prepared by the General Partner.", "Italic")]
+    for metric, val, d in [("beginning_balance", opening, first), ("contributions", contrib, me), ("withdrawals", withdraw, me),
+                           ("net_pnl", pnl, me), ("ending_balance", closing, me)]:
+        t_amt(facts, "juniper", metric, d, round(val * 1000, 2))
+    build_pdf(OUT / fname, story)
+
+
+def halcyon_track_record(fname: str) -> None:
+    """A 22-month Class I track record that breaks across two pages, header repeated as '(continued)'."""
+    facts = doc(fname, "performance_report", tier="hard")
+    rows = [(f"{calendar.month_abbr[mm]} {yy}", RET["halcyon_i"][(yy, mm)], yy, mm) for yy, mm in MONTHS]
+    head = ["Month", "Class I net return"]
+    first, second = rows[:13], rows[13:]
+    for _, v, yy, mm in rows:
+        t_ret(facts, "halcyon_i", "monthly_return", yy, mm, v)
+    story = [P("Halcyon Partners", "Title"),
+             P("Halcyon Credit Opportunities Fund &mdash; Class I (Institutional) Track Record", "Heading2"),
+             P("Monthly net returns. Class A returns are available on request."),
+             table([head] + [[a, f"{v:.2f}%"] for a, v, *_ in first], col_widths=[140, 140]),
+             PageBreak(),
+             P("Track record (continued)", "Heading3"),
+             table([head] + [[a, f"{v:.2f}%"] for a, v, *_ in second], col_widths=[140, 140])]
+    build_pdf(OUT / fname, story)
+
+
 def scan(src: Path, dst: Path) -> None:
     """Rasterize a PDF so it has no text layer, like a scanned statement."""
     import pdfplumber
@@ -408,6 +526,13 @@ def main() -> None:
     wide_csv("peer_monthly_returns_2026.csv")
     months_wide_csv("manager_summary_2025.csv")
     party_flyer("office_holiday_party.pdf")
+
+    # Hard tier
+    larkspur_quarterly(2026, 3, "Larkspur_Quarterly_Q3_2026.pdf")
+    juniper_transposed_factsheet(2026, 10, "Juniper_HCO_Factsheet_Oct2026.pdf")
+    meridian_fiscal_letter(2026, 10, "Meridian_Update_October_2026.pdf")
+    juniper_capital_account_thousands(2026, 9, "Juniper_Capital_Account_Sep2026.pdf")
+    halcyon_track_record("Halcyon_COF_ClassI_Track_Record.pdf")
 
     # Scanned copy of an August Northbrook factsheet (its own ground truth).
     tmp = OUT / "_tmp_northbrook_aug.pdf"

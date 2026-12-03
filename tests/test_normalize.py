@@ -120,3 +120,14 @@ def test_pdf_tables_keep_blank_cells(corpus):
     row = next(line for line in doc.pages[0].splitlines() if line.startswith("2026 |"))
     cells = [c.strip() for c in row.split("|")]
     assert cells[11:14] == ["", "", "(3.02)"]  # Nov and Dec blank, YTD in its own column
+
+
+def test_numbered_sibling_funds_stay_apart():
+    from docintel.normalize import alias_key, names_match
+
+    one, two = alias_key("Larkspur Relative Value Fund, L.P."), alias_key("Larkspur Relative Value Fund II, L.P.")
+    assert not names_match(one, two)
+    assert not names_match(alias_key("Larkspur RV"), two)
+    assert names_match(alias_key("Larkspur RV II"), two)
+    assert names_match(alias_key("Larkspur Relative Value Fund LP"), one)
+    assert not names_match(alias_key("Fund Two 2"), alias_key("Fund Two"))

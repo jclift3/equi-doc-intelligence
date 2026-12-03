@@ -65,7 +65,9 @@ def _table_after(md: str, heading_row: str) -> list[list[str]]:
 def load_run(path: Path) -> dict:
     md = path.read_text()
     metrics = {k: v for k, v in _table_after(md, "| metric | value |")}
-    docs = _table_after(md, "| document | status |")
+    header = next(l for l in md.splitlines() if l.startswith("| document |"))
+    cols = [c.strip() for c in header.strip().strip("|").split("|")]
+    docs = [dict(zip(cols, r)) for r in _table_after(md, header)]
     qa = re.search(r"Accuracy: (\d+)/(\d+).*?cost \$([\d.]+)", md)
     return {
         "name": path.stem.split("-", 2)[-1],
@@ -78,8 +80,9 @@ def load_run(path: Path) -> dict:
         "qa_total": int(qa.group(2)),
         "qa_cost": float(qa.group(3)),
         "docs": [
-            dict(name=d[0], status=d[1], truth=int(d[2]), predicted=int(d[3]), correct=int(d[4]),
-                 accepted=int(d[5]), accepted_correct=int(d[6]), review=int(d[7]))
+            dict(name=d["document"], tier=d.get("tier", "core"), status=d["status"], truth=int(d["truth"] or 0),
+                 predicted=int(d["predicted"] or 0), correct=int(d["correct"] or 0), accepted=int(d["accepted"] or 0),
+                 accepted_correct=int(d["accepted correct"] or 0), review=int(d["review"] or 0))
             for d in docs
         ],
     }
@@ -102,6 +105,11 @@ DOC_LABELS = {  # what makes each corpus document hard, in a reviewer's words
     "manager_summary_2025.csv": ("Months as columns + annual decoy", "CSV"),
     "Northbrook_Factsheet_Aug2026_scan.pdf": ("Scanned factsheet, no text layer", "PDF"),
     "office_holiday_party.pdf": ("Holiday party flyer", "PDF"),
+    "Larkspur_Quarterly_Q3_2026.pdf": ("Sibling funds: \"Fund\" and \"Fund II\"", "PDF"),
+    "Juniper_HCO_Factsheet_Oct2026.pdf": ("Grid on its side, dashes for future months", "PDF"),
+    "Meridian_Update_October_2026.pdf": ("Fiscal-year YTD (not calendar) decoy", "PDF"),
+    "Juniper_Capital_Account_Sep2026.pdf": ("Statement in USD thousands", "PDF"),
+    "Halcyon_COF_ClassI_Track_Record.pdf": ("Track record split across pages", "PDF"),
 }
 
 
