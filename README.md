@@ -23,6 +23,20 @@ sentence it came from.
 
 ![Run 2 found a YTD figure stored as a November return; fixed in code; run 3 scores 100%](docs/img/evals.png)
 
+## See it working
+
+**Every number links to its source.** Select any value to see the document, the page, the
+exact quote and every check it passed.
+
+![Data page: monthly returns heatmap, data points, and the evidence panel for one value](docs/img/app-data.png)
+
+<table>
+<tr>
+<td width="50%"><b>Ask.</b> The model picks a query tool and code computes the answer. Every figure cites a data point.<br><br><img src="docs/img/app-ask.png" alt="Ask page answering which fund had the best January 2026 return, with cited sources"></td>
+<td width="50%"><b>Review queue.</b> Anything that fails a check waits here for a person: accept, correct or reject.<br><br><img src="docs/img/app-review.png" alt="Review queue showing values from a scanned factsheet that could not be verified"></td>
+</tr>
+</table>
+
 ## Quick start
 
 ```bash
