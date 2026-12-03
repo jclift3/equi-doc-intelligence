@@ -9,3 +9,4 @@ evals/results/*.json
 .DS_Store
 docs/figures/html/
 evals/results/*.db
+data.bak-*/
