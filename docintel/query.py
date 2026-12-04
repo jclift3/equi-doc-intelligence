@@ -560,7 +560,10 @@ def tool_fund_terms(funds: list[str] | None = None, include_unreviewed: bool = F
     ids = [t["fact_id"] for r in rows for t in r["terms"].values()]
     known = {r["fund"] for r in rows}
     allfunds = set(facts_frame(include_unreviewed)["fund"].unique()) if not funds else set()
+    locked = sorted({r["fund"] for r in rows if r["terms"].get("lockup_months", {}).get("value")})
     return ToolResult({"funds": rows, "funds_with_no_terms_on_file": sorted(allfunds - known), "unmatched_funds": unmatched,
+                       # Counted here so the model never counts rows itself (two share classes are one fund).
+                       "funds_with_a_stated_lockup": {"count": len(locked), "funds": locked},
                        "note": "only terms a document states are listed; a missing term is unknown, not zero"}, ids)
 
 
@@ -780,7 +783,8 @@ yourself, and never cite a reported figure's id for a computed one. If the user 
 give the reported value (get_values) first and cite it; add the computed one only as a cross-check.
 - To compare funds over time, use compare_funds so every fund covers the same months, and name any excluded funds.
 - For fees, liquidity, lock-ups, strategy or currency use fund_terms. A term no document states is unknown: \
-say so, never assume zero or "none". Note when a term applies to one share class only. For the liquidity \
+say so, never assume zero or "none". Note when a term applies to one share class only. Never count funds \
+yourself: share classes are not funds, so take any count from the tool (e.g. funds_with_a_stated_lockup). For the liquidity \
 estimate, cite its "cite" string and say how it is computed.
 - For "anything to worry about", red flags, outflows, revisions or what changed, use alerts. Report each alert's \
 message in your own words, cite its "cite" string, and say the rule behind it (e.g. "more than 3 standard deviations \

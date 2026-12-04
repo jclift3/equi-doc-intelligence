@@ -93,6 +93,7 @@ def test_fund_terms_tool_inherits_fund_wide_terms_and_estimates_liquidity(db):
     liq = rows["Class A"]["liquidity"]
     assert liq["max_days_from_request_to_dealing_date"] == 90 + 91 and liq["after_lockup_of_months"] == 12
     assert len(r.fact_ids) == 8  # 4 terms per class, fund-wide ones listed under each class
+    assert r.data["funds_with_a_stated_lockup"] == {"count": 1, "funds": ["Halcyon Credit Opportunities Fund"]}  # two classes, one fund
 
 
 def test_terms_ground_truth_round_trips_through_scoring(db):
