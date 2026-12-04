@@ -110,7 +110,8 @@ def _from_text(lines: list[str]) -> list[tuple[str, list[GridRow]]]:
         raw = []
         for nxt in lines[h + 1:]:
             t = nxt.split()
-            if not t or not _YEAR.match(t[0]) or not all(_NUMBER.match(x) for x in t[1:]) or len(t) < 2:
+            if not t or not _YEAR.match(t[0]) or not all(_NUMBER.match(x) or x.lower() in _BLANK for x in t[1:]) \
+                    or not any(_NUMBER.match(x) for x in t[1:]):
                 if raw:
                     break
                 continue
@@ -128,6 +129,9 @@ def _from_text(lines: list[str]) -> list[tuple[str, list[GridRow]]]:
                 months = dict(zip(range(13 - len(vals), 13), vals))
             else:
                 continue
+            # A printed placeholder ("n/a", "-") holds its column, so the cells around it stay aligned; it is not a value.
+            months = {m: v for m, v in months.items() if v.lower() not in _BLANK}
+            ytd = None if ytd is None or ytd.lower() in _BLANK else ytd
             rows.append(GridRow(year, months, ytd, quote))
         if rows:
             out.append((line, rows))

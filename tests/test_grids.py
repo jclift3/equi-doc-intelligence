@@ -114,3 +114,14 @@ def test_unclaimed_grid_goes_to_review_and_a_gross_grid_is_not_stored(db, corpus
 
 def test_gross_grid_is_recognised_but_not_stored_as_the_funds_returns(db, corpus):
     assert [f[0] for f in _ingest(corpus, GridLLM(claim=True, role="gross"))] == ["fund_aum"]
+
+
+def test_placeholders_hold_their_column_but_are_not_values():
+    text = ("Year Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec Fund YTD\n"
+            "2025 -0.55% -2.90% -1.05% -4.65% -1.78% 2.38% 0.44% 1.47% 5.40% 1.80% 2.73% 3.02% 6.02%\n"
+            "2026 6.19% 1.54% -2.26% 1.41% 0.94% -0.81% 0.53% 1.54% 3.24% -0.51% n/a n/a 12.20%")
+    (g,) = find_grids(ParsedDocument(kind="pdf", pages=[text]))
+    got = {(c.metric, c.period_end): c.value for c in grid_candidates(g, "F", None, "percent")}
+    assert got[("monthly_return", date(2026, 10, 31))] == pytest.approx(-0.0051)
+    assert ("monthly_return", date(2026, 11, 30)) not in got
+    assert got[("ytd_return", date(2026, 10, 31))] == pytest.approx(0.1220)
