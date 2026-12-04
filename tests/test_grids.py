@@ -125,3 +125,17 @@ def test_placeholders_hold_their_column_but_are_not_values():
     assert got[("monthly_return", date(2026, 10, 31))] == pytest.approx(-0.0051)
     assert ("monthly_return", date(2026, 11, 30)) not in got
     assert got[("ytd_return", date(2026, 10, 31))] == pytest.approx(0.1220)
+
+
+def test_a_model_value_for_a_month_the_grid_covers_is_not_stored_twice():
+    from docintel.extract import extraction_to_candidates
+
+    text = ("Year Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec Fund YTD\n"
+            "2026 6.19% 1.54% -2.26% 1.41% 0.94% -0.81% 0.53% 1.54% 3.24% -0.51% n/a n/a 12.20%")
+    grids = find_grids(ParsedDocument(kind="pdf", pages=[text]))
+    ytd = ExtractedValue(metric="ytd_return", period="2026-10-30", value_as_printed="12.20%", value=12.20, unit="percent",
+                         source_quote="YTD return : 12.20%", page=1)  # dated at the report date, a Friday
+    ex = DocumentExtraction(doc_type="fund_factsheet", as_of_date="2026-10-30", funds=[ExtractedFund(
+        fund_name="F", values=[ytd], grids=[ExtractedGrid(grid_id=grids[0].grid_id, role="net", unit="percent")])])
+    got = [c.period_end for c in extraction_to_candidates(ex, grids) if c.metric == "ytd_return"]
+    assert got == [date(2026, 10, 31)]

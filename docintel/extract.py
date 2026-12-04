@@ -158,11 +158,12 @@ def extraction_to_candidates(ex: DocumentExtraction, grids: list[Grid] | None = 
         for gid, grid in by_id.items():
             if gid not in claimed:
                 cands += grid_candidates(grid, ex.funds[0].fund_name, ex.funds[0].share_class, "percent", assigned=False)
-    seen = {c.key for c in cands}
+    # By month, not by day: a model value dated at the report date (30 Oct) is the same figure as the grid's month-end cell.
+    seen = {(*c.key[:3], c.period_end.year, c.period_end.month) for c in cands}
     for fund in ex.funds:
         for v in fund.values:
             period_end = parse_period(v.metric, v.period)
-            if (fund.fund_name.lower(), fund.share_class or "", v.metric, period_end) in seen:
+            if period_end and (fund.fund_name.lower(), fund.share_class or "", v.metric, period_end.year, period_end.month) in seen:
                 continue  # the model listed a grid cell anyway; the code-read cell stands
             cands.append(
                 Candidate(
