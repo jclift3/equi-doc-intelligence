@@ -21,7 +21,7 @@ from .parsing import ParsedDocument
 from .schemas import METRICS, CsvMapping, MetricKind, DocumentClassification, DocumentExtraction
 from .validate import Candidate
 
-PROMPT_VERSION = "2026-12-04.5"
+PROMPT_VERSION = "2026-12-04.6"
 NO_GRIDS_NOTE = "Return grids found by code (see rule 10): none. Extract every monthly and YTD figure yourself."
 MAX_TEXT_CHARS = 400_000
 
@@ -37,7 +37,8 @@ Every document looks different. Map whatever terminology it uses onto this fixed
 
 Terminology hints: "MTD", "Month", "Net return (month)" -> monthly_return. "YTD" -> ytd_return, meaning January to date: a fiscal-year-to-date figure (fiscal year not starting in January) is not ytd_return, leave it out. \
 "ITD"/"since inception" is cumulative unless it says annualized. "AUM"/"fund assets"/"strategy \
-assets" -> fund_aum. "Redemptions" -> withdrawals. "Subscriptions" -> contributions. \
+assets"/"strategy AUM" -> fund_aum. A figure stated once for the whole fund in a document that also has share \
+classes (fund or strategy AUM, for example) is still extracted: give it once, under an entry for the fund with no share class. "Redemptions" -> withdrawals. "Subscriptions" -> contributions. \
 A monthly return grid (rows = years, columns = Jan..Dec) gives one monthly_return per filled cell, \
 and its YTD/Year column gives ytd_return as of the last filled month of that row.
 

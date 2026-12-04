@@ -98,12 +98,16 @@ def check_value(
     has_text_layer: bool,
     today: date | None = None,
     as_of: date | None = None,
+    ocr_pages: list[str] | None = None,
 ) -> None:
     today = today or date.today()
 
     # quote_in_source
     if c.pre_grounded:
         c.check("quote_in_source", True, "generated from CSV cell")
+    elif not has_text_layer and ocr_pages:
+        ok, detail = _confirmed_by_ocr(c, ocr_pages)
+        c.check("quote_in_source", ok, detail)
     elif not has_text_layer:
         c.check("quote_in_source", False, "no text layer (scanned); cannot verify quote")
     else:
@@ -157,6 +161,34 @@ def check_value(
         lo_ok = spec.lower is None or c.value >= spec.lower
         hi_ok = spec.upper is None or c.value <= spec.upper
         c.check("in_range", lo_ok and hi_ok, "" if lo_ok and hi_ok else f"{c.value} outside [{spec.lower}, {spec.upper}]")
+
+
+OCR_LINE_MATCH = 80  # how closely an OCR line must resemble the model's quote to count as the same line
+
+
+def _confirmed_by_ocr(c: Candidate, ocr_pages: list[str]) -> tuple[bool, str]:
+    """A scan has no text layer, so the model's quote can't be looked up. Tesseract read the same pixels separately:
+    the value is confirmed only if an OCR line resembles the quote and contains the same number (or, for a term with
+    no number, simply resembles it closely). OCR misreads digits on poor scans, so a mismatch means review, not rejection."""
+    q = norm_text(c.source_quote)
+    if not q:
+        return False, "scanned; no quote to compare with OCR"
+    lines = [norm_text(l) for page in ocr_pages for l in page.splitlines() if l.strip()]
+    # A line much shorter than the quote ("monthly", a lone table cell) would match as a fragment and prove nothing.
+    scored = sorted(((fuzz.partial_ratio(q, l) if len(l) >= len(q) else fuzz.partial_ratio(l, q), l)
+                     for l in lines if len(l) >= 0.6 * len(q)), reverse=True)
+    near = [(s, l) for s, l in scored if s >= OCR_LINE_MATCH]
+    if not near:
+        best = scored[0][0] if scored else 0
+        return False, f"scanned; OCR found no line like the quote (best {best:.0f}/100)"
+    printed = parse_number(c.value_as_printed) if c.value_as_printed else None
+    if METRICS[c.metric].kind == MetricKind.TEXT or printed is None:
+        ok = near[0][0] >= 90
+        return ok, f"scanned; OCR line matches the quote {near[0][0]:.0f}/100" + ("" if ok else ", not closely enough")
+    for score, line in near:
+        if any(abs(abs(n) - abs(printed)) < 1e-9 for n in numbers_in(line)):
+            return True, f"scanned; OCR read the same number on a matching line ({score:.0f}/100)"
+    return False, f"scanned; OCR read the line ({near[0][0]:.0f}/100) but not the number {c.value_as_printed!r}"
 
 
 def _check_not_an_instruction(c: Candidate, pages: list[str]) -> None:

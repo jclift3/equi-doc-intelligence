@@ -566,6 +566,30 @@ def juniper_capital_account_thousands(y: int, m: int, fname: str) -> None:
     build_pdf(OUT / fname, story)
 
 
+def meridian_capital_statement(y: int, m: int, fname: str) -> None:
+    """A plain capital account statement. It is scanned at 200 dpi in main(): no other document states these
+    balances, so nothing but an independent second read (OCR) can confirm them."""
+    facts = doc(fname, "account_statement", tier="hard")
+    r = RET["meridian"][(y, m)]
+    opening, contrib, withdraw = 3_180_400.00, 500_000.00, 0.0
+    pnl = round((opening + contrib) * r / 100, 2)
+    closing = round(opening + contrib - withdraw + pnl, 2)
+    first, me = date(y, m, 1), month_end(y, m)
+    usd = lambda v: f"({abs(v):,.2f})" if v < 0 else f"{v:,.2f}"  # noqa: E731
+    story = [P("Meridian Equity Long/Short Fund, LP", "Heading2"),
+             P(f"Capital Account Statement for the period {first:%B %d, %Y} to {me:%B %d, %Y}"),
+             P("Limited Partner: Equi Fund I LP"),
+             Spacer(1, 6),
+             table([["(USD)", "Amount"], ["Opening capital", usd(opening)], ["Contributions", usd(contrib)],
+                    ["Withdrawals", usd(-withdraw if withdraw else 0.0)], ["Net profit (loss)", usd(pnl)], ["Closing capital", usd(closing)]],
+                   col_widths=[220, 120], font=10),
+             Spacer(1, 6), P("Unaudited. Prepared by the Administrator.", "Italic")]
+    for metric, val, d in [("beginning_balance", opening, first), ("contributions", contrib, me), ("withdrawals", withdraw, me),
+                           ("net_pnl", pnl, me), ("ending_balance", closing, me)]:
+        t_amt(facts, "meridian", metric, d, round(val, 2))
+    build_pdf(OUT / fname, story)
+
+
 def halcyon_track_record(fname: str) -> None:
     """A 22-month Class I track record that breaks across two pages, header repeated as '(continued)'."""
     facts = doc(fname, "performance_report", tier="hard")
@@ -584,12 +608,13 @@ def halcyon_track_record(fname: str) -> None:
     build_pdf(OUT / fname, story)
 
 
-def scan(src: Path, dst: Path) -> None:
-    """Rasterize a PDF so it has no text layer, like a scanned statement."""
+def scan(src: Path, dst: Path, resolution: int = 110) -> None:
+    """Rasterize a PDF so it has no text layer, like a scanned statement. 110 dpi is a poor fax-quality scan;
+    200 dpi is an ordinary office scanner."""
     import pdfplumber
 
     with pdfplumber.open(src) as pdf:
-        images = [p.to_image(resolution=110).original.convert("L").convert("RGB") for p in pdf.pages]
+        images = [p.to_image(resolution=resolution).original.convert("L").convert("RGB") for p in pdf.pages]
     images[0].save(dst, save_all=True, append_images=images[1:])
 
 
@@ -627,6 +652,14 @@ def main() -> None:
     GT["Northbrook_Factsheet_Aug2026_scan.pdf"] = GT.pop(tmp.name)
     GT["Northbrook_Factsheet_Aug2026_scan.pdf"]["scanned"] = True
     scan(tmp, OUT / "Northbrook_Factsheet_Aug2026_scan.pdf")
+    tmp.unlink()
+
+    # A second scan, at office-scanner quality, of a statement nothing else corroborates.
+    tmp = OUT / "_tmp_meridian_statement.pdf"
+    meridian_capital_statement(2026, 9, tmp.name)
+    GT["Meridian_Capital_Statement_Sep2026_scan.pdf"] = GT.pop(tmp.name)
+    GT["Meridian_Capital_Statement_Sep2026_scan.pdf"]["scanned"] = True
+    scan(tmp, OUT / "Meridian_Capital_Statement_Sep2026_scan.pdf", resolution=200)
     tmp.unlink()
 
     payload = {

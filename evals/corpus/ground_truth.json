@@ -3547,6 +3547,59 @@
           "text_value": null
         }
       ]
+    },
+    "Meridian_Capital_Statement_Sep2026_scan.pdf": {
+      "doc_type": "account_statement",
+      "financial": true,
+      "scanned": true,
+      "tier": "hard",
+      "facts": [
+        {
+          "fund": "Meridian Equity Long/Short Fund",
+          "share_class": null,
+          "metric": "beginning_balance",
+          "period_end": "2026-09-01",
+          "value": 3180400.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Meridian Equity Long/Short Fund",
+          "share_class": null,
+          "metric": "contributions",
+          "period_end": "2026-09-30",
+          "value": 500000.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Meridian Equity Long/Short Fund",
+          "share_class": null,
+          "metric": "withdrawals",
+          "period_end": "2026-09-30",
+          "value": 0.0,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Meridian Equity Long/Short Fund",
+          "share_class": null,
+          "metric": "net_pnl",
+          "period_end": "2026-09-30",
+          "value": 57414.24,
+          "is_estimate": false,
+          "text_value": null
+        },
+        {
+          "fund": "Meridian Equity Long/Short Fund",
+          "share_class": null,
+          "metric": "ending_balance",
+          "period_end": "2026-09-30",
+          "value": 3737814.24,
+          "is_estimate": false,
+          "text_value": null
+        }
+      ]
     }
   }
 }

@@ -118,10 +118,11 @@ def process_document(doc_id: int, data: bytes) -> None:
 
 
 def _validate(
-    cands: list[Candidate], parsed_pages: list[str], has_text: bool, as_of: date | None = None
+    cands: list[Candidate], parsed_pages: list[str], has_text: bool, as_of: date | None = None,
+    ocr_pages: list[str] | None = None,
 ) -> list[Candidate]:
     for c in cands:
-        check_value(c, parsed_pages, has_text, as_of=as_of)
+        check_value(c, parsed_pages, has_text, as_of=as_of, ocr_pages=ocr_pages)
     check_document(cands)
     return cands
 
@@ -136,7 +137,7 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
     result, step = ex.extract(parsed, data, doc.name, routes.extract)
     _log_run(s, doc, step)
     _set_as_of(doc, result.as_of_date)
-    cands = _validate(ex.extraction_to_candidates(result, find_grids(parsed)), parsed.pages, parsed.has_text_layer, doc.as_of_date)
+    cands = _validate(ex.extraction_to_candidates(result, find_grids(parsed)), parsed.pages, parsed.has_text_layer, doc.as_of_date, parsed.ocr_pages)
 
     failed = [c for c in cands if not c.passed]
     ratio = len(failed) / len(cands) if cands else 1.0
@@ -145,7 +146,7 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
             result2, step2 = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate")
             _log_run(s, doc, step2)
             as_of2 = parse_period("fund_aum", result2.as_of_date) if result2.as_of_date else doc.as_of_date
-            cands2 = _validate(ex.extraction_to_candidates(result2, find_grids(parsed)), parsed.pages, parsed.has_text_layer, as_of2)
+            cands2 = _validate(ex.extraction_to_candidates(result2, find_grids(parsed)), parsed.pages, parsed.has_text_layer, as_of2, parsed.ocr_pages)
             if _score(cands2) > _score(cands):
                 cands = cands2
                 _set_as_of(doc, result2.as_of_date)

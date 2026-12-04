@@ -28,6 +28,7 @@ class ParsedDocument:
     table: pd.DataFrame | None = None
     has_text_layer: bool = True
     title: str | None = None
+    ocr_pages: list[str] | None = None  # scans only: Tesseract's independent read, used to confirm, never to extract
 
     @property
     def full_text(self) -> str:
@@ -78,7 +79,12 @@ def parse_pdf(data: bytes) -> ParsedDocument:
             pages.append(text)
     text_chars = sum(len(p.strip()) for p in pages)
     has_text = bool(pages) and text_chars >= MIN_TEXT_CHARS_PER_PAGE * len(pages) / 2
-    return ParsedDocument(kind="pdf", pages=pages, has_text_layer=has_text)
+    ocr = None
+    if pages and not has_text:
+        from .ocr import ocr_pages
+
+        ocr = ocr_pages(data)
+    return ParsedDocument(kind="pdf", pages=pages, has_text_layer=has_text, ocr_pages=ocr)
 
 
 def parse_html(data: bytes, is_eml: bool = False) -> ParsedDocument:
