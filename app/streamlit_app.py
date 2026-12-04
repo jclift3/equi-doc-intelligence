@@ -322,10 +322,44 @@ def page_compare() -> None:
         "Conflicting periods": c["periods_with_conflicting_sources"],
         "Documents": c["documents"]} for c in cov]), hide_index=True, width="stretch")
 
+def page_alerts() -> None:
+    from docintel import monitor
+
+    st.title("Alerts")
+    st.caption(f"Fixed rules run on accepted data every time this page loads. A return more than {monitor.OUTLIER_Z:g} "
+               f"standard deviations from the fund's own history, an estimate revised by {monitor.REVISION_MIN * 1e4:.0f} bp "
+               f"or more, assets down {monitor.AUM_DROP_MIN:.0%} or more in a month, returns {monitor.STALE_MONTHS}+ months "
+               "behind, a term that changed between documents, or a reported figure the returns don't support. "
+               "No model decides what is an alert.")
+    alerts = monitor.run_rules()
+    if not alerts:
+        st.info("No rule fired on the accepted data.")
+        return
+    c1, c2 = st.columns([2, 3])
+    rules = c1.multiselect("Rules", list(monitor.RULES), format_func=monitor.RULES.get)
+    funds = c2.multiselect("Funds", sorted({a.fund for a in alerts}))
+    shown = [a for a in alerts if (not rules or a.rule in rules) and (not funds or a.fund in funds)]
+    high = sum(a.severity == "high" for a in shown)
+    st.markdown(f"**{len(shown)} alerts**, {high} high severity")
+    for a in shown:
+        with st.container(border=True):
+            st.markdown(f"{'🔴' if a.severity == 'high' else '🟠'} **{monitor.RULES[a.rule]}** · {a.fund}"
+                        + (f" ({a.share_class})" if a.share_class else "") + f" · {a.period[:7]}")
+            st.write(a.message)
+            with st.expander(f"Evidence ({len(a.fact_ids)} {'value' if len(a.fact_ids) == 1 else 'values'})"):
+                with session_scope() as s:
+                    facts = [s.get(Fact, i) for i in a.fact_ids]
+                    st.dataframe(pd.DataFrame([{
+                        "Fact": f"F{f.id}", "Metric": METRIC_LABELS[f.metric], "Period": f.period_end,
+                        "Value": format_value(f.metric, f.value, f.text_value) + (" (estimate)" if f.is_estimate else ""),
+                        "Document": f.document.name, "Page/row": f.page, "Quote": f.source_quote} for f in facts if f]),
+                        hide_index=True, width="stretch")
+
+
 def page_ask() -> None:
     st.title("Ask")
     st.caption("Answers come from the database through typed query tools. Every number cites the data point it came from.")
-    examples = ["Which fund had the best January 2026 return?", "What was Northbrook's YTD return as of October 2026?",
+    examples = ["Which fund had the best January 2026 return?", "Is there anything across the funds I should look at this month?",
                 "Which fund has the best Sharpe ratio over the months all funds share?",
                 "Is Cobalt's reported drawdown consistent with its monthly returns?",
                 "Which funds have a lock-up, and how long until we could get money out of each?"]
@@ -512,6 +546,7 @@ PAGES = {
     "Overview": page_overview,
     "Data": page_data,
     "Compare": page_compare,
+    "Alerts": page_alerts,
     "Ask": page_ask,
     "Documents": page_documents,
     "Review queue": page_review,

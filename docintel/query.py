@@ -454,6 +454,13 @@ def tool_reported_vs_computed(funds: list[str] | None = None, include_unreviewed
     df, ser, unmatched = _series_for(funds, include_unreviewed)
     if df.empty:
         return ToolResult({"checks": []})
+    rows, ids = reported_vs_computed_rows(df, ser)
+    return ToolResult({"checks": rows, "unmatched_funds": unmatched,
+                       "tolerances": {k: v for k, v in an.TOLERANCE.items()}}, ids)
+
+
+def reported_vs_computed_rows(df: pd.DataFrame, ser: dict) -> tuple[list[dict], list[int]]:
+    """Each reported risk/return figure next to the same figure recomputed from the fund's monthly returns."""
     rows, ids = [], []
     reported = df[df["metric"].isin(list(an.RECOMPUTABLE) + ["one_year_return"]) & df["fund_id"].isin(list(ser))]
     for _, f in reported.iterrows():
@@ -485,8 +492,7 @@ def tool_reported_vs_computed(funds: list[str] | None = None, include_unreviewed
                            "than the months on file, use another method, or be wrong")
         rows.append(row)
         ids += [int(f.fact_id)] + x.fact_ids[r.index].astype(int).tolist()
-    return ToolResult({"checks": rows, "unmatched_funds": unmatched,
-                       "tolerances": {k: v for k, v in an.TOLERANCE.items()}}, list(dict.fromkeys(ids)))
+    return rows, list(dict.fromkeys(ids))
 
 
 # --------------------------------------------------------------------------- #
@@ -556,6 +562,30 @@ def tool_fund_terms(funds: list[str] | None = None, include_unreviewed: bool = F
                        "note": "only terms a document states are listed; a missing term is unknown, not zero"}, ids)
 
 
+def tool_alerts(funds: list[str] | None = None, rules: list[str] | None = None, since: str | None = None,
+                include_unreviewed: bool = False) -> ToolResult:
+    """What the monitoring rules flag: return outliers, estimate revisions, asset drops, stale data, term changes,
+    reported figures that disagree with the returns. Rules and thresholds are in docintel/monitor.py."""
+    from . import monitor
+
+    alerts = monitor.run_rules(include_unreviewed=include_unreviewed)
+    unmatched: list[str] = []
+    if funds and alerts:
+        names = pd.DataFrame({"fund_id": range(len(alerts)), "fund": [a.fund for a in alerts]})
+        idx, unmatched = _match_funds(funds, names)
+        keep = {alerts[i].fund for i in idx}
+        alerts = [a for a in alerts if a.fund in keep]
+    if rules:
+        alerts = [a for a in alerts if a.rule in rules]
+    if since and (w := _period_window("monthly_return", since)):
+        alerts = [a for a in alerts if a.period >= w[0].isoformat()]
+    return ToolResult({"alerts": [a.to_dict() for a in alerts], "unmatched_funds": unmatched,
+                       "thresholds": {"return_outlier_z": monitor.OUTLIER_Z, "estimate_revision_min": monitor.REVISION_MIN,
+                                      "aum_drop_min": monitor.AUM_DROP_MIN, "stale_months": monitor.STALE_MONTHS},
+                       "note": "an empty list means no rule fired on the accepted data, not that nothing changed"},
+                      list(dict.fromkeys(i for a in alerts for i in a.fact_ids)))
+
+
 TOOLS = {
     "list_funds": tool_list_funds,
     "get_values": tool_get_values,
@@ -568,6 +598,7 @@ TOOLS = {
     "data_coverage": tool_data_coverage,
     "reported_vs_computed": tool_reported_vs_computed,
     "fund_terms": tool_fund_terms,
+    "alerts": tool_alerts,
 }
 DERIVED_TOOLS = {"fund_scorecard", "compare_funds", "correlation", "reported_vs_computed"}
 
@@ -706,6 +737,24 @@ TOOL_SPECS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "alerts",
+        "description": "Monitoring alerts computed by fixed rules: unusual monthly returns (vs the fund's own history), "
+                       "estimates revised by 50 bp or more, fund assets falling 10% or more in a month (with estimated net "
+                       "flows), funds whose returns are 2+ months behind, fund terms that changed between documents, and "
+                       "reported risk figures that disagree with the monthly returns. Use for 'anything I should know', "
+                       "'red flags', 'what changed', outflows, revisions or staleness questions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+                "rules": {"type": "array", "items": {"type": "string", "enum": ["return_outlier", "estimate_revised", "aum_drop",
+                                                                                 "stale_data", "terms_changed", "reported_vs_computed"]}},
+                "since": {"type": "string", "description": "Only alerts about this month (YYYY-MM) or later."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 ASK_SYSTEM = """You answer an allocator's questions about fund documents that have been ingested \
@@ -731,6 +780,9 @@ give the reported value (get_values) first and cite it; add the computed one onl
 - For fees, liquidity, lock-ups, strategy or currency use fund_terms. A term no document states is unknown: \
 say so, never assume zero or "none". Note when a term applies to one share class only. For the liquidity \
 estimate, cite its "cite" string and say how it is computed.
+- For "anything to worry about", red flags, outflows, revisions or what changed, use alerts. Report each alert's \
+message in your own words, cite its "cite" string, and say the rule behind it (e.g. "more than 3 standard deviations \
+from its own history"). If no alert fires, say no rule fired; don't call the fund safe.
 - If a metric is not something these tools provide (for example beta to a market index, IRR, net-of-fee \
 returns), say it is not available rather than approximating it."""
 

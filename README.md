@@ -39,6 +39,13 @@ sentence it came from.
   their quote. A Terms table puts funds side by side, with a computed "max wait" to a
   dealing date. In runs 9 and 10, all 61 stated terms were found, none was wrong, and Ask answered
   5 of 5 new terms questions (lock-ups, cheapest fee, notice, fastest access).
+- **Monitoring alerts, from rules in code.** Six rules flag what an allocator should look at:
+  a return far outside the fund's own history, an estimate revised by 50 bp or more, assets
+  down 10% or more in a month (split into performance and estimated outflows), returns two or
+  more months behind, a term that changed between documents (and whether that's worse for
+  investors), and a reported figure the monthly returns don't support. The test documents
+  have three planted anomalies. The eval runs the rules on extracted data and on ground
+  truth and compares the alerts, and Ask has an `alerts` tool with 4 questions about them.
 - **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
   90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
   scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
@@ -63,6 +70,11 @@ and a check of what managers report against what their own monthly returns show.
 terms fill in for every share class; select a row to see each term's quote.
 
 ![Terms table: strategy, currency, fees, hurdle, high-water mark, dealing, notice, lock-up, minimum and max wait for each fund](docs/img/app-terms.png)
+
+**Alerts.** Every alert is a sentence with numbers, and opens to the values and quotes behind
+it. Thresholds live in [`docintel/monitor.py`](docintel/monitor.py), not in a prompt.
+
+![Alerts page: assets fell at Juniper, Northbrook's notice period doubled, and Cobalt's estimate was revised by 85 bp](docs/img/app-alerts.png)
 
 <table>
 <tr>
@@ -91,7 +103,7 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 83 tests in ~10s, no API key needed
+make test                     # 89 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$1)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
@@ -153,7 +165,7 @@ Categorical terms are checked for:
 
 **Ask's tools.** The model can only call typed tools: `list_funds`, `get_values`, `rank_funds`,
 `compound_return`, `search_documents`, and the comparison tools `fund_scorecard`,
-`compare_funds`, `correlation`, `data_coverage`, `reported_vs_computed` and `fund_terms`. It picks the tool
+`compare_funds`, `correlation`, `data_coverage`, `reported_vs_computed`, `fund_terms` and `alerts`. It picks the tool
 and writes the sentence; every number comes back from code with the fact IDs behind it. A
 metric no tool provides, such as beta to an index, gets "not available" rather than a guess,
 and the eval set tests for that.
@@ -236,6 +248,6 @@ Options B and C reuse the shared core: connectors → parse → extract → vali
 - **Option B** adds a market-data connector, so the comparison layer that already computes
   volatility, drawdown and Sharpe can add beta and alpha against benchmarks. It also adds a
   memo writer whose claims cite fact IDs and computed statistics, the same way Ask does now.
-- **Option C** adds anomaly rules over the facts time series (the data-coverage and
-  reported-vs-computed checks are the first two), and a Slack connector to
-  deliver them.
+- **Option C** is mostly built: the six alert rules in `docintel/monitor.py` already run over
+  the facts time series and are scored in the evals. What's left is a Slack connector that
+  posts new alerts, a "seen" state per alert, and per-fund thresholds.

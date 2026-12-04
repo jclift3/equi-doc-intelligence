@@ -180,6 +180,7 @@ def northbrook_factsheet(y: int, m: int, fname: str) -> None:
     facts = doc(fname, "fund_factsheet")
     asof = month_end(y, m)
     aum = round(1.10 + 0.02 * m, 2)
+    notice = 60 if (y, m) >= (2026, 10) else 30  # planted for monitoring: the notice period doubles in October
     story = [
         P("NORTHBROOK CAPITAL", "Title"),
         P(f"Northbrook Global Macro Fund Ltd - Class A USD &nbsp;&nbsp; Monthly Factsheet, {calendar.month_name[m]} {y}", "Heading2"),
@@ -189,11 +190,11 @@ def northbrook_factsheet(y: int, m: int, fname: str) -> None:
         P("Net Performance (%) - negative figures shown in parentheses", "Heading3"),
     ]
     story[-1:-1] = [table([["Key terms", ""], ["Strategy", "Global macro (discretionary)"], ["Base currency", "USD"],
-                           ["Dealing", "Monthly, 30 days' notice"], ["High-water mark", "Yes"],
+                           ["Dealing", f"Monthly, {notice} days' notice"], ["High-water mark", "Yes"],
                            ["Minimum investment", "USD 1,000,000"]], col_widths=[140, 180], font=7), Spacer(1, 6)]
     t_amt(facts, "northbrook", "fund_aum", asof, aum * 1e9)
     t_terms(facts, "northbrook", asof, management_fee_rate=0.015, performance_fee_rate=0.20, strategy="global_macro",
-            base_currency="USD", redemption_frequency="monthly", redemption_notice_days=30, high_water_mark="yes",
+            base_currency="USD", redemption_frequency="monthly", redemption_notice_days=notice, high_water_mark="yes",
             min_investment=1_000_000)
     rows = [["Year", *ABBR, "YTD"]]
     for yy in (2025, 2026):
@@ -217,7 +218,8 @@ def northbrook_factsheet(y: int, m: int, fname: str) -> None:
         table([["Index", "MTD", "YTD"], ["MSCI World (USD)", "1.12", "14.80"], ["Bloomberg Global Agg", "(0.31)", "3.05"]]),
         Spacer(1, 10),
         P("Commentary: Positioning in front-end rates and a long yen view drove results. "
-          "Risk was reduced into month end ahead of central bank meetings."),
+          "Risk was reduced into month end ahead of central bank meetings."
+          + (" Effective 1 October 2026, the redemption notice period is 60 days." if notice == 60 else "")),
         P("Northbrook Capital LLC. Past performance is not indicative of future results.", "Italic"),
     ]
     build_pdf(OUT / fname, story)
@@ -322,7 +324,8 @@ def cobalt_factsheet(y: int, m: int, fname: str) -> None:
 def cobalt_estimate_email(y: int, m: int, fname: str) -> None:
     """HTML email with an *estimate* that differs from the later final figure."""
     facts = doc(fname, "performance_report")
-    est = round(RET["cobalt"][(y, m)] + 0.12, 2)
+    # Planted for monitoring: the final comes in 85 bp below the estimate (a material revision).
+    est = round(RET["cobalt"][(y, m)] + 0.85, 2)
     t_ret(facts, "cobalt", "monthly_return", y, m, est, est=True)
     html = f"""<html><head><title>Cobalt Trend - {calendar.month_name[m]} {y} estimate</title></head><body>
 <p>Hi all,</p>
@@ -375,6 +378,8 @@ def long_csv(fname: str) -> None:
         for key, nm in names.items():
             r = RET[key][(yy, mm)] / 100
             aum = 250_000_000 + 1_000_000 * mm if key != "northbrook" else ""
+            if key == "juniper" and (yy, mm) == (2026, 10):
+                aum = 200_000_000  # planted for monitoring: a 23% fall in assets in a month the fund made money
             lines.append(f"{month_end(yy, mm).isoformat()},{nm},{r:.4f},{aum}")
             facts.append(Truth(CANONICAL[key], None, "monthly_return", month_end(yy, mm).isoformat(), round(r, 8)))
             if aum:
@@ -607,6 +612,12 @@ def main() -> None:
     payload = {
         "funds": sorted(set(CANONICAL.values())),
         "fund_terms": {CANONICAL[k]: v for k, v in FUND_TERMS.items()},
+        # Anomalies planted for the monitoring rules: (rule, fund, month). Scoring checks each is raised.
+        "planted_alerts": [
+            ["estimate_revised", CANONICAL["cobalt"], "2026-10"],
+            ["aum_drop", CANONICAL["juniper"], "2026-10"],
+            ["terms_changed", CANONICAL["northbrook"], "2026-10"],
+        ],
         "documents": {k: {**v, "facts": [asdict(f) for f in v["facts"]]} for k, v in GT.items()},
     }
     (OUT / "ground_truth.json").write_text(json.dumps(payload, indent=2))

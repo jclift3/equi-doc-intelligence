@@ -52,6 +52,23 @@
       "redemption_frequency": "quarterly"
     }
   },
+  "planted_alerts": [
+    [
+      "estimate_revised",
+      "Cobalt Systematic Trend Program",
+      "2026-10"
+    ],
+    [
+      "aum_drop",
+      "Juniper Healthcare Opportunities Fund",
+      "2026-10"
+    ],
+    [
+      "terms_changed",
+      "Northbrook Global Macro Fund",
+      "2026-10"
+    ]
+  ],
   "documents": {
     "Northbrook_GM_Factsheet_Sep2026.pdf": {
       "doc_type": "fund_factsheet",
@@ -414,7 +431,7 @@
           "share_class": null,
           "metric": "redemption_notice_days",
           "period_end": "2026-10-31",
-          "value": 30.0,
+          "value": 60.0,
           "is_estimate": false,
           "text_value": null
         },
@@ -1092,7 +1109,7 @@
           "share_class": null,
           "metric": "monthly_return",
           "period_end": "2026-10-31",
-          "value": 0.0157,
+          "value": 0.023,
           "is_estimate": true,
           "text_value": null
         }
@@ -1862,7 +1879,7 @@
           "share_class": null,
           "metric": "fund_aum",
           "period_end": "2026-10-31",
-          "value": 260000000.0,
+          "value": 200000000.0,
           "is_estimate": false,
           "text_value": null
         },

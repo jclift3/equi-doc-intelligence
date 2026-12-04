@@ -263,7 +263,28 @@ def gold_questions(gt: dict) -> list[dict]:
         {"q": "What did Larkspur Relative Value Fund II return in Q3 2026?", "number": final[("Larkspur Relative Value Fund II", None, "qtd_return", "2026-09-30")], "tier": "hard"},
         {"q": "What was the ending capital in our Juniper account at the end of September 2026?", "number": final[("Juniper Healthcare Opportunities Fund", None, "ending_balance", "2026-09-30")], "amount": True, "tier": "hard"},
         {"q": "What was Meridian's calendar year-to-date return through October 2026?", "number": mer_ytd, "tier": "hard"},
-    ] + derived_questions(gt) + terms_questions(gt)
+    ] + derived_questions(gt) + terms_questions(gt) + monitoring_questions(gt)
+
+
+def monitoring_questions(gt: dict) -> list[dict]:
+    """Questions about the planted anomalies, with answers taken from the alert rules run on ground truth."""
+    from docintel.monitor import run_rules
+
+    alerts = {(a.rule, a.fund): a for a in run_rules(truth_frame(gt))}
+    rev = alerts[("estimate_revised", "Cobalt Systematic Trend Program")]
+    drop = alerts[("aum_drop", "Juniper Healthcare Opportunities Fund")]
+    term = alerts[("terms_changed", "Northbrook Global Macro Fund")]
+    bp = abs(round(rev.detail["revision"] * 1e4))
+    return [
+        {"q": "Did any fund see big outflows in October 2026?", "fund": drop.fund, "tier": "monitoring",
+         "text_any": [f"{abs(drop.detail['change']) * 100:.1f}%"]},
+        {"q": "Whose October 2026 estimate turned out materially different from the final number?", "fund": rev.fund,
+         "tier": "monitoring", "text_any": [f"{bp} bp", f"{bp} basis", f"{bp}bp", f"0.{bp}%", f"{bp / 100:.2f} percentage"]},
+        {"q": "Have any fund terms changed recently?", "fund": term.fund, "tier": "monitoring",
+         "text_all": [f"{int(term.detail['new'])} days"]},
+        {"q": "Is there anything across the funds I should look at this month?", "tier": "monitoring",
+         "text_all": [drop.fund.split()[0].lower(), rev.fund.split()[0].lower(), term.fund.split()[0].lower()]},
+    ]
 
 
 def terms_questions(gt: dict) -> list[dict]:
@@ -464,6 +485,63 @@ def score_derived(gt: dict) -> dict:
             "rows": rows}
 
 
+# --------------------------------------------------------------------------- #
+# Monitoring alerts: alerts from extracted data vs alerts from ground truth
+# --------------------------------------------------------------------------- #
+
+
+def truth_frame(gt: dict):
+    """Ground truth shaped like facts_frame(), text-layer documents only, so the alert rules can run on it."""
+    import pandas as pd
+
+    rows, fid = [], 0
+    for i, (name, d) in enumerate(gt["documents"].items()):
+        if d["scanned"]:
+            continue
+        for f in d["facts"]:
+            fid += 1
+            rows.append({"fact_id": fid, "fund": f["fund"], "fund_id": gt["funds"].index(f["fund"]), "strategy": None,
+                         "share_class": f["share_class"] or "", "metric": f["metric"],
+                         "period_end": pd.Timestamp(f["period_end"]).date(), "value": f["value"],
+                         "text_value": f.get("text_value"), "currency": None, "is_estimate": f["is_estimate"],
+                         "status": "accepted", "page": 1, "quote": "truth", "document": name, "document_id": i,
+                         "doc_as_of": None, "ingested_at": pd.Timestamp("2026-12-01") + pd.Timedelta(seconds=i)})
+    return pd.DataFrame(rows)
+
+
+def _canon_fund(name: str, funds) -> str:
+    """The database may hold 'Aster Multi-Strategy Fund (Cayman) Ltd' for truth's 'Aster Multi-Strategy Fund'."""
+    from docintel.normalize import alias_key, names_match
+
+    exact = [f for f in funds if alias_key(name) == alias_key(f)]
+    hits = exact or [f for f in funds if names_match(alias_key(name), alias_key(f))]
+    return hits[0] if len(hits) == 1 else name
+
+
+def _alert_key(a, funds) -> tuple:
+    return (a.rule, _canon_fund(a.fund, funds), a.share_class or "", a.period[:7], a.detail.get("term") or a.detail.get("metric") or "")
+
+
+def score_alerts(gt: dict) -> dict:
+    """Run the monitoring rules on the extracted database and on ground truth; compare what they raise."""
+    from docintel.monitor import run_rules
+
+    want = {_alert_key(a, gt["funds"]): a for a in run_rules(truth_frame(gt))}
+    got = {_alert_key(a, gt["funds"]): a for a in run_rules()}
+    hit = want.keys() & got.keys()
+    planted = [{"rule": r, "fund": f, "month": m,
+                "in_truth": any(k[:2] == (r, f) and k[3] == m for k in want),
+                "raised": any(k[:2] == (r, f) and k[3] == m for k in got)} for r, f, m in gt.get("planted_alerts", [])]
+    rows = [{"rule": k[0], "fund": k[1], "share_class": k[2] or None, "month": k[3], "about": k[4] or None,
+             "expected": k in want, "raised": k in got, "message": (got.get(k) or want[k]).message}
+            for k in sorted(want.keys() | got.keys())]
+    return {"summary": {"expected": len(want), "raised": len(got), "matched": len(hit),
+                        "precision": round(len(hit) / len(got), 4) if got else None,
+                        "recall": round(len(hit) / len(want), 4) if want else None,
+                        "planted": len(planted), "planted_raised": sum(p["raised"] for p in planted)},
+            "planted": planted, "rows": rows}
+
+
 def pd_period(s: str):
     import pandas as pd
 
@@ -543,6 +621,16 @@ def to_markdown(run: dict) -> str:
         if bad:
             lines += ["| scope | fund | metric | expected | got |", "|---|---|---|---|---|"]
             lines += [f"| {r['scope']} | {r['fund']} | {r['metric']} | {r['expected']} | {r['got']} |" for r in bad[:40]]
+    if "alerts" in run:
+        a = run["alerts"]["summary"]
+        lines += ["", "## Monitoring alerts", "",
+                  f"Alerts from extracted data vs alerts from ground truth: {a['matched']} of {a['expected']} expected raised, "
+                  f"{a['raised'] - a['matched']} extra (precision {a['precision']}, recall {a['recall']}). "
+                  f"Planted anomalies raised: {a['planted_raised']}/{a['planted']}.", "",
+                  "| rule | fund | month | about | expected | raised | message |", "|---|---|---|---|---|---|---|"]
+        for r in run["alerts"]["rows"]:
+            lines.append(f"| {r['rule']} | {r['fund']} | {r['month']} | {r['about'] or ''} | {'yes' if r['expected'] else 'no'} | "
+                         f"{'yes' if r['raised'] else 'NO'} | {r['message'][:200]} |")
     if "qa" in run:
         q = run["qa"]["summary"]
         lines += ["", "## Question answering", "", f"Accuracy: {q['correct']}/{q['questions']} ({q['accuracy']:.0%}), cost ${q['cost_usd']}. "
@@ -591,7 +679,7 @@ def main() -> None:
     run_id = time.strftime("%Y%m%d-%H%M%S") + (f"-{args.label}" if args.label else "")
     run = {"run_id": run_id, "models": settings.models.__dict__, "ingest_seconds": round(elapsed, 1),
            "sync_errors": report.errors, "extraction": score_extraction(gt),
-           "derived": score_derived(gt)}
+           "derived": score_derived(gt), "alerts": score_alerts(gt)}
     if args.qa:
         run["qa"] = score_qa(gt)
 
