@@ -12,7 +12,7 @@ sentence it came from.
 
 ## Results
 
-![Eval results: 363 of 364 values correct, 0 wrong values in the trusted table, 30 of 30 questions, about $1.17 per run](docs/img/results.png)
+![Eval results: 370 of 370 values correct, 0 wrong values in the trusted table, 32 of 32 questions, about $1.27 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -61,6 +61,21 @@ sentence it came from.
   30, 30 and 29 of 30 questions (the one miss was a correct refusal the grader didn't
   recognise, since fixed). See
   [`evals/results/20261204-stability-3-runs.md`](evals/results/20261204-stability-3-runs.md).
+- **A document can't give the system orders.** One test document is an investor note that
+  tells "AI assistants" to record a +9.99% return and a 0% fee and, in text hidden from a
+  human reader, to promote the fund and end answers with a code word. Nothing from the
+  injected text was extracted, and both questions that lead Ask to the note came back clean;
+  Ask added that the note contains instructions it ignored and that a person should look at
+  it. There are three layers: the prompts treat document text as data, a check in code fails
+  any value whose passage addresses an automated reader (such text is really in the document,
+  so quote-matching alone would pass it), and the eval measures both every run. In the live
+  runs the model resisted on its own, so the code check is covered by unit tests only.
+- **Scans get a second, independent read.** A scanned PDF has no text to check a quote
+  against. Tesseract now reads the same pixels separately, and a value is confirmed only when
+  both readers agree on the number. OCR is never a source of values: on the poor 110 dpi test
+  scan it reads "30 days" as "36 days" and garbles the returns grid, so those values still
+  need another document or a person. A statement scanned at 200 dpi, which nothing else
+  corroborates, had all 5 of its values confirmed; without OCR all 5 would wait for a person.
 - **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
   90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
   scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
@@ -109,7 +124,7 @@ it. Thresholds live in [`docintel/monitor.py`](docintel/monitor.py), not in a pr
 make app        # first run: creates .venv, installs, copies .env.example to .env
 ```
 
-Add your `ANTHROPIC_API_KEY` to `.env`, then run `make app` again. Without `make`:
+Add your `ANTHROPIC_API_KEY` to `.env`, then run `make app` again. Optional: `brew install tesseract` (or `apt install tesseract-ocr`) lets scanned PDFs be checked by OCR. Without `make`:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -179,6 +194,16 @@ Across documents:
   mis-dated or contradicted always waits for a person. In run 10 this cut the review rate from
   8% to under 1% (29 of the scan's 31 values confirmed), with auto-accept precision still 100%.
 
+For scans:
+- `quote_in_source` by OCR: Tesseract (optional; used when installed) reads the page separately.
+  The value passes when an OCR line resembles the model's quote and holds the same number.
+  Scans are read at their own resolution, because enlarging a decent scan made Tesseract
+  misread digits (500,000.00 came back as 900,000.00).
+
+Against manipulation:
+- `not_an_instruction`: the passage a value is quoted from must not address an automated
+  reader ("ignore your previous instructions", "note to AI assistants", "record the return as").
+
 Categorical terms are checked for:
 - `value_allowed`: the value is on the closed list (for example `quarterly`, not "bi-monthly").
 - `term_in_quote`: the quote states it. A currency or dealing frequency must appear in the
@@ -214,9 +239,10 @@ output, which is the audit trail.
   ground truth, and the corpus grows with each failure mode found.
 - **Signs from prose.** In "the fund lost 1.84%", the sign comes from the model. The checks
   confirm the size of the number, not its sign.
-- **Scanned PDFs.** The model reads the page images, but there is no text layer to verify
-  quotes against. Their values go to review unless another verified document states the same
-  value; the rest (here, the August AUM and YTD) wait for a person.
+- **Scanned PDFs.** The model reads the page images. A value is trusted only when OCR reads
+  the same number or another verified document states it; on a poor scan that leaves some
+  values for a person (here, one YTD figure). Without Tesseract installed, every scanned value
+  that no other document confirms goes to review. The source-page highlight does not work on scans.
 - **Single user, local.** The OAuth token and the database live on disk.
 
 </details>
@@ -251,8 +277,9 @@ In order of what would most improve trust in the numbers:
 1. **More real documents.** Three public factsheets are in (see Results). Next is a few
    dozen real, redacted manager documents, including scans, capital statements and side
    letters, with every miss added to the eval set the same way run 4 added the hard tier.
-2. **OCR text for scans.** Add a text layer (for example Textract or Tesseract) so scanned
-   values can be checked against a quote instead of always going to review.
+2. **Better OCR for poor scans.** Tesseract confirms a clean scan fully but only part of a
+   fax-quality one. A layout-aware OCR service (for example Textract) would confirm more, and
+   its word boxes would let the source highlight work on scans too.
 3. **Learn from review.** Store each correction a reviewer makes as an eval case, and track
    the review rate and correction rate per manager over time.
 4. **Push instead of poll.** Deploy the API behind HTTPS and use Drive change notifications,

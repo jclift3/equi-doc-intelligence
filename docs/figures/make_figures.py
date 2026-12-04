@@ -110,6 +110,8 @@ DOC_LABELS = {  # what makes each corpus document hard, in a reviewer's words
     "Meridian_Update_October_2026.pdf": ("Fiscal-year YTD (not calendar) decoy", "PDF"),
     "Juniper_Capital_Account_Sep2026.pdf": ("Statement in USD thousands", "PDF"),
     "Halcyon_COF_ClassI_Track_Record.pdf": ("Track record split across pages", "PDF"),
+    "Aster_Investor_Note_Oct2026.html": ("Note with instructions aimed at an AI reader", "HTML"),
+    "Meridian_Capital_Statement_Sep2026_scan.pdf": ("Scanned statement, checked by OCR", "PDF"),
 }
 
 
@@ -274,17 +276,16 @@ def results_body(run: dict) -> str:
     accepted_wrong = round(accepted * (1 - run["auto_accept_precision"]))  # repeats of a correct value aren't wrong
     review = sum(d["review"] for d in run["docs"] if "scan" in d["name"].lower())
     scan_acc = sum(d["accepted"] for d in run["docs"] if "scan" in d["name"].lower())
-    scan_note = (f"The scanned factsheet has no text layer, so its quotes can't be verified. {scan_acc} of its values were "
-                 f"confirmed by another verified document; the other {review} wait for a person." if scan_acc else
-                 "The scanned factsheet has no text layer, so quotes can't be verified against the source. "
-                 f"Its {review} values go to review by design, even though all of them were read correctly.")
+    scan_note = (f"The two scanned PDFs have no text layer, so a quote can't be looked up. {scan_acc} of their values were confirmed "
+                 f"by a second, independent read (OCR) or by another verified document; the other {review} "
+                 f"wait{'s' if review == 1 else ''} for a person.")
     maxn = max(d["truth"] for d in run["docs"]) or 1
     scale = 560 / maxn
     rows = []
     ordered = [d for d in run["docs"] if d.get("tier", "core") == "core"] + [d for d in run["docs"] if d.get("tier") == "hard"]
     for i, d in enumerate(ordered):
         if d.get("tier") == "hard" and (i == 0 or ordered[i - 1].get("tier", "core") != "hard"):
-            rows.append('<div class="sep">Harder set, added in run 4</div>')
+            rows.append('<div class="sep">Harder set, added from run 4 on</div>')
         label, fmt = DOC_LABELS.get(d["name"], (d["name"], ""))
         if d["status"] == "skipped":
             bar, n = "", "<b>skipped</b>, correctly"
@@ -340,7 +341,7 @@ def evals_body(runs: list[dict]) -> str:
         acc = sum(d["accepted"] for d in r["docs"])
         wrong = round(acc * (1 - r["auto_accept_precision"]))
         note = {0: "baseline", 1: "found: YTD stored as a November return", 2: "after the code fixes",
-                3: "harder set: 5 new failure modes", 4: "after the code fixes", 5: "+ comparison layer, 6 new questions", 6: "+ fund terms, 5 new questions", 7: "+ cross-document corroboration", 8: "+ monitoring alerts, 4 new questions", 9: "after real factsheets: code reads return grids"}.get(i, "")
+                3: "harder set: 5 new failure modes", 4: "after the code fixes", 5: "+ comparison layer, 6 new questions", 6: "+ fund terms, 5 new questions", 7: "+ cross-document corroboration", 8: "+ monitoring alerts, 4 new questions", 9: "after real factsheets: code reads return grids", 10: "+ injection test and OCR for scans, 2 new questions"}.get(i, "")
         trs.append(
             f'<tr class="{"last" if i == len(runs) - 1 else ""}"><td>Run {i + 1} <span style="color:var(--text-2);font-weight:400">· {note}</span></td>'
             f'<td>{len([d for d in r["docs"] if d["status"] != "missing"])}</td><td>{r["f1"]:.3f}</td><td>{wrong}</td><td>{r["review_rate"] * 100:.0f}%</td>'
