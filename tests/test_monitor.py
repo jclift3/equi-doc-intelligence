@@ -93,3 +93,14 @@ def test_ground_truth_raises_every_planted_anomaly_and_round_trips(db):
     seed_truth(gt)
     s = score_alerts(gt)["summary"]
     assert s["precision"] == 1.0 and s["recall"] == 1.0 and s["planted_raised"] == s["planted"] == 3
+
+
+def test_alert_scoring_ignores_share_class():
+    from evals.run_evals import _alert_key
+
+    a = monitor.Alert("terms_changed", "high", "Northbrook Global Macro Fund", "2026-10-31", "m", "Class A USD",
+                      {"term": "redemption_notice_days"})
+    b = monitor.Alert("terms_changed", "high", "Northbrook Global Macro Fund", "2026-10-31", "m", None,
+                      {"term": "redemption_notice_days"})
+    funds = ["Northbrook Global Macro Fund"]
+    assert _alert_key(a, funds) == _alert_key(b, funds)

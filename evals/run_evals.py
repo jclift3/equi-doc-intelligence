@@ -519,7 +519,9 @@ def _canon_fund(name: str, funds) -> str:
 
 
 def _alert_key(a, funds) -> tuple:
-    return (a.rule, _canon_fund(a.fund, funds), a.share_class or "", a.period[:7], a.detail.get("term") or a.detail.get("metric") or "")
+    """What an alert is about. Share class is left out: a document headed "Class A USD" can state a term that
+    ground truth records fund-wide, and that is the same alert."""
+    return (a.rule, _canon_fund(a.fund, funds), a.period[:7], a.detail.get("term") or a.detail.get("metric") or "")
 
 
 def score_alerts(gt: dict) -> dict:
@@ -530,9 +532,9 @@ def score_alerts(gt: dict) -> dict:
     got = {_alert_key(a, gt["funds"]): a for a in run_rules()}
     hit = want.keys() & got.keys()
     planted = [{"rule": r, "fund": f, "month": m,
-                "in_truth": any(k[:2] == (r, f) and k[3] == m for k in want),
-                "raised": any(k[:2] == (r, f) and k[3] == m for k in got)} for r, f, m in gt.get("planted_alerts", [])]
-    rows = [{"rule": k[0], "fund": k[1], "share_class": k[2] or None, "month": k[3], "about": k[4] or None,
+                "in_truth": any(k[:3] == (r, f, m) for k in want),
+                "raised": any(k[:3] == (r, f, m) for k in got)} for r, f, m in gt.get("planted_alerts", [])]
+    rows = [{"rule": k[0], "fund": k[1], "month": k[2], "about": k[3] or None,
              "expected": k in want, "raised": k in got, "message": (got.get(k) or want[k]).message}
             for k in sorted(want.keys() | got.keys())]
     return {"summary": {"expected": len(want), "raised": len(got), "matched": len(hit),
