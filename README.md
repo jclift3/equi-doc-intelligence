@@ -48,6 +48,19 @@ sentence it came from.
   truth and compares the alerts, and Ask has an `alerts` tool with 4 questions about them. In
   run 11, the extracted data raised all 7 alerts that ground truth supports (the 3 planted plus
   4 that occur in the generated data), with none extra, and Ask answered all 4 alert questions.
+- **Tested on real public factsheets, and fixed where it broke.** Three real fund documents
+  (Desjardins, two from Man AHL) first scored 8 of 17 hand-labelled values: an 11-year return
+  history overflowed the model's output and one document failed outright. Code now finds
+  year-by-month return grids and reads every cell itself, and the model only says whose grid
+  it is. The same documents now score 17 of 17, with no wrong value accepted in any run. Three
+  documents is a smoke test, not a benchmark; the write-up, including the regression the fix
+  caused and how the main eval caught it, is in
+  [`evals/results/20261204-real-documents.md`](evals/results/20261204-real-documents.md).
+- **Run-to-run variance, measured.** The same code and documents, run three times: 364, 363
+  and 364 of 364 values, no wrong value accepted in any run, 7 of 7 alerts every time, and
+  30, 30 and 29 of 30 questions (the one miss was a correct refusal the grader didn't
+  recognise, since fixed). See
+  [`evals/results/20261204-stability-3-runs.md`](evals/results/20261204-stability-3-runs.md).
 - **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
   90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
   scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
@@ -60,6 +73,11 @@ sentence it came from.
 
 **Every number links to its source.** Select any value to see the document, the page, the
 exact quote and every check it passed.
+
+![The source page for one value: the quoted row highlighted in yellow and the printed figure outlined in red](docs/img/source-highlight.png)
+
+For a PDF, the evidence panel shows the page itself with the quote highlighted and the
+printed figure outlined, so checking a number takes a glance, not a search.
 
 ![Data page: monthly returns heatmap, data points, and the evidence panel for one value](docs/img/app-data.png)
 
@@ -105,7 +123,7 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 103 tests in ~10s, no API key needed
+make test                     # 104 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$1)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
@@ -134,6 +152,7 @@ scope (`drive.readonly`), and it keeps the token locally in `data/`.
 | Number formats, units, dates | Code | Must be exact and identical every time |
 | Decide whether a value is trusted | Code | The model can't grade its own homework |
 | Parse a CSV | LLM maps headers once, then pandas does every row | The model never retypes 500 numbers |
+| Read a year-by-month return grid | Code finds it and reads every cell; the LLM says whose it is (fund, class, net or benchmark) | A 130-cell grid retyped by a model gets truncated or skipped; a grid whose columns are uncertain is left to the model |
 | Decide which names are the same fund | Code (token rules + alias table), with people merging | A wrong merge silently corrupts data |
 | Answer questions | LLM picks a tool, code runs the query and math | Numbers in answers always come from the database |
 | Compare funds (Sharpe, drawdown, correlation, coverage) | Code, over one common window | Derived numbers must be reproducible and traceable to their inputs |
@@ -145,6 +164,7 @@ scope (`drive.readonly`), and it keeps the token locally in `data/`.
 - `number_in_quote`: the number appears inside the quote.
 - `printed_matches`: the returned number equals the number as printed.
 - `period_valid`: the period is real and not after the document's own date.
+- `calendar_ytd`: a year-to-date figure whose own quote says "fiscal" is not a calendar YTD.
 - `in_range`: the value is plausible for that metric.
 
 Each document is checked for:
@@ -228,8 +248,9 @@ tests/            unit + pipeline tests with a scripted LLM
 
 In order of what would most improve trust in the numbers:
 
-1. **Real documents.** Run the pipeline over a few dozen real (redacted) manager documents
-   and add every miss to the eval set, the same way run 4 added the hard tier.
+1. **More real documents.** Three public factsheets are in (see Results). Next is a few
+   dozen real, redacted manager documents, including scans, capital statements and side
+   letters, with every miss added to the eval set the same way run 4 added the hard tier.
 2. **OCR text for scans.** Add a text layer (for example Textract or Tesseract) so scanned
    values can be checked against a quote instead of always going to review.
 3. **Learn from review.** Store each correction a reviewer makes as an eval case, and track
