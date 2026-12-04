@@ -12,7 +12,7 @@ sentence it came from.
 
 ## Results
 
-![Eval results: 364 of 364 values correct, 0 wrong values in the trusted table, 26 of 26 questions, about $1.07 per run](docs/img/results.png)
+![Eval results: 362 of 364 values correct, 0 wrong values in the trusted table, 29 of 30 questions, about $1.21 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -45,7 +45,9 @@ sentence it came from.
   more months behind, a term that changed between documents (and whether that's worse for
   investors), and a reported figure the monthly returns don't support. The test documents
   have three planted anomalies. The eval runs the rules on extracted data and on ground
-  truth and compares the alerts, and Ask has an `alerts` tool with 4 questions about them.
+  truth and compares the alerts, and Ask has an `alerts` tool with 4 questions about them. In
+  run 11, the extracted data raised all 7 alerts that ground truth supports (the 3 planted plus
+  4 that occur in the generated data), with none extra, and Ask answered all 4 alert questions.
 - **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
   90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
   scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
@@ -103,7 +105,7 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 90 tests in ~10s, no API key needed
+make test                     # 91 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$1)
 make sync FOLDER=<id|url>     # one headless Drive sync pass

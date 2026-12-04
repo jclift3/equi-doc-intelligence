@@ -104,3 +104,17 @@ def test_alert_scoring_ignores_share_class():
                       {"term": "redemption_notice_days"})
     funds = ["Northbrook Global Macro Fund"]
     assert _alert_key(a, funds) == _alert_key(b, funds)
+
+
+def test_alerts_tool_returns_the_ids_behind_computed_figures(db):
+    """A reported-vs-computed alert's message uses many monthly returns; Ask may cite any of them."""
+    import json
+    from pathlib import Path
+
+    from docintel.query import tool_alerts
+    from evals.run_evals import seed_truth
+
+    seed_truth(json.loads((Path(__file__).parent.parent / "evals" / "corpus" / "ground_truth.json").read_text()))
+    r = tool_alerts(rules=["reported_vs_computed"])
+    assert r.data["alerts"] and len(r.fact_ids) > 20
+    assert all("inputs" not in a for a in r.data["alerts"])

@@ -63,7 +63,8 @@ class Alert:
     message: str
     share_class: str | None = None
     detail: dict = field(default_factory=dict)
-    fact_ids: list[int] = field(default_factory=list)
+    fact_ids: list[int] = field(default_factory=list)  # the values shown as evidence
+    inputs: list[int] = field(default_factory=list)  # every value a computed figure in the message used
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -71,7 +72,7 @@ class Alert:
         return (self.rule, self.fund, self.period[:7])
 
     def to_dict(self) -> dict:
-        return {**asdict(self), "title": RULES[self.rule],
+        return {**{k: v for k, v in asdict(self).items() if k != "inputs"}, "title": RULES[self.rule],
                 "cite": "[" + ", ".join(f"F{i}" for i in self.fact_ids) + "]" if self.fact_ids else ""}
 
 
@@ -249,7 +250,7 @@ def reported_mismatches(cur: pd.DataFrame) -> list[Alert]:
             f"its {c['months_used']} monthly returns on file ({c['window'][0]} to {c['window'][1]}) give "
             f"{_show(c['metric'], c['computed'])}.",
             None, {k: c[k] for k in ("metric", "reported", "computed", "difference", "months_used", "window", "computed_cite")},
-            ids,
+            ids, c["computed_fact_ids"],
         ))
     return out
 

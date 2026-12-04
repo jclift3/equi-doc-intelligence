@@ -455,6 +455,7 @@ def tool_reported_vs_computed(funds: list[str] | None = None, include_unreviewed
     if df.empty:
         return ToolResult({"checks": []})
     rows, ids = reported_vs_computed_rows(df, ser)
+    rows = [{k: v for k, v in r.items() if k != "computed_fact_ids"} for r in rows]  # computed_cite says the same
     return ToolResult({"checks": rows, "unmatched_funds": unmatched,
                        "tolerances": {k: v for k, v in an.TOLERANCE.items()}}, ids)
 
@@ -483,7 +484,8 @@ def reported_vs_computed_rows(df: pd.DataFrame, ser: dict) -> tuple[list[dict], 
             "fund": x.fund, "metric": f.metric, "as_of": f.period_end.isoformat(),
             "reported": round(float(f.value), 6), "reported_display": format_value(f.metric, float(f.value)),
             "reported_fact_id": int(f.fact_id), "reported_cite": f"[F{int(f.fact_id)}]",
-            "computed": round(val, 6), "computed_cite": cite(x.fact_ids[r.index]), "difference": round(diff, 6),
+            "computed": round(val, 6), "computed_cite": cite(x.fact_ids[r.index]),
+            "computed_fact_ids": x.fact_ids[r.index].astype(int).tolist(), "difference": round(diff, 6),
             "months_used": len(r), "window": [str(r.index.min()), str(r.index.max())],
             "consistent": abs(diff) <= tol,
         }
@@ -583,7 +585,7 @@ def tool_alerts(funds: list[str] | None = None, rules: list[str] | None = None, 
                        "thresholds": {"return_outlier_z": monitor.OUTLIER_Z, "estimate_revision_min": monitor.REVISION_MIN,
                                       "aum_drop_min": monitor.AUM_DROP_MIN, "stale_months": monitor.STALE_MONTHS},
                        "note": "an empty list means no rule fired on the accepted data, not that nothing changed"},
-                      list(dict.fromkeys(i for a in alerts for i in a.fact_ids)))
+                      list(dict.fromkeys(i for a in alerts for i in a.fact_ids + a.inputs)))
 
 
 TOOLS = {
