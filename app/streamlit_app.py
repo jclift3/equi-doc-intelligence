@@ -75,6 +75,17 @@ def show_evidence(fact_id: int) -> None:
         where = "row" if f.document.name.lower().endswith(".csv") else "page"
         st.markdown(f"Source: **{f.document.name}**, {where} {f.page}")
         st.code(f.source_quote, language=None, wrap_lines=True)
+        path = f.document.raw_bytes_path
+        if path and f.document.name.lower().endswith(".pdf") and f.page and Path(path).exists():
+            from docintel.highlight import page_png
+
+            shot = page_png(path, int(f.page), f.source_quote or "", f.value_as_printed or "")
+            if shot:
+                st.image(shot[0], caption=("The quote, highlighted on page " if shot[1] else "Page ") + f"{f.page} of {f.document.name}"
+                         + ("" if shot[1] else " (no text layer to highlight: check the value by eye)"))
+                if shot[1]:
+                    with st.expander("Whole page"):
+                        st.image(page_png(path, int(f.page), f.source_quote or "", f.value_as_printed or "", crop=False)[0])
         checks = pd.DataFrame([{"check": k, "ok": "✅" if v["ok"] else "❌", "detail": v.get("detail", "")} for k, v in (f.checks or {}).items()])
         if not checks.empty:
             st.dataframe(checks, hide_index=True, width="stretch")
