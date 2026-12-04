@@ -1,12 +1,113 @@
 {
   "note": "Public documents used to test the pipeline on real layouts. The files themselves are not redistributed: fetch them with `python -m evals.real_docs fetch`. `expected` holds values read by hand from each document's text before looking at what the pipeline extracted.",
   "documents": [
-    {"file": "winton_monthly_report.pdf", "url": "https://cdn.winton.com/pdfs/WMSU-Retail-Monthly-Report.pdf"},
-    {"file": "swissfunddata_2320_2026-07.pdf", "url": "https://swissfunddata.ch/sfdpub/docs/fsm-2320_00_01-20260731-en.pdf"},
-    {"file": "swissfunddata_2320_2026-08.pdf", "url": "https://swissfunddata.ch/sfdpub/docs/fsm-2320_00_01-20260828-en.pdf"},
-    {"file": "man_ahl_alpha_aud_class_a.pdf", "url": "https://www.gsfm.com.au/fundupdate/man-ahl-alpha-aud-fund-class-a.pdf"},
-    {"file": "desjardins_market_neutral.pdf", "url": "https://www.desjardins.com/content/dam/pdf/en/product-documents/dgam-funds/market-neutral.pdf"},
-    {"file": "finanzfluss_IE00BNDVWZ94.pdf", "url": "https://assets.finanzfluss.de/hippoverse/documents/IE00BNDVWZ94-factsheet.pdf"},
-    {"file": "autumngold_cta_114723.html", "url": "https://www.autumngold.com/ascent/gold_report.php?id=114723"}
+    {
+      "file": "man_ahl_alpha_aud_class_a.pdf",
+      "url": "https://www.gsfm.com.au/fundupdate/man-ahl-alpha-aud-fund-class-a.pdf",
+      "expected": [
+        {
+          "metric": "monthly_return",
+          "period": "2026-10",
+          "value": -0.0051
+        },
+        {
+          "metric": "ytd_return",
+          "period": "2026-10",
+          "value": 0.122
+        },
+        {
+          "metric": "fund_aum",
+          "period": "2026-10",
+          "value": 150172254
+        },
+        {
+          "metric": "one_year_return",
+          "period": "2026-10",
+          "value": 0.1874
+        },
+        {
+          "metric": "cumulative_return_itd",
+          "period": "2026-10",
+          "value": 1.2902
+        }
+      ]
+    },
+    {
+      "file": "desjardins_market_neutral.pdf",
+      "url": "https://www.desjardins.com/content/dam/pdf/en/product-documents/dgam-funds/market-neutral.pdf",
+      "expected": [
+        {
+          "metric": "monthly_return",
+          "period": "2025-12",
+          "value": 0.0076
+        },
+        {
+          "metric": "monthly_return",
+          "period": "2025-08",
+          "value": -0.011
+        },
+        {
+          "metric": "monthly_return",
+          "period": "2024-03",
+          "value": 0.0106
+        },
+        {
+          "metric": "monthly_return",
+          "period": "2022-05",
+          "value": -0.0037
+        },
+        {
+          "metric": "monthly_return",
+          "period": "2020-01",
+          "value": 0.0061
+        },
+        {
+          "metric": "ytd_return",
+          "period": "2025-12",
+          "value": -0.0082
+        },
+        {
+          "metric": "annualized_return_itd",
+          "period": "2025-12",
+          "value": 0.038
+        },
+        {
+          "metric": "annualized_volatility",
+          "period": "2025-12",
+          "value": 0.0154
+        },
+        {
+          "metric": "cumulative_return_itd",
+          "period": "2025-12",
+          "value": 0.1833
+        }
+      ]
+    },
+    {
+      "file": "finanzfluss_IE00BNDVWZ94.pdf",
+      "url": "https://assets.finanzfluss.de/hippoverse/documents/IE00BNDVWZ94-factsheet.pdf",
+      "expected": [
+        {
+          "metric": "monthly_return",
+          "period": "2026-08",
+          "value": 0.0087
+        },
+        {
+          "metric": "ytd_return",
+          "period": "2026-08",
+          "value": 0.031
+        },
+        {
+          "metric": "fund_aum",
+          "period": "2026-08",
+          "value": 13260027
+        }
+      ]
+    }
+  ],
+  "unavailable_on_2026-12-04": [
+    "cdn.winton.com WMSU-Retail-Monthly-Report.pdf",
+    "swissfunddata.ch fsm-2320 (July and August 2026)",
+    "autumngold.com gold_report.php?id=114723"
   ]
 }
