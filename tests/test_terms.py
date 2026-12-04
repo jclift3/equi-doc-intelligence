@@ -117,3 +117,11 @@ def test_grader_rejects_a_wrong_count_of_listed_funds():
     assert grade(g, f"Three funds have a lock-up: {names}")
     assert grade(g, f"Of the eight funds, these have a lock-up: {names}")
     assert not grade(g, f"Four funds have a stated lock-up: {names}")
+
+
+def test_grader_accepts_a_refusal_however_it_is_worded():
+    from evals.run_evals import grade
+
+    g = {"missing": True}
+    assert grade(g, "Aster’s beta to the S&P 500 isn’t available: the table holds no S&P 500 return series.")
+    assert not grade(g, "Aster's beta to the S&P 500 is 0.42.")

@@ -15,12 +15,13 @@ from dataclasses import dataclass
 import pandas as pd
 
 from .llm import CallStats, get_client
+from .grids import Grid, find_grids, grid_candidates
 from .normalize import parse_number, parse_period, to_canonical
 from .parsing import ParsedDocument
 from .schemas import METRICS, CsvMapping, MetricKind, DocumentClassification, DocumentExtraction
 from .validate import Candidate
 
-PROMPT_VERSION = "2026-12-04.1"
+PROMPT_VERSION = "2026-12-04.2"
 MAX_TEXT_CHARS = 400_000
 
 _METRIC_GUIDE = "\n".join(f"- {s.key}: {s.label}" for s in METRICS.values() if s.kind != MetricKind.TEXT)
@@ -57,6 +58,11 @@ as if they were the fund.
 9. Fund terms. When the document states them (a terms box, a fee line, a liquidity sentence), extract the numeric ones as values dated at the document's as-of date: management_fee_rate, performance_fee_rate ("incentive fee" is the same thing), hurdle_rate, redemption_notice_days (unit days), lockup_months (unit months or years, as printed: "1-year lock-up" -> value 1, unit years), min_investment (unit currency). Put categorical terms in the fund's `terms` list, each with its own verbatim quote:
 {_TERM_GUIDE}
 Only extract a term the document states. Don't infer a strategy from the fund's name alone, don't infer a base currency from the currency of one table, and don't record a term the document only implies. If terms differ by share class, give them per class; if they apply to the whole fund, give them once without a class.
+10. Return grids. If the message ends with a "Return grids found by code" note, code has already located those \
+year-by-month grids and will read every cell and the YTD column itself. Do not list their monthly cells or their YTD \
+column in `values`. Instead add each grid to the `grids` list of the fund and share class it belongs to, with its role \
+(net, gross, benchmark or other) and unit. If a grid belongs to no fund in the document (an index, a peer group), leave \
+it out. Still extract everything else as usual, including monthly or YTD figures printed outside those grids.
 """
 
 CLASSIFY_SYSTEM = (
@@ -87,7 +93,7 @@ class LLMStep:
     error: str | None = None
 
 
-def _content_for(parsed: ParsedDocument, raw: bytes, name: str) -> list[dict]:
+def _content_for(parsed: ParsedDocument, raw: bytes, name: str, grids: list[Grid] | None = None) -> list[dict]:
     if parsed.kind == "pdf" and not parsed.has_text_layer:
         # Scanned PDF: let the model read the pages directly. Values from this
         # path cannot be grounded against a text layer and go to review.
@@ -103,7 +109,10 @@ def _content_for(parsed: ParsedDocument, raw: bytes, name: str) -> list[dict]:
             {"type": "text", "text": f"File name: {name}. This is a scanned PDF."},
         ]
     text = parsed.full_text[:MAX_TEXT_CHARS]
-    return [{"type": "text", "text": f"File name: {name}\n\n<document>\n{text}\n</document>"}]
+    note = ""
+    if grids:
+        note = "\n\nReturn grids found by code (see rule 10):\n" + "\n".join(g.describe() for g in grids)
+    return [{"type": "text", "text": f"File name: {name}\n\n<document>\n{text}\n</document>{note}"}]
 
 
 def classify(parsed: ParsedDocument, raw: bytes, name: str, model: str) -> tuple[DocumentClassification, LLMStep]:
@@ -120,18 +129,37 @@ def extract(parsed: ParsedDocument, raw: bytes, name: str, model: str, step: str
     out, stats = get_client().parse(
         model=model,
         system=EXTRACT_SYSTEM,
-        content=_content_for(parsed, raw, name),
+        content=_content_for(parsed, raw, name, find_grids(parsed)),
         output=DocumentExtraction,
         effort="medium",
     )
     return out, LLMStep(step, model, stats, out.model_dump())
 
 
-def extraction_to_candidates(ex: DocumentExtraction) -> list[Candidate]:
+def extraction_to_candidates(ex: DocumentExtraction, grids: list[Grid] | None = None) -> list[Candidate]:
+    """Turn the model's output into candidates. Cells of code-located grids are read here, not by the model."""
     cands = []
+    by_id = {g.grid_id: g for g in grids or []}
+    claimed: set[str] = set()
+    for fund in ex.funds:
+        for g in fund.grids:
+            grid = by_id.get(g.grid_id)
+            if grid is None:
+                continue
+            claimed.add(g.grid_id)
+            if g.role == "net":  # gross and benchmark grids are recognised so they are not mistaken for the fund's returns
+                cands += grid_candidates(grid, fund.fund_name, fund.share_class, g.unit)
+    if len(ex.funds) == 1:
+        # A grid nobody claimed in a one-fund document is probably that fund's, but that is a guess: send it to review.
+        for gid, grid in by_id.items():
+            if gid not in claimed:
+                cands += grid_candidates(grid, ex.funds[0].fund_name, ex.funds[0].share_class, "percent", assigned=False)
+    seen = {c.key for c in cands}
     for fund in ex.funds:
         for v in fund.values:
             period_end = parse_period(v.metric, v.period)
+            if (fund.fund_name.lower(), fund.share_class or "", v.metric, period_end) in seen:
+                continue  # the model listed a grid cell anyway; the code-read cell stands
             cands.append(
                 Candidate(
                     fund_name=fund.fund_name,

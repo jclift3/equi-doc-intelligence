@@ -370,7 +370,9 @@ def _stated_counts(low: str) -> set[int]:
 def grade(g: dict, text: str) -> bool:
     low = text.lower().replace("−", "-")
     if g.get("missing"):
-        return any(w in low for w in ("no data", "not available", "missing", "don't have", "do not have", "has no", "no figure", "can't", "cannot", "not in the"))
+        said = low.replace("\u2019", "'")
+        return any(w in said for w in ("no data", "not available", "n't available", "unavailable", "missing", "don't have", "do not have",
+                                       "has no", "holds no", "no figure", "can't", "cannot", "not in the", "not on file"))
     ok = True
     if "fund" in g:
         ok &= g["fund"].split()[0].lower() in low

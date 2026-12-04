@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from . import extract as ex
 from .config import DATA_DIR, settings
 from .db import Document, ExtractionRun, Fact, session_scope
+from .grids import find_grids
 from .llm import LLMError
 from .normalize import canonical_share_class, parse_period, resolve_fund
 from .parsing import parse
@@ -135,7 +136,7 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
     result, step = ex.extract(parsed, data, doc.name, routes.extract)
     _log_run(s, doc, step)
     _set_as_of(doc, result.as_of_date)
-    cands = _validate(ex.extraction_to_candidates(result), parsed.pages, parsed.has_text_layer, doc.as_of_date)
+    cands = _validate(ex.extraction_to_candidates(result, find_grids(parsed)), parsed.pages, parsed.has_text_layer, doc.as_of_date)
 
     failed = [c for c in cands if not c.passed]
     ratio = len(failed) / len(cands) if cands else 1.0
@@ -144,7 +145,7 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
             result2, step2 = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate")
             _log_run(s, doc, step2)
             as_of2 = parse_period("fund_aum", result2.as_of_date) if result2.as_of_date else doc.as_of_date
-            cands2 = _validate(ex.extraction_to_candidates(result2), parsed.pages, parsed.has_text_layer, as_of2)
+            cands2 = _validate(ex.extraction_to_candidates(result2, find_grids(parsed)), parsed.pages, parsed.has_text_layer, as_of2)
             if _score(cands2) > _score(cands):
                 cands = cands2
                 _set_as_of(doc, result2.as_of_date)

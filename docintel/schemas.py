@@ -167,6 +167,15 @@ class ExtractedTerm(BaseModel):
     page: int = Field(description="1-based page number where the quote appears")
 
 
+class ExtractedGrid(BaseModel):
+    """A year-by-month return grid that code has already located and will read cell by cell."""
+
+    grid_id: str = Field(description="The id given in the 'Return grids found by code' note, e.g. G1")
+    role: Literal["net", "gross", "benchmark", "other"] = Field(
+        description="What the grid's rows are: this fund's net returns, its gross returns, a benchmark or index, or something else")
+    unit: Literal["percent", "bps", "decimal_fraction"] = "percent"
+
+
 class ExtractedFund(BaseModel):
     fund_name: str = Field(description="Fund or program name as written, without share class")
     share_class: str | None = None
@@ -175,6 +184,7 @@ class ExtractedFund(BaseModel):
     base_currency: str | None = None
     values: list[ExtractedValue]
     terms: list[ExtractedTerm] = Field(default_factory=list, description="Categorical fund terms the document states")
+    grids: list[ExtractedGrid] = Field(default_factory=list, description="Return grids from the note that belong to this fund and share class")
 
 
 class DocumentExtraction(BaseModel):
