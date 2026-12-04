@@ -25,7 +25,7 @@ from rapidfuzz import fuzz
 from .normalize import parse_number
 from .schemas import METRICS, MetricKind
 
-HARD_CHECKS = ("quote_in_source", "number_in_quote", "printed_matches", "period_valid", "in_range")
+HARD_CHECKS = ("quote_in_source", "number_in_quote", "printed_matches", "period_valid", "in_range", "calendar_ytd")
 RETURN_TOLERANCE = 0.0025  # 25 bps: allows for rounding of printed monthly figures
 BALANCE_TOLERANCE = 0.005  # 0.5% of ending balance
 
@@ -136,6 +136,11 @@ def check_value(
     c.check("printed_matches", ok, detail)
 
     _check_period(c, today, as_of)
+
+    # calendar_ytd: ytd_return means January to date. A figure the document itself calls fiscal-year-to-date is a
+    # different quantity, and comparing or compounding it against calendar YTDs would be silently wrong.
+    if c.metric == "ytd_return" and "fiscal" in (c.source_quote or "").lower():
+        c.check("calendar_ytd", False, "the quote describes a fiscal year to date, not a calendar year to date")
 
     # in_range
     spec = METRICS[c.metric]

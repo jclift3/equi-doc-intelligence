@@ -90,3 +90,12 @@ def test_period_after_document_as_of_fails():
     ok = cand(period_end=date(2026, 8, 31))
     check_value(ok, PAGES, True, today=date(2026, 12, 3), as_of=date(2026, 8, 31))
     assert ok.passed, ok.checks
+
+
+def test_a_fiscal_year_to_date_is_not_accepted_as_calendar_ytd():
+    page = "For the fiscal year to date (our fiscal year begins April 1) the Fund is up 9.06%."
+    c = cand(metric="ytd_return", period_end=date(2026, 10, 31), value=0.0906, value_as_printed="9.06%", raw_value=9.06,
+             source_quote=page)
+    check_value(c, [page], True, today=date(2026, 12, 3))
+    assert not c.passed and not c.checks["calendar_ytd"]["ok"]
+    assert all(v["ok"] for k, v in c.checks.items() if k != "calendar_ytd")
