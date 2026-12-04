@@ -12,7 +12,7 @@ sentence it came from.
 
 ## Results
 
-![Eval results: 363 of 364 values correct, 0 wrong values in the trusted table, 26 of 26 questions, $0.98 per run](docs/img/results.png)
+![Eval results: 364 of 364 values correct, 0 wrong values in the trusted table, 26 of 26 questions, about $1.07 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -37,7 +37,7 @@ sentence it came from.
   lock-up, minimum, strategy and base currency are extracted like any other value. Numbers
   pass the same checks; categorical terms must come from a closed list and be stated in
   their quote. A Terms table puts funds side by side, with a computed "max wait" to a
-  dealing date. In run 9, all 61 stated terms were found, none was wrong, and Ask answered
+  dealing date. In runs 9 and 10, all 61 stated terms were found, none was wrong, and Ask answered
   5 of 5 new terms questions (lock-ups, cheapest fee, notice, fastest access).
 - **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
   90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
@@ -142,7 +142,8 @@ Across documents:
 - `corroborated`: a value its own document can't vouch for (a scan with no text layer, a quote
   that doesn't match) is accepted when another, verified document states the same value for the
   same fund, metric and period. Only grounding failures qualify: a value that is out of range,
-  mis-dated or contradicted always waits for a person.
+  mis-dated or contradicted always waits for a person. In run 10 this cut the review rate from
+  8% to under 1% (29 of the scan's 31 values confirmed), with auto-accept precision still 100%.
 
 Categorical terms are checked for:
 - `value_allowed`: the value is on the closed list (for example `quarterly`, not "bi-monthly").
