@@ -12,7 +12,7 @@ sentence it came from.
 
 ## Results
 
-![Eval results: 362 of 364 values correct, 0 wrong values in the trusted table, 29 of 30 questions, about $1.21 per run](docs/img/results.png)
+![Eval results: 363 of 364 values correct, 0 wrong values in the trusted table, 30 of 30 questions, about $1.17 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.

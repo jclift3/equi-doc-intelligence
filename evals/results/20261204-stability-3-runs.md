@@ -1,6 +1,6 @@
 # Stability: the full eval, three times, same code and corpus
 
-Commit 7e2290c, 23 documents, 364 expected values, 30 questions. Nothing changed between runs; the spread below is the model's run-to-run variance.
+Commit 7e2290c, 21 documents, 364 expected values, 30 questions. Nothing changed between runs; the spread below is the model's run-to-run variance.
 
 | run | value recall | wrong values accepted | auto-accept precision | sent to review | alerts (planted) | questions | cost |
 |---|---|---|---|---|---|---|---|
