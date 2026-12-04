@@ -21,7 +21,8 @@ from .parsing import ParsedDocument
 from .schemas import METRICS, CsvMapping, MetricKind, DocumentClassification, DocumentExtraction
 from .validate import Candidate
 
-PROMPT_VERSION = "2026-12-04.2"
+PROMPT_VERSION = "2026-12-04.3"
+NO_GRIDS_NOTE = "Return grids found by code (see rule 10): none. Extract every monthly and YTD figure yourself."
 MAX_TEXT_CHARS = 400_000
 
 _METRIC_GUIDE = "\n".join(f"- {s.key}: {s.label}" for s in METRICS.values() if s.kind != MetricKind.TEXT)
@@ -58,11 +59,14 @@ as if they were the fund.
 9. Fund terms. When the document states them (a terms box, a fee line, a liquidity sentence), extract the numeric ones as values dated at the document's as-of date: management_fee_rate, performance_fee_rate ("incentive fee" is the same thing), hurdle_rate, redemption_notice_days (unit days), lockup_months (unit months or years, as printed: "1-year lock-up" -> value 1, unit years), min_investment (unit currency). Put categorical terms in the fund's `terms` list, each with its own verbatim quote:
 {_TERM_GUIDE}
 Only extract a term the document states. Don't infer a strategy from the fund's name alone, don't infer a base currency from the currency of one table, and don't record a term the document only implies. If terms differ by share class, give them per class; if they apply to the whole fund, give them once without a class.
-10. Return grids. If the message ends with a "Return grids found by code" note, code has already located those \
-year-by-month grids and will read every cell and the YTD column itself. Do not list their monthly cells or their YTD \
-column in `values`. Instead add each grid to the `grids` list of the fund and share class it belongs to, with its role \
-(net, gross, benchmark or other) and unit. If a grid belongs to no fund in the document (an index, a peer group), leave \
-it out. Still extract everything else as usual, including monthly or YTD figures printed outside those grids.
+10. Return grids. Every message ends with a note saying whether code located any year-by-month return grids.
+- If the note says none were located (always the case for scans, and for grids laid out any other way, such as months \
+down the side), this rule changes nothing: extract every monthly and YTD figure yourself, cell by cell, as rules 1-9 say.
+- If the note lists grids (G1, G2, ...), code will read every cell and the YTD column of those grids itself. Do not \
+list their cells in `values`. Instead add each listed grid to the `grids` list of the fund and share class it belongs \
+to, with its role (net, gross, benchmark or other) and unit. If a listed grid belongs to no fund in the document (an \
+index, a peer group), leave it out. Still extract everything else as usual, including monthly or YTD figures printed \
+outside the listed grids.
 """
 
 CLASSIFY_SYSTEM = (
@@ -106,10 +110,10 @@ def _content_for(parsed: ParsedDocument, raw: bytes, name: str, grids: list[Grid
                     "data": base64.standard_b64encode(raw).decode(),
                 },
             },
-            {"type": "text", "text": f"File name: {name}. This is a scanned PDF."},
+            {"type": "text", "text": f"File name: {name}. This is a scanned PDF.\n\n{NO_GRIDS_NOTE}"},
         ]
     text = parsed.full_text[:MAX_TEXT_CHARS]
-    note = ""
+    note = "\n\n" + NO_GRIDS_NOTE
     if grids:
         note = "\n\nReturn grids found by code (see rule 10):\n" + "\n".join(g.describe() for g in grids)
     return [{"type": "text", "text": f"File name: {name}\n\n<document>\n{text}\n</document>{note}"}]
