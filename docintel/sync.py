@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 
 from .config import settings
 from .db import get_state, init_db, session_scope, set_state
+from sqlalchemy import select
+
 from .pipeline import ingest_bytes
 
 log = logging.getLogger("docintel.sync")
@@ -52,6 +54,11 @@ def sync_once(connector) -> SyncReport:
             log.exception("failed on %s", f.name)
             report.errors.append(f"{f.name}: {e}")
     report.removed = retire_missing(connector.source, {f.source_id for f in files})
+    with session_scope() as s:  # cheap, and catches values a removed or replaced file used to confirm
+        from .db import Fund
+        from .pipeline import corroborate
+
+        corroborate(s, set(s.scalars(select(Fund.id))))
     with session_scope() as s:
         set_state(s, f"last_sync:{connector.source}", time.strftime("%Y-%m-%dT%H:%M:%S%z"))
     return report

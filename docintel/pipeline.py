@@ -112,6 +112,8 @@ def process_document(doc_id: int, data: bytes) -> None:
         doc.status = "needs_review" if any(not c.passed for c in cands) else "processed"
         if not cands:
             doc.status, doc.error = "needs_review", "no values extracted"
+        s.flush()
+        corroborate(s, {f.fund_id for f in doc.facts})
 
 
 def _validate(
@@ -222,6 +224,58 @@ def _store(s: Session, doc: Document, cands: list[Candidate], run_id: int | None
         )
         if c.metric == "strategy" and c.passed:
             fund.strategy = c.text_value
+
+
+# Failures that only mean "this document can't vouch for the value": no text layer, a quote that
+# doesn't match, a number missing from its quote. A value that is implausible, mis-dated or
+# contradicted (in_range, period_valid, no_conflict, ytd_compounding, ...) is never corroborated.
+GROUNDING_CHECKS = {"quote_in_source", "number_in_quote", "printed_matches"}
+
+
+def corroborate(s: Session, fund_ids: set[int]) -> int:
+    """Accept a value its own document can't vouch for when another verified document states the same value.
+
+    Same fund and metric, same share class (or the fund-wide figure), same period, same value. Fund terms
+    match on any date, since a term restated in a later document is the same term. Returns how many were accepted.
+    """
+    from .schemas import METRICS
+
+    if not fund_ids:
+        return 0
+    live = select(Fact).join(Document).where(Fact.fund_id.in_(fund_ids), Document.status != "superseded")
+    facts = list(s.scalars(live))
+    verified: dict[tuple, list[Fact]] = {}
+    for f in facts:
+        if f.status == "accepted" and not (f.checks or {}).get("corroborated"):
+            verified.setdefault((f.fund_id, f.metric), []).append(f)
+    accepted, touched = 0, set()
+    for f in facts:
+        if f.status != "needs_review" or f.reviewed_by_human:
+            continue
+        failed = {k for k, v in (f.checks or {}).items() if not v["ok"]}
+        if not failed or not failed <= GROUNDING_CHECKS:
+            continue
+        is_term = METRICS[f.metric].is_term
+        for v in verified.get((f.fund_id, f.metric), []):
+            if v.document_id == f.document_id:
+                continue
+            if (v.share_class or "") not in ("", f.share_class or ""):
+                continue
+            if not is_term and v.period_end != f.period_end:
+                continue
+            same = (v.text_value == f.text_value) if f.text_value is not None else abs(v.value - f.value) <= max(1e-9, abs(v.value) * 1e-9)
+            if not same:
+                continue
+            f.checks = {**f.checks, "corroborated": {"ok": True, "detail": f"same value in {v.document.name}, page {v.page} (F{v.id})"}}
+            f.status = "accepted"
+            accepted += 1
+            touched.add(f.document_id)
+            break
+    for doc_id in touched:
+        d = s.get(Document, doc_id)
+        if d.status == "needs_review" and all(x.status != "needs_review" for x in d.facts):
+            d.status = "processed"
+    return accepted
 
 
 def reprocess(doc_id: int) -> None:

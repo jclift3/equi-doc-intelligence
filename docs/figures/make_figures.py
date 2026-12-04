@@ -273,6 +273,11 @@ def results_body(run: dict) -> str:
     accepted = sum(d["accepted"] for d in run["docs"])
     accepted_wrong = round(accepted * (1 - run["auto_accept_precision"]))  # repeats of a correct value aren't wrong
     review = sum(d["review"] for d in run["docs"] if "scan" in d["name"].lower())
+    scan_acc = sum(d["accepted"] for d in run["docs"] if "scan" in d["name"].lower())
+    scan_note = (f"The scanned factsheet has no text layer, so its quotes can't be verified. {scan_acc} of its values were "
+                 f"confirmed by another verified document; the other {review} wait for a person." if scan_acc else
+                 "The scanned factsheet has no text layer, so quotes can't be verified against the source. "
+                 f"Its {review} values go to review by design, even though all of them were read correctly.")
     maxn = max(d["truth"] for d in run["docs"]) or 1
     scale = 560 / maxn
     rows = []
@@ -300,8 +305,7 @@ def results_body(run: dict) -> str:
 <div class="legend"><span><i style="background:var(--ok)"></i>auto-accepted (passed every check)</span>
   <span><i style="background:var(--review)"></i>sent to human review</span></div>
 <div class="rows">{''.join(rows)}</div>
-<div class="note">The scanned factsheet has no text layer, so quotes can't be verified against the source.
-Its {review} values go to review by design, even though all of them were read correctly.</div>
+<div class="note">{scan_note}</div>
 """
 
 

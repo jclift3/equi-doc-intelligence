@@ -116,3 +116,41 @@ class ScriptedCsvLLM:
         return CsvMapping(layout="long", fund_column="fund_name", date_column="as_of_date",
                           metric_columns=[ColumnMetric(column="net_return", metric="monthly_return", unit="decimal_fraction")]), \
             CallStats(model, 5, 100, 50)
+
+
+def test_corroboration_accepts_only_unverifiable_values_another_document_confirms(db):
+    from datetime import date
+
+    from docintel.db import Document, Fact, session_scope
+    from docintel.normalize import resolve_fund
+    from docintel.pipeline import corroborate
+
+    no_text = {"quote_in_source": {"ok": False, "detail": "no text layer (scanned); cannot verify quote"}}
+    with session_scope() as s:
+        scan = Document(source="t", source_id="scan", name="scan.pdf", mime_type="", content_hash="a", status="needs_review")
+        text = Document(source="t", source_id="text", name="text.pdf", mime_type="", content_hash="b", status="processed")
+        s.add_all([scan, text])
+        s.flush()
+        fid = resolve_fund(s, "Alpha Fund").id
+
+        def fact(doc, metric, d, v, status, checks, cls=None):
+            f = Fact(document=doc, fund_id=fid, share_class=cls, metric=metric, period_end=d, value=v, value_as_printed=str(v),
+                     source_quote="q", page=1, status=status, checks=checks)
+            s.add(f)
+            return f
+
+        ok = {"quote_in_source": {"ok": True}}
+        fact(text, "monthly_return", date(2026, 8, 31), 0.0152, "accepted", ok)
+        fact(text, "management_fee_rate", date(2026, 10, 31), 0.015, "accepted", ok)
+        same = fact(scan, "monthly_return", date(2026, 8, 31), 0.0152, "needs_review", no_text, cls="Class A")
+        term = fact(scan, "management_fee_rate", date(2026, 8, 31), 0.015, "needs_review", no_text)
+        differs = fact(scan, "monthly_return", date(2026, 7, 31), 0.0435, "needs_review", no_text)
+        bad = fact(scan, "monthly_return", date(2026, 8, 31), 0.0152, "needs_review",
+                   {**no_text, "in_range": {"ok": False, "detail": "x"}}, cls="Class B")
+        s.flush()
+        assert corroborate(s, {fid}) == 2
+        assert same.status == "accepted" and "text.pdf" in same.checks["corroborated"]["detail"]
+        assert term.status == "accepted"  # a term restated later is the same term
+        assert differs.status == "needs_review"  # nothing else states July
+        assert bad.status == "needs_review"  # an implausible value is never waved through
+        assert scan.status == "needs_review"

@@ -138,6 +138,12 @@ Each document is checked for:
 - `balance_recon`: opening + subscriptions − redemptions + P&L = closing.
 - `no_conflict`: the same fund, metric and period isn't reported twice with different values.
 
+Across documents:
+- `corroborated`: a value its own document can't vouch for (a scan with no text layer, a quote
+  that doesn't match) is accepted when another, verified document states the same value for the
+  same fund, metric and period. Only grounding failures qualify: a value that is out of range,
+  mis-dated or contradicted always waits for a person.
+
 Categorical terms are checked for:
 - `value_allowed`: the value is on the closed list (for example `quarterly`, not "bi-monthly").
 - `term_in_quote`: the quote states it. A currency or dealing frequency must appear in the
@@ -174,7 +180,8 @@ output, which is the audit trail.
 - **Signs from prose.** In "the fund lost 1.84%", the sign comes from the model. The checks
   confirm the size of the number, not its sign.
 - **Scanned PDFs.** The model reads the page images, but there is no text layer to verify
-  quotes against, so their values always go to review.
+  quotes against. Their values go to review unless another verified document states the same
+  value; the rest (here, the August AUM and YTD) wait for a person.
 - **Single user, local.** The OAuth token and the database live on disk.
 
 </details>
