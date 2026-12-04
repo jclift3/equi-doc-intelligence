@@ -106,3 +106,13 @@ def test_terms_ground_truth_round_trips_through_scoring(db):
     seed_truth(gt)
     t = score_extraction(gt)["summary"]["terms"]
     assert t["truth"] > 50 and t["precision"] == 1.0 and t["recall"] == 1.0
+
+
+def test_grader_rejects_a_wrong_count_of_listed_funds():
+    from evals.run_evals import grade
+
+    g = {"text_all": ["halcyon", "juniper", "larkspur", "fund ii"], "count": 3}
+    names = "Halcyon Credit, Juniper Healthcare and Larkspur Relative Value Fund II."
+    assert grade(g, f"Three funds have a lock-up: {names}")
+    assert grade(g, f"Of the eight funds, these have a lock-up: {names}")
+    assert not grade(g, f"Four funds have a stated lock-up: {names}")

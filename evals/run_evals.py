@@ -297,7 +297,8 @@ def terms_questions(gt: dict) -> list[dict]:
          "text_any": [f"{fees[cheapest] * 100:.2f}%"]},
         {"q": "How much notice does Northbrook need for a redemption, and how often can we redeem?", "tier": "terms",
          "text_all": [f"{int(next(iter(nb_notice.values())))} days", "monthly"]},
-        {"q": "Which funds have a lock-up?", "tier": "terms", "text_all": [f.split()[0].lower() for f in locked] + ["fund ii"]},
+        {"q": "Which funds have a lock-up?", "tier": "terms", "text_all": [f.split()[0].lower() for f in locked] + ["fund ii"],
+         "count": len(locked)},
         {"q": "Which fund that has no lock-up gets us our money back fastest after a redemption request?", "fund": fastest, "tier": "terms"},
     ]
 
@@ -336,6 +337,15 @@ def _number_variants(g: dict) -> list[str]:
     return [f"{pct:.2f}%", f"{abs(pct):.2f}%", f"{pct:+.2f}%"]
 
 
+_COUNT_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten".split())}
+
+
+def _stated_counts(low: str) -> set[int]:
+    """Counts an answer gives for the funds it lists ("Four funds have...", "3 funds with..."), not "of the eight funds"."""
+    found = re.findall(r"\b(\d+|" + "|".join(_COUNT_WORDS) + r")\s+funds?\s+(?:have|has|carry|with|are)\b", low)
+    return {int(x) if x.isdigit() else _COUNT_WORDS[x] for x in found}
+
+
 def grade(g: dict, text: str) -> bool:
     low = text.lower().replace("−", "-")
     if g.get("missing"):
@@ -347,6 +357,9 @@ def grade(g: dict, text: str) -> bool:
         ok &= any(t.lower() in low for t in g["text_any"])
     if "text_all" in g:
         ok &= all(t.lower() in low for t in g["text_all"])
+    if "count" in g:
+        # Naming the right funds is not enough if the answer also states a wrong count of them.
+        ok &= _stated_counts(low) <= {g["count"]}
     if "number" in g:
         exact = any(n.lower() in low for n in _number_variants(g))
         if not exact and not g.get("amount") and not g.get("ratio"):
