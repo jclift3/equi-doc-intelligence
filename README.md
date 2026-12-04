@@ -109,6 +109,10 @@ terms fill in for every share class; select a row to see each term's quote.
 **Alerts.** Every alert is a sentence with numbers, and opens to the values and quotes behind
 it. Thresholds live in [`docintel/monitor.py`](docintel/monitor.py), not in a prompt.
 
+![Overview page: counts, the month's movers, the alerts that need attention and every fund at a glance](docs/img/app-overview.png)
+
+The Overview page is the landing page: what came in, what moved this month, and what needs a person. The screenshot is the demo corpus loaded from ground truth.
+
 ![Alerts page: assets fell at Juniper, Northbrook's notice period doubled, and Cobalt's estimate was revised by 85 bp](docs/img/app-alerts.png)
 
 <table>

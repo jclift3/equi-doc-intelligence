@@ -98,30 +98,128 @@ def show_evidence(fact_id: int) -> None:
 # --------------------------------------------------------------------------- #
 
 
+def go(page: str) -> None:
+    """Jump to another page: the sidebar picks this up on the full rerun, before its radio is drawn."""
+    st.session_state["goto"] = page
+    st.rerun()
+
+
+def glance_frame(cur: pd.DataFrame) -> tuple[pd.DataFrame, object]:
+    """One row per fund and share class: latest month, calendar YTD and the last 12 months, all computed in code.
+
+    YTD is the compound of that year's monthly returns and is left blank unless every month from January is on file.
+    """
+    r = cur[cur["metric"] == "monthly_return"].copy()
+    if r.empty:
+        return pd.DataFrame(), None
+    r["month"] = pd.to_datetime(r["period_end"]).dt.to_period("M")
+    r["label"] = r["fund"] + r["share_class"].map(lambda c: f" ({c})" if c else "")
+    latest = r["month"].max()
+    strategy = cur[cur["metric"] == "strategy"].drop_duplicates("fund").set_index("fund")["text_value"]
+    aum = cur[cur["metric"] == "fund_aum"].sort_values("period_end").drop_duplicates("fund", keep="last").set_index("fund")
+    rows = []
+    for label, g in r.groupby("label"):
+        s = g.set_index("month")["value"].sort_index()
+        last = s.index.max()
+        year = s[s.index.year == last.year]
+        fund = g["fund"].iloc[0]
+        rows.append({
+            "Fund": label, "Strategy": (g["strategy"].iloc[0] or strategy.get(fund) or "").replace("_", " "),
+            "Latest month": str(last), "Return %": s.iloc[-1] * 100,
+            "YTD %": f"{((1 + year).prod() - 1) * 100:+.2f}" if len(year) == last.month else "",
+            "Last 12 months": [round(v * 100, 2) for v in s.reindex(pd.period_range(last - 11, last, freq="M")).fillna(0)],
+            "Fund AUM": (f"{aum.loc[fund, 'currency'] or ''} {aum.loc[fund, 'value'] / 1e6:,.0f}m".strip() if fund in aum.index else ""),
+            "Months behind": (latest - last).n,
+        })
+    return pd.DataFrame(rows).sort_values("Return %", ascending=False), latest
+
+
 def page_overview() -> None:
+    import altair as alt
+
+    from docintel import monitor
+
     st.title("Fund Document Intelligence")
-    st.caption("Drop manager documents into the watched Drive folder. They are parsed, extracted, checked and land here.")
+    st.caption("Manager documents dropped into the watched Drive folder are parsed, extracted, checked and land here. "
+               "Every figure on this page is computed in code from accepted values and traces back to a source quote.")
 
     @st.fragment(run_every=10)
     def live():
         c = counts()
-        cols = st.columns(5)
-        cols[0].metric("Documents", c["docs"])
-        cols[1].metric("Funds", c["funds"])
-        cols[2].metric("Accepted data points", c["accepted"])
+        cur = current_facts(facts_frame(False))
+        alerts = monitor.run_rules() if not cur.empty else []
+        high = sum(a.severity == "high" for a in alerts)
+        cols = st.columns(6)
+        cols[0].metric("Funds", c["funds"])
+        cols[1].metric("Documents", c["docs"])
+        cols[2].metric("Accepted data points", f"{c['accepted']:,}")
         cols[3].metric("Needs review", c["review"])
-        cols[4].metric("LLM spend", f"${c['cost']:.2f}")
+        cols[4].metric("Open alerts", len(alerts), f"{high} high severity" if high else None, delta_color="inverse")
+        cols[5].metric("LLM spend", f"${c['cost']:.2f}")
         with session_scope() as s:
             folder = get_state(s, "drive_folder_id") or settings.drive_folder_id
             last = get_state(s, "last_sync:gdrive")
         if folder:
             st.caption(f"Watching Drive folder `{folder}` · last sync {last or 'never'} · every {settings.sync_interval_seconds}s"
                        + (f" · ⚠️ {SYNC.last_error}" if SYNC.last_error else ""))
-        else:
+        elif not c["docs"]:
             st.info("No Drive folder connected yet. Go to **Connect** to link Google Drive, or load the demo corpus.")
-        df = documents_frame()
-        st.subheader("Recent documents")
-        st.dataframe(df.drop(columns=["id"]).head(25), hide_index=True, width="stretch")
+            return
+
+        glance, latest = glance_frame(cur)
+        left, right = st.columns([3, 2], gap="large")
+        with left:
+            if glance.empty:
+                st.info("No monthly returns yet.")
+            else:
+                now = glance[glance["Months behind"] == 0]
+                st.subheader(f"Movers · {latest.strftime('%B %Y')}")
+                chart = alt.Chart(now.assign(up=now["Return %"] >= 0)).mark_bar(cornerRadiusEnd=3, height=20).encode(
+                    x=alt.X("Return %:Q", title="Monthly return %"),
+                    y=alt.Y("Fund:N", sort=list(now["Fund"]), title=None, axis=alt.Axis(labelLimit=320)),
+                    color=alt.Color("up:N", scale=alt.Scale(domain=[True, False], range=["#2f9e44", "#e03131"]), legend=None),
+                    tooltip=["Fund", alt.Tooltip("Return %:Q", format=".2f"), "Strategy"])
+                labels = chart.mark_text(dx=4, align="left", fontSize=12).encode(
+                    text=alt.Text("Return %:Q", format="+.2f"), color=alt.value("#555"),
+                    x=alt.X("pos:Q")).transform_calculate(pos="max(datum['Return %'], 0)")
+                st.altair_chart((chart + labels).properties(height=max(150, 34 * len(now) + 40)), width="stretch")
+                behind = glance[glance["Months behind"] > 0]
+                if not behind.empty:
+                    st.caption("Not shown, no return for this month yet: " + ", ".join(
+                        f"{r['Fund']} (latest {r['Latest month']})" for _, r in behind.iterrows()))
+            st.subheader("Latest documents")
+            docs = documents_frame()
+            st.dataframe(docs[["name", "status", "doc_type", "facts"]].head(6), hide_index=True, width="stretch",
+                         column_config={"name": "document",
+                                        "doc_type": "type", "facts": "values"})
+        with right:
+            st.subheader("Needs attention")
+            if not alerts and not c["review"]:
+                st.success("Nothing to look at: no rule fired and the review queue is empty.")
+            for a in alerts[:3]:
+                with st.container(border=True):
+                    st.markdown(f"{'🔴' if a.severity == 'high' else '🟠'} **{monitor.RULES[a.rule]}** · {a.fund} · {a.period[:7]}")
+                    st.caption(a.message)
+            b1, b2 = st.columns(2)
+            if alerts:
+                if b1.button(f"All {len(alerts)} alerts", width="stretch"):
+                    go("Alerts")
+            if c["review"]:
+                if b2.button(f"Review {c['review']} flagged value{'s' if c['review'] != 1 else ''}", width="stretch", type="primary"):
+                    go("Review queue")
+
+        if not glance.empty:
+            st.subheader("Funds at a glance")
+            lim = max(1.0, max(abs(v) for row in glance["Last 12 months"] for v in row))
+            st.dataframe(
+                glance.drop(columns=["Months behind"]), hide_index=True, width="stretch",
+                column_config={
+                    "Fund": st.column_config.TextColumn(width="large"),
+                    "Return %": st.column_config.NumberColumn(format="%+.2f"),
+                    "YTD %": st.column_config.TextColumn(help="Compound of this calendar year's monthly returns; "
+                                                           "blank unless every month from January is on file."),
+                    "Last 12 months": st.column_config.BarChartColumn(y_min=-lim, y_max=lim, width="medium",
+                                                                      help="Monthly returns, oldest to newest.")})
 
     live()
 
@@ -565,7 +663,9 @@ PAGES = {
 }
 with st.sidebar:
     st.header("📄 Doc Intelligence")
-    choice = st.radio("Go to", list(PAGES), label_visibility="collapsed")
+    if "goto" in st.session_state:
+        st.session_state["nav"] = st.session_state.pop("goto")
+    choice = st.radio("Go to", list(PAGES), label_visibility="collapsed", key="nav")
     c = counts()
     if c["review"]:
         st.warning(f"{c['review']} values need review")
