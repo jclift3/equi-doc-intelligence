@@ -1,23 +1,28 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
-@import "@fontsource-variable/fraunces";
+@import "@fontsource-variable/newsreader";
 @import "@fontsource-variable/jetbrains-mono";
 
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces Variable", Georgia, serif;
+  --font-display: "Newsreader Variable", Georgia, serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --color-ink: #0c1b2a;
-  --color-ink-2: #15293d;
-  --color-paper: #f5f3ee;
+  --color-ink: #284d3c;
+  --color-ink-2: #315d4a;
+  --color-forest: #234234;
+  --color-deep: #14231a;
+  --color-lime: #e4f8c0;
+  --color-tan: #c6b79d;
+  --color-body: #404040;
+  --color-paper: #f5f4ef;
   --color-card: #ffffff;
-  --color-line: #e6e2d8;
-  --color-muted: #6b7280;
-  --color-faint: #9aa0a8;
-  --color-gold: #b8893a;
-  --color-gold-soft: #f4ead6;
-  --color-up: #1f7a52;
-  --color-up-soft: #e3f3ea;
+  --color-line: #e4e0d5;
+  --color-muted: #6a6a66;
+  --color-faint: #a3a09a;
+  --color-gold: #c4962c;
+  --color-gold-soft: #f6efdc;
+  --color-up: #2f7d5b;
+  --color-up-soft: #e6f3ea;
   --color-down: #b93a32;
   --color-down-soft: #fbe9e7;
   --color-warn: #b7791f;
@@ -27,11 +32,12 @@
 }
 
 html, body, #root { height: 100%; }
-body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); font-size: 14px;
+body { background: var(--color-paper); color: var(--color-body); font-family: var(--font-sans); font-size: 14px;
        -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-h1, h2 { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.015em; }
-::selection { background: var(--color-gold-soft); }
+h1, h2 { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.02em; color: var(--color-ink); }
+.font-display { letter-spacing: -0.02em; color: var(--color-ink); }
+::selection { background: var(--color-lime); }
 * { scrollbar-width: thin; scrollbar-color: #cfc9bb transparent; }
 .prose-answer p { margin: 0 0 .7em; line-height: 1.6; }
 .prose-answer ul { list-style: disc; padding-left: 1.3em; margin: 0 0 .7em; }

@@ -74,7 +74,7 @@ export default function Documents() {
           <Card className="col-span-2" pad={false} title={`${docs.length} documents`}>
             <div className="max-h-[760px] divide-y divide-line/70 overflow-y-auto">
               {docs.map((x) => (
-                <button key={x.id} onClick={() => setSel(x.id)} className={cls("block w-full px-5 py-3 text-left", x.id === active ? "bg-gold-soft/50" : "hover:bg-paper/70")}>
+                <button key={x.id} onClick={() => setSel(x.id)} className={cls("block w-full px-5 py-3 text-left", x.id === active ? "bg-lime/50" : "hover:bg-paper/70")}>
                   <div className="truncate text-[13px] font-medium">{x.name}</div>
                   <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted">
                     <Badge tone={statusTone(x.status)}>{x.status.replace("_", " ")}</Badge><span>{x.values} values</span><span>{usd(x.cost_usd, 3)}</span><span className="ml-auto">{when(x.ingested_at)}</span>

@@ -34,11 +34,11 @@ export default function Ask() {
   };
   return (
     <Page kicker="Portfolio" title="Ask" sub="The model picks from typed query tools; the tools compute in code over accepted values. Every number in an answer cites the data point it came from, and each answer shows the tools it called.">
-      <div className="rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(12,27,42,0.04)]">
+      <div className="rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(40,77,60,0.04)]">
         <div className="flex items-center gap-2">
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send(text)}
             placeholder="Ask about the ingested documents" className="flex-1 bg-transparent px-4 py-3 text-[15px] outline-none placeholder:text-faint" />
-          <button onClick={() => send(text)} disabled={busy || !text.trim()} className="mr-1 rounded-xl bg-ink p-2.5 text-white disabled:opacity-30"><ArrowUp size={18} /></button>
+          <button onClick={() => send(text)} disabled={busy || !text.trim()} className="mr-1 rounded-xl bg-lime p-2.5 text-forest disabled:opacity-30"><ArrowUp size={18} /></button>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -47,8 +47,8 @@ export default function Ask() {
       <div className="mt-8 space-y-8">
         {turns.map((t, i) => (
           <div key={turns.length - i} className="rise">
-            <div className="font-display text-[22px] font-[520] leading-snug">{t.q}</div>
-            {!t.a && !t.error && <div className="mt-3 flex items-center gap-2 text-[13px] text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-gold" /> Querying the data…</div>}
+            <div className="font-display text-[22px] font-light leading-snug">{t.q}</div>
+            {!t.a && !t.error && <div className="mt-3 flex items-center gap-2 text-[13px] text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-[#d8ab42]" /> Querying the data…</div>}
             {t.error && <div className="mt-3 rounded-xl border border-down/30 bg-down-soft px-4 py-3 text-[13px] text-down">{t.error}</div>}
             {t.a && (
               <div className="mt-3 rounded-2xl border border-line bg-card p-6">

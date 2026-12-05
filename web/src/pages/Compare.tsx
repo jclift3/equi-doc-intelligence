@@ -18,7 +18,7 @@ export default function Compare() {
   const names = [...new Set<string>(d.correlation.flatMap((p: any) => [p.fund_a, p.fund_b]))].sort();
   const corr = new Map<string, number>(d.correlation.flatMap((p: any) => [[`${p.fund_a}|${p.fund_b}`, p.correlation], [`${p.fund_b}|${p.fund_a}`, p.correlation]]));
   const pts = rows.map((r) => ({ x: +(r.annualized_volatility * 100).toFixed(2), y: +(r.annualized_return * 100).toFixed(2), name: short(r.fund) }));
-  const axis = { fontSize: 11, fill: "#6b7280" };
+  const axis = { fontSize: 11, fill: "#6a6a66" };
   const p2 = (v: number | null) => (v == null ? "" : (v * 100).toFixed(2));
   return (
     <Page kicker="Portfolio" title="Compare funds"
@@ -54,11 +54,11 @@ export default function Compare() {
             <ResponsiveContainer width="100%" height={300}>
               <ScatterChart margin={{ top: 10, right: 70, left: -14, bottom: 4 }}>
                 <CartesianGrid stroke="#eeeae0" />
-                <XAxis type="number" dataKey="x" tick={axis} tickLine={false} axisLine={{ stroke: "#e6e2d8" }} domain={[0, "auto"]} unit="%" />
+                <XAxis type="number" dataKey="x" tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} domain={[0, "auto"]} unit="%" />
                 <YAxis type="number" dataKey="y" tick={axis} tickLine={false} axisLine={false} unit="%" />
-                <ReferenceLine y={0} stroke="#9aa0a8" />
-                <Tooltip cursor={false} contentStyle={{ borderRadius: 12, border: "1px solid #e6e2d8", fontSize: 12 }} />
-                <Scatter data={pts} fill="#0c1b2a" isAnimationActive={false}><LabelList dataKey="name" position="right" style={{ fontSize: 11, fill: "#0c1b2a" }} /></Scatter>
+                <ReferenceLine y={0} stroke="#c6b79d" />
+                <Tooltip cursor={false} contentStyle={{ borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12 }} />
+                <Scatter data={pts} fill="#284d3c" isAnimationActive={false}><LabelList dataKey="name" position="right" style={{ fontSize: 11, fill: "#284d3c" }} /></Scatter>
               </ScatterChart>
             </ResponsiveContainer>
           </Card>}
@@ -72,7 +72,7 @@ export default function Compare() {
                     const v = a === b ? null : corr.get(`${a}|${b}`);
                     const x = v ?? 0;
                     return <td key={b} className="num h-9 w-[62px] rounded-md text-center"
-                      style={v == null ? { background: "#f5f3ee" } : { background: x >= 0 ? `rgba(12,27,42,${0.08 + x * 0.8})` : `rgba(184,137,58,${0.12 - x * 0.8})`, color: Math.abs(x) > 0.5 ? "#fff" : "#0c1b2a" }}>{v == null ? "" : v.toFixed(2)}</td>;
+                      style={v == null ? { background: "#f5f4ef" } : { background: x >= 0 ? `rgba(40,77,60,${0.08 + x * 0.8})` : `rgba(216,171,66,${0.12 - x * 0.8})`, color: Math.abs(x) > 0.5 ? "#fff" : "#284d3c" }}>{v == null ? "" : v.toFixed(2)}</td>;
                   })}</tr>))}</tbody>
             </table>
           </div>
@@ -107,7 +107,7 @@ export default function Compare() {
                   <div className="grid grid-cols-2 gap-3 py-2">
                     {Object.entries<any>(e.terms).map(([m, t]) => (
                       <div key={m}><div className="text-[12px]"><span className="font-semibold">{d.term_labels[m]}</span>: {t.display} · <span className="text-muted">{t.document}, page {t.page}</span>{t.changed_over_time && <Badge tone="warn">changed over time</Badge>}</div>
-                        <div className="mt-1 rounded-lg border-l-[3px] border-gold bg-gold-soft/50 px-3 py-1.5 font-mono text-[11.5px]">{t.quote}</div></div>
+                        <div className="mt-1 rounded-lg border-l-[3px] border-tan bg-paper px-3 py-1.5 font-mono text-[11.5px]">{t.quote}</div></div>
                     ))}
                   </div></td></tr>
               )}

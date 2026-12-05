@@ -39,10 +39,10 @@ function Shell() {
   const badges: Record<string, number> = { alerts: data?.alert_count ?? 0, review: data?.counts.review ?? 0 };
   return (
     <div className="flex h-full">
-      <nav className="flex w-[232px] shrink-0 flex-col bg-ink text-white">
+      <nav className="flex w-[232px] shrink-0 flex-col bg-forest text-white">
         <div className="px-6 pb-7 pt-7">
-          <div className="font-display text-[21px] font-[560] leading-tight tracking-tight">Document<br />Intelligence</div>
-          <div className="mt-1.5 text-[11px] uppercase tracking-[0.16em] text-gold">Fund data, with proof</div>
+          <div className="font-display text-[25px] font-light leading-[1.05] !text-white">Document<br />Intelligence</div>
+          <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d8ab42]">Fund data, with proof</div>
         </div>
         <div className="flex-1 space-y-6 overflow-y-auto px-3">
           {NAV.map((g) => (
@@ -54,7 +54,7 @@ function Shell() {
                     isActive ? "bg-white/10 font-medium text-white" : "text-white/65 hover:bg-white/5 hover:text-white")}>
                   <Icon size={16} strokeWidth={1.8} />
                   <span className="flex-1">{label}</span>
-                  {badge && badges[badge] > 0 && <span className="num rounded-full bg-gold px-1.5 text-[11px] font-semibold text-ink">{badges[badge]}</span>}
+                  {badge && badges[badge] > 0 && <span className="num rounded-full bg-lime px-1.5 text-[11px] font-semibold text-forest">{badges[badge]}</span>}
                 </NavLink>
               ))}
             </div>
@@ -62,7 +62,7 @@ function Shell() {
         </div>
         <div className="border-t border-white/10 px-6 py-4 text-[11.5px] leading-relaxed text-white/45">
           {data?.sync.folder ? <>Watching Drive · every {data.sync.interval}s</> : <>No Drive folder connected</>}
-          {data && !data.has_key && <div className="mt-1 text-gold">No API key set: browsing works, ingesting and Ask don't.</div>}
+          {data && !data.has_key && <div className="mt-1 text-lime">No API key set: browsing works, ingesting and Ask don't.</div>}
         </div>
       </nav>
       <main className="h-full flex-1 overflow-y-auto">

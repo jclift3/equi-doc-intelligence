@@ -24,8 +24,8 @@ export default function Review() {
               <div className="grid grid-cols-5 gap-0">
                 <div className="col-span-3 border-r border-line p-5">
                   <div className="text-[12.5px] text-muted">{f.fund}{f.share_class ? ` · ${f.share_class}` : ""} · {f.metric_label} · {f.period}</div>
-                  <div className="num mt-1 font-display text-[30px] font-[520] leading-none">{f.display}</div>
-                  <blockquote className="mt-3 rounded-xl border-l-[3px] border-gold bg-gold-soft/50 px-4 py-2.5 font-mono text-[12.5px] leading-relaxed">{f.quote}</blockquote>
+                  <div className="num mt-1 font-display text-[30px] font-light leading-none">{f.display}</div>
+                  <blockquote className="mt-3 rounded-xl border-l-[3px] border-tan bg-paper px-4 py-2.5 font-mono text-[12.5px] leading-relaxed">{f.quote}</blockquote>
                   <button className="mt-2 text-[12px] text-muted underline hover:text-ink" onClick={() => setFact(f.id)}>{f.document}, page {f.page} · see it on the page</button>
                 </div>
                 <div className="col-span-2 flex flex-col justify-between gap-4 p-5">

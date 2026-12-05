@@ -7,8 +7,8 @@ export function Page({ title, kicker, sub, actions, children }: { title: string;
     <div className="mx-auto max-w-[1280px] px-10 pb-20 pt-9 rise">
       <div className="mb-7 flex items-end justify-between gap-6">
         <div>
-          {kicker && <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold">{kicker}</div>}
-          <h1 className="text-[34px] font-[560] leading-tight">{title}</h1>
+          {kicker && <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-gold">{kicker}</div>}
+          <h1 className="text-[44px] font-light leading-[1.1]">{title}</h1>
           {sub && <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-muted">{sub}</p>}
         </div>
         {actions}
@@ -20,10 +20,10 @@ export function Page({ title, kicker, sub, actions, children }: { title: string;
 
 export function Card({ title, right, children, className, pad = true }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={cls("rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(12,27,42,0.04)]", className)}>
+    <section className={cls("rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(40,77,60,0.04)]", className)}>
       {(title || right) && (
         <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
-          <h3 className="text-[13px] font-semibold tracking-wide text-ink">{title}</h3>
+          <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">{title}</h3>
           <div className="text-[12px] text-muted">{right}</div>
         </header>
       )}
@@ -36,7 +36,7 @@ export function Stat({ label, value, note, tone }: { label: string; value: React
   return (
     <div className="rounded-2xl border border-line bg-card px-5 py-4">
       <div className="text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted">{label}</div>
-      <div className="num mt-1.5 font-display text-[30px] font-[520] leading-none">{value}</div>
+      <div className="num mt-1.5 font-display text-[34px] font-light leading-none">{value}</div>
       {note && <div className={cls("mt-2 text-[12px]", tone === "down" ? "text-down" : tone === "up" ? "text-up" : tone === "warn" ? "text-warn" : "text-muted")}>{note}</div>}
     </div>
   );
@@ -55,7 +55,7 @@ export const statusTone = (s: string) =>
   s === "processed" || s === "accepted" ? "ok" : s === "needs_review" ? "warn" : s === "failed" || s === "rejected" ? "error" : "info";
 
 export function Button({ children, onClick, kind = "ghost", disabled, small }: { children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost" | "danger"; disabled?: boolean; small?: boolean }) {
-  const k = kind === "primary" ? "bg-ink text-white hover:bg-ink-2 border-ink" : kind === "danger" ? "border-line text-down hover:bg-down-soft" : "border-line bg-card text-ink hover:bg-[#f1eee6]";
+  const k = kind === "primary" ? "bg-lime text-forest hover:brightness-95 border-lime uppercase tracking-wide font-semibold" : kind === "danger" ? "border-line text-down hover:bg-down-soft" : "border-line bg-card text-ink hover:bg-[#f1eee6]";
   return (
     <button disabled={disabled} onClick={onClick}
       className={cls("inline-flex items-center gap-1.5 rounded-lg border font-medium transition disabled:opacity-40", small ? "px-2.5 py-1 text-[12px]" : "px-3.5 py-2 text-[13px]", k)}>
@@ -90,10 +90,10 @@ export function Spark({ values, span }: { values: number[]; span: number }) {
   const w = 7, gap = 2, h = 26, mid = h / 2;
   return (
     <svg width={values.length * (w + gap)} height={h} aria-hidden>
-      <line x1={0} x2={values.length * (w + gap)} y1={mid} y2={mid} stroke="#e6e2d8" />
+      <line x1={0} x2={values.length * (w + gap)} y1={mid} y2={mid} stroke="#e4e0d5" />
       {values.map((v, i) => {
         const len = Math.max(1, (Math.abs(v) / span) * (mid - 1));
-        return <rect key={i} x={i * (w + gap)} y={v >= 0 ? mid - len : mid} width={w} height={len} rx={1.5} fill={v >= 0 ? "#1f7a52" : "#b93a32"} opacity={v === 0 ? 0.25 : 0.9} />;
+        return <rect key={i} x={i * (w + gap)} y={v >= 0 ? mid - len : mid} width={w} height={len} rx={1.5} fill={v >= 0 ? "#2f7d5b" : "#b93a32"} opacity={v === 0 ? 0.25 : 0.9} />;
       })}
     </svg>
   );
@@ -119,7 +119,7 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
           <div className="space-y-5 p-6">
             <div>
               <div className="text-[13px] text-muted">{f.fund}{f.share_class ? ` · ${f.share_class}` : ""} · {f.metric_label} · {f.period}</div>
-              <div className="num mt-1 font-display text-[40px] font-[520] leading-none">{f.display}</div>
+              <div className="num mt-1 font-display text-[40px] font-light leading-none">{f.display}</div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 <Badge tone={statusTone(f.status)}>{f.status.replace("_", " ")}</Badge>
                 {f.estimate && <Badge tone="warn">estimate</Badge>}
@@ -129,7 +129,7 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
             </div>
             <div>
               <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Verbatim quote · {f.document}, {f.document.endsWith(".csv") ? "row" : "page"} {f.page}</div>
-              <blockquote className="rounded-xl border-l-[3px] border-gold bg-gold-soft/50 px-4 py-3 font-mono text-[12.5px] leading-relaxed">{f.quote}</blockquote>
+              <blockquote className="rounded-xl border-l-[3px] border-tan bg-paper px-4 py-3 font-mono text-[12.5px] leading-relaxed">{f.quote}</blockquote>
             </div>
             {f.has_page_image && (
               <div>

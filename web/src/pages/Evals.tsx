@@ -17,7 +17,7 @@ export default function Evals() {
   const causes: Record<string, number> = {};
   d.improvements.forEach((i: any) => (causes[i.cause] = (causes[i.cause] ?? 0) + 1));
   const inPrompt = (causes["prompt contract"] ?? 0);
-  const axis = { fontSize: 11, fill: "#6b7280" };
+  const axis = { fontSize: 11, fill: "#6a6a66" };
   return (
     <Page kicker="Engineering" title="Evals"
       sub="Every eval run is committed as a report and this page is read straight from those reports. The corpus has a known right answer for every value, so each run says what was found, what was wrong, what went to a person and what it cost. When a run exposes a failure, the root cause, the fix and the guard against it are logged.">
@@ -34,13 +34,13 @@ export default function Evals() {
           <ResponsiveContainer width="100%" height={290}>
             <LineChart data={series} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
               <CartesianGrid stroke="#eeeae0" vertical={false} />
-              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e6e2d8" }} interval={0} angle={-25} textAnchor="end" height={54} />
+              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} interval={0} angle={-25} textAnchor="end" height={54} />
               <YAxis domain={[75, 100]} tick={axis} tickLine={false} axisLine={false} unit="%" />
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e6e2d8", fontSize: 12 }} />
+              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12 }} />
               <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
-              <Line name="Values found" dataKey="found" stroke="#0c1b2a" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
-              <Line name="Questions right" dataKey="questions" stroke="#b8893a" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
-              <Line name="Handled without a person" dataKey="unattended" stroke="#1f7a52" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+              <Line name="Values found" dataKey="found" stroke="#284d3c" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+              <Line name="Questions right" dataKey="questions" stroke="#d8ab42" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+              <Line name="Handled without a person" dataKey="unattended" stroke="#2f7d5b" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
           <p className="mt-2 text-[12px] leading-relaxed text-muted">Each dip is the eval set getting harder or a change being caught: run 4 added the hard tier, run 9 added fund terms, run 11 added alerts. Each was fixed before the next run.</p>
@@ -49,10 +49,10 @@ export default function Evals() {
           <ResponsiveContainer width="100%" height={290}>
             <BarChart data={series} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
               <CartesianGrid stroke="#eeeae0" vertical={false} />
-              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e6e2d8" }} interval={0} angle={-25} textAnchor="end" height={54} />
+              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} interval={0} angle={-25} textAnchor="end" height={54} />
               <YAxis tick={axis} tickLine={false} axisLine={false} />
-              <Tooltip cursor={{ fill: "#f5f3ee" }} contentStyle={{ borderRadius: 12, border: "1px solid #e6e2d8", fontSize: 12 }} />
-              <Bar name="Values" dataKey="values" fill="#15293d" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Tooltip cursor={{ fill: "#f5f4ef" }} contentStyle={{ borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12 }} />
+              <Bar name="Values" dataKey="values" fill="#315d4a" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
           <p className="mt-2 text-[12px] leading-relaxed text-muted">Harder documents were added as the easy ones were solved: sibling funds, a fiscal-year decoy, scans, a note that instructs its AI reader.</p>
