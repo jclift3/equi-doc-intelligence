@@ -20,7 +20,7 @@ export default function Overview() {
         <Stat label="Accepted values" value={c.accepted.toLocaleString()} />
         <Stat label="Needs review" value={c.review} note={c.review ? <Link to="/review" className="underline">Open the queue</Link> : "Queue is empty"} tone={c.review ? "warn" : undefined} />
         <Stat label="Open alerts" value={d.alert_count} note={d.high_alerts ? `${d.high_alerts} high severity` : "None severe"} tone={d.high_alerts ? "down" : undefined} />
-        <Stat label="Model spend" value={usd(c.cost_usd)} note={d.runs.runs ? `${d.runs.runs} runs traced` : undefined} />
+        <Stat label="Model spend" value={usd(c.cost_usd)} note={d.runs.runs ? `${d.runs.runs} run${d.runs.runs === 1 ? "" : "s"} traced` : undefined} />
       </div>
 
       {c.documents === 0 ? (

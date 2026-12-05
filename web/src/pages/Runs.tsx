@@ -59,7 +59,7 @@ export default function Runs() {
             <Stat label="Clean" value={s.ok} />
             <Stat label="Recovered" value={s.recovered} note="Retry, fallback or tool error, handled" tone={s.recovered ? "warn" : undefined} />
             <Stat label="Failed" value={s.failed} tone={s.failed ? "down" : undefined} note={s.failed ? "Trace kept, data rolled back" : undefined} />
-            <Stat label="Latency p50 / p95" value={<span className="text-[21px] leading-[30px]">{secs(s.p50_ms)} / {secs(s.p95_ms)}</span>} />
+            <Stat label="Latency p50 / p95" value={<span className="text-[18px] leading-[30px]">{secs(s.p50_ms)} / {secs(s.p95_ms)}</span>} />
             <Stat label="Model spend" value={usd(s.cost_usd)} note={`${s.llm_calls} calls · ${s.retries} retries`} />
           </div>
           {d.errors.length > 0 && (
@@ -71,8 +71,8 @@ export default function Runs() {
               </Table>
             </Card>
           )}
-          <div className="mt-5 grid grid-cols-5 gap-5">
-            <Card className="col-span-3" title="Runs" pad={false}
+          <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-5">
+            <Card className="xl:col-span-3" title="Runs" pad={false}
               right={<span className="flex gap-1">{[["", "All"], ["ingest", "Documents"], ["ask", "Questions"], ["recovered", "Recovered"], ["failed", "Failed"]].map(([k, l]) => (
                 <button key={k} onClick={() => setKind(k)} className={cls("rounded-full px-2.5 py-0.5", kind === k ? "bg-ink text-white" : "hover:text-ink")}>{l}</button>))}</span>}>
               <div className="max-h-[640px] overflow-y-auto">
@@ -90,7 +90,7 @@ export default function Runs() {
                 </Table>
               </div>
             </Card>
-            <Card className="col-span-2" title={run ? <span className="flex items-center gap-2"><Badge tone={run.outcome}>{run.outcome}</Badge><span className="truncate">{run.kind === "ask" ? "Question" : "Document"}</span></span> : "Trace"}
+            <Card className="xl:col-span-2" title={run ? <span className="flex items-center gap-2"><Badge tone={run.outcome}>{run.outcome}</Badge><span className="truncate">{run.kind === "ask" ? "Question" : "Document"}</span></span> : "Trace"}
               right={run && <span className="font-mono">{run.trace_id}</span>}>
               {run && <div className="mb-4 text-[13px] font-medium leading-snug">{run.label}</div>}
               {active && <Trace key={active} id={active} />}

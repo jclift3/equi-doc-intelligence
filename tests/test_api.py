@@ -64,3 +64,18 @@ def test_overview_survives_funds_with_no_strategy_or_currency_on_file(client, co
             s.delete(f)
     r = client.get("/api/overview")
     assert r.status_code == 200 and all(f["strategy"] == "" for f in r.json()["funds"])
+
+
+def test_a_share_class_that_repeats_the_fund_level_returns_is_shown_once():
+    import pandas as pd
+
+    from docintel.views import glance_frame
+
+    def row(sc, m, v):
+        return {"fund": "Halcyon", "fund_id": 1, "strategy": None, "share_class": sc, "metric": "monthly_return",
+                "period_end": pd.Period(m, "M").end_time.date(), "value": v, "text_value": None, "currency": None}
+
+    cur = pd.DataFrame([row("", "2026-09", 0.02), row("", "2026-10", 0.0136), row("Class A", "2026-10", 0.0136),
+                        row("Class I", "2026-09", 0.021), row("Class I", "2026-10", 0.014)])
+    glance, _ = glance_frame(cur)
+    assert sorted(glance["Fund"]) == ["Halcyon", "Halcyon (Class I)"]

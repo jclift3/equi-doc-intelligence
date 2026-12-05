@@ -9,6 +9,11 @@ from sqlalchemy import select
 from .db import TraceEvent, session_scope
 
 
+def _nested(e: TraceEvent, events: list[TraceEvent]) -> bool:
+    """A model call made inside a pipeline step is already counted in that step's time."""
+    return e.name.startswith("llm.") and events[0].kind == "ingest"
+
+
 def _summarise(events: list[TraceEvent]) -> dict:
     first = events[0]
     llm = [e for e in events if e.name.startswith("llm.")]
@@ -21,7 +26,7 @@ def _summarise(events: list[TraceEvent]) -> dict:
     return {
         "trace_id": first.trace_id, "kind": first.kind, "label": first.label, "document_id": first.document_id,
         "at": first.at, "outcome": outcome, "steps": len(events),
-        "duration_ms": sum(e.duration_ms or 0 for e in spans) or sum(e.duration_ms or 0 for e in llm),
+        "duration_ms": (first.detail or {}).get("wall_ms") or sum(e.duration_ms or 0 for e in spans + llm if not _nested(e, events)),
         "llm_calls": sum(e.status == "ok" for e in llm),
         "retries": sum(e.status == "retry" for e in events),
         "errors": len(errors),

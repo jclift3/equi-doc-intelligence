@@ -18,6 +18,14 @@ def glance_frame(cur: pd.DataFrame) -> tuple[pd.DataFrame, object]:
     latest = r["month"].max()
     strategy = cur[cur["metric"] == "strategy"].drop_duplicates("fund").set_index("fund")["text_value"]
     aum = cur[cur["metric"] == "fund_aum"].sort_values("period_end").drop_duplicates("fund", keep="last").set_index("fund")
+    # A share class whose returns equal the fund-level series on every month they share is the same
+    # track record reported twice (one document names the class, another does not): show it once.
+    for fund, g in r.groupby("fund"):
+        whole = g[g["share_class"].fillna("") == ""].set_index("month")["value"]
+        for sc, c in g[g["share_class"].fillna("") != ""].groupby("share_class"):
+            both = c.set_index("month")["value"].to_frame("c").join(whole.rename("w"), how="inner")
+            if len(both) and len(both) == len(c) and ((both["c"] - both["w"]).abs() < 1e-9).all():
+                r = r[~((r["fund"] == fund) & (r["share_class"] == sc))]
     rows = []
     for label, g in r.groupby("label"):
         s = g.set_index("month")["value"].sort_index()

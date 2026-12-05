@@ -810,6 +810,7 @@ def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> 
     from . import trace as tr
 
     with tr.start("ask", question) as t:
+        t.event("question", chars=len(question))
         try:
             ans = _ask(question, max_steps, include_unreviewed, t)
         except Exception as e:

@@ -34,6 +34,7 @@ class Trace:
         self.id = uuid.uuid4().hex[:12]
         self.kind, self.label, self.document_id, self.persist = kind, label, document_id, persist
         self.events: list[Span] = []
+        self._t0 = time.perf_counter()
 
     @contextmanager
     def span(self, name: str, **detail) -> Iterator[Span]:
@@ -55,6 +56,7 @@ class Trace:
     def save(self) -> None:
         if not self.persist or not self.events:
             return
+        self.events[0].detail.setdefault("wall_ms", int((time.perf_counter() - self._t0) * 1000))  # the whole run, start to finish
         from .db import TraceEvent, session_scope
 
         try:

@@ -218,3 +218,22 @@ def test_an_agent_that_never_stops_calling_tools_is_cut_off_at_the_step_limit(db
     assert "step limit" in ans.text
     names = [(n, s) for n, s, _ in ask_events()]
     assert names.count(("llm.chat", "ok")) == 3 and ("step_limit", "error") in names
+
+
+def test_a_runs_duration_is_wall_clock_time_not_the_sum_of_some_steps(db, monkeypatch):
+    import time
+
+    from docintel import observe, query
+
+    class Slow(ScriptedChat):
+        def chat(self, **kw):
+            time.sleep(0.06)
+            return super().chat(**kw)
+
+    llm.set_client(Slow("list_funds"))
+    try:
+        query.ask("Which funds do we have?")
+    finally:
+        llm.set_client(None)
+    run = observe.runs(10, "ask")[0]
+    assert run["duration_ms"] >= 120 and run["llm_calls"] == 2
