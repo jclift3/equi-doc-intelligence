@@ -651,6 +651,71 @@ def page_connect() -> None:
         st.success(f"Ingested {len(r.ingested)} documents.")
 
 
+def page_runs() -> None:
+    from docintel import observe
+
+    st.title("Runs")
+    st.caption("Every document processed and every question asked leaves a trace: each step, each model call and "
+               "retry, what the checks decided, and what it cost. A run that fails still keeps its trace, because "
+               "traces are written separately from the data the run rolls back.")
+    rs = observe.runs(500)
+    if not rs:
+        st.info("No runs traced yet. Process a document or ask a question.")
+        return
+    sm = observe.summary(rs)
+    cols = st.columns(6)
+    cols[0].metric("Runs", sm["runs"])
+    cols[1].metric("Clean", sm["ok"])
+    cols[2].metric("Recovered", sm["recovered"], help="Something went wrong on the way (a retry, a fallback, a tool "
+                   "error) and the harness dealt with it.")
+    cols[3].metric("Failed", sm["failed"])
+    cols[4].metric("Latency p50 / p95", f"{sm['p50_ms'] / 1000:.1f}s / {sm['p95_ms'] / 1000:.1f}s")
+    cols[5].metric("Model spend", f"${sm['cost_usd']:.2f}", f"{sm['llm_calls']} calls, {sm['retries']} retries", delta_color="off")
+
+    broken = observe.error_breakdown(rs)
+    if broken:
+        with st.expander(f"Where things went wrong ({sum(b['count'] for b in broken)} events)", expanded=sm["failed"] > 0):
+            st.dataframe(pd.DataFrame(broken), hide_index=True, width="stretch")
+
+    c1, c2 = st.columns([1, 3])
+    kind = c1.selectbox("Kind", ["all", "ingest", "ask"], format_func={"all": "All", "ingest": "Documents", "ask": "Questions"}.get)
+    outcome = c2.multiselect("Outcome", ["ok", "recovered", "failed"])
+    shown = [r for r in rs if (kind == "all" or r["kind"] == kind) and (not outcome or r["outcome"] in outcome)]
+    icon = {"ok": "✅", "recovered": "🟡", "failed": "❌"}
+    table = pd.DataFrame([{
+        "": icon[r["outcome"]], "Kind": "document" if r["kind"] == "ingest" else "question", "Run": r["label"],
+        "When": r["at"], "Seconds": r["duration_ms"] / 1000, "Model calls": r["llm_calls"], "Retries": r["retries"],
+        "Tokens": r["input_tokens"] + r["output_tokens"], "Cost": r["cost_usd"], "Problem": r["error"] or ""} for r in shown])
+    st.caption("Select a run to see its trace.")
+    ev = st.dataframe(table, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
+                      column_config={"Run": st.column_config.TextColumn(width="large"),
+                                     "When": st.column_config.DatetimeColumn(format="MMM D, HH:mm:ss"),
+                                     "Seconds": st.column_config.NumberColumn(format="%.1f"),
+                                     "Cost": st.column_config.NumberColumn(format="$%.4f")})
+    rows = ev.selection.rows if ev and ev.selection else []
+    if not rows and shown:
+        rows = [next((i for i, r in enumerate(shown) if r["outcome"] != "ok"), 0)]
+    if rows:
+        r = shown[rows[0]]
+        with st.container(border=True):
+            st.markdown(f"{icon[r['outcome']]} **{r['label']}** · trace `{r['trace_id']}`")
+            mark = {"ok": "🟢", "error": "🔴", "retry": "🟠", "info": "⚪"}
+            for e in observe.run_events(r["trace_id"]):
+                d = dict(e["detail"])
+                head = f"{mark[e['status']]} `{e['step']}`"
+                if e["duration_ms"] is not None:
+                    head += f" · {e['duration_ms'] / 1000:.2f}s"
+                if "model" in d:
+                    head += f" · {d.pop('model')}"
+                if "cost_usd" in d:
+                    head += f" · {d.pop('input_tokens', 0):,} in / {d.pop('output_tokens', 0):,} out · ${d.pop('cost_usd'):.4f}"
+                line = " · ".join(f"{k.replace('_', ' ')}: {v}" for k, v in d.items() if k not in ("input", "text"))
+                indent = "&nbsp;" * 6 if e["step"].startswith(("llm.", "tool.")) else ""
+                st.markdown(indent + head + (f"  \n{indent}<small>{line}</small>" if line else ""), unsafe_allow_html=True)
+                if "text" in d:
+                    st.caption(d["text"])
+
+
 PAGES = {
     "Overview": page_overview,
     "Data": page_data,
@@ -659,6 +724,7 @@ PAGES = {
     "Ask": page_ask,
     "Documents": page_documents,
     "Review queue": page_review,
+    "Runs": page_runs,
     "Connect": page_connect,
 }
 with st.sidebar:

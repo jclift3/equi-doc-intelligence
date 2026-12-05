@@ -1,0 +1,91 @@
+"""Run traces: what the harness did for one document or one question, step by step.
+
+A trace is a list of timed events (parse, each model call and retry, checks, escalation, each tool
+call). Events are buffered in memory and written in their own transaction when the run ends, so a
+run that fails and rolls back its data still leaves the record of why it failed.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import Iterator
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Span:
+    name: str
+    status: str = "ok"  # ok | error | retry | info
+    detail: dict = field(default_factory=dict)
+    duration_ms: int | None = None
+
+    def set(self, **detail) -> None:
+        self.detail.update(detail)
+
+
+class Trace:
+    def __init__(self, kind: str, label: str, document_id: int | None = None, persist: bool = True) -> None:
+        self.id = uuid.uuid4().hex[:12]
+        self.kind, self.label, self.document_id, self.persist = kind, label, document_id, persist
+        self.events: list[Span] = []
+
+    @contextmanager
+    def span(self, name: str, **detail) -> Iterator[Span]:
+        sp = Span(name, detail=dict(detail))
+        self.events.append(sp)
+        t0 = time.perf_counter()
+        try:
+            yield sp
+        except Exception as e:
+            sp.status = "error"
+            sp.detail.setdefault("error", f"{type(e).__name__}: {e}"[:500])
+            raise
+        finally:
+            sp.duration_ms = int((time.perf_counter() - t0) * 1000)
+
+    def event(self, name: str, status: str = "info", duration_ms: int | None = None, **detail) -> None:
+        self.events.append(Span(name, status, dict(detail), duration_ms))
+
+    def save(self) -> None:
+        if not self.persist or not self.events:
+            return
+        from .db import TraceEvent, session_scope
+
+        try:
+            with session_scope() as s:
+                for i, e in enumerate(self.events):
+                    s.add(TraceEvent(trace_id=self.id, kind=self.kind, label=self.label[:512], document_id=self.document_id,
+                                     seq=i, name=e.name, status=e.status, duration_ms=e.duration_ms, detail=_jsonable(e.detail)))
+        except Exception:  # observability must never take the pipeline down
+            log.exception("could not save trace %s", self.id)
+
+
+def _jsonable(x):
+    import json
+
+    return json.loads(json.dumps(x, default=str))
+
+
+_current: ContextVar[Trace | None] = ContextVar("docintel_trace", default=None)
+
+
+def current() -> Trace:
+    """The trace of the run in progress, or a throwaway one when nothing is being traced."""
+    return _current.get() or Trace("none", "", persist=False)
+
+
+@contextmanager
+def start(kind: str, label: str, document_id: int | None = None) -> Iterator[Trace]:
+    t = Trace(kind, label, document_id)
+    token = _current.set(t)
+    try:
+        yield t
+    finally:
+        _current.reset(token)
+        t.save()

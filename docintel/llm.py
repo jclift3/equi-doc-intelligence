@@ -28,6 +28,70 @@ class LLMError(RuntimeError):
     pass
 
 
+class TransientLLMError(LLMError):
+    """Worth trying again: a timeout, a dropped connection, a rate limit, an overloaded or failing server."""
+
+
+class ModelOutputError(LLMError):
+    """The call worked but the answer is unusable: cut off, unparsable or declined. Not worth repeating as is."""
+
+
+MAX_ATTEMPTS = 3
+BACKOFF_SECONDS = 1.5  # doubled each attempt, plus jitter
+_sleep = time.sleep  # replaced in tests
+
+
+def is_transient(e: Exception) -> bool:
+    if isinstance(e, TransientLLMError):
+        return True
+    if isinstance(e, (anthropic.APIConnectionError, anthropic.RateLimitError, anthropic.InternalServerError)):
+        return True  # APITimeoutError is an APIConnectionError
+    return isinstance(e, anthropic.APIStatusError) and (e.status_code in (408, 409, 429) or e.status_code >= 500)
+
+
+def _call(kind: str, model: str, fn):
+    """One model call with bounded retries. Every attempt, successful or not, lands in the run trace.
+
+    Transient failures back off and retry; anything else (bad request, bad key, a refusal, output that
+    does not parse) fails at once, because repeating it would only repeat the answer.
+    """
+    import random
+
+    from . import trace
+
+    t = trace.current()
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        t0 = time.perf_counter()
+        try:
+            out, stats = fn()
+        except Exception as e:
+            ms = int((time.perf_counter() - t0) * 1000)
+            err = f"{type(e).__name__}: {e}"[:300]
+            if is_transient(e) and attempt < MAX_ATTEMPTS:
+                wait = BACKOFF_SECONDS * 2 ** (attempt - 1) * (1 + random.random() / 4)
+                t.event(f"llm.{kind}", "retry", ms, model=model, attempt=attempt, error=err, retry_in_s=round(wait, 1))
+                _sleep(wait)
+                continue
+            t.event(f"llm.{kind}", "error", ms, model=model, attempt=attempt, error=err, transient=is_transient(e))
+            if isinstance(e, LLMError) and not is_transient(e):
+                raise
+            raise (TransientLLMError if is_transient(e) else LLMError)(
+                f"{model} failed after {attempt} attempt{'s' if attempt > 1 else ''}: {err}") from e
+        t.event(f"llm.{kind}", "ok", stats.latency_ms, model=model, attempt=attempt, input_tokens=stats.input_tokens,
+                output_tokens=stats.output_tokens, cost_usd=round(stats.cost_usd, 5))
+        return out, stats
+
+
+def parse(**kw):
+    """Structured output from the configured client, with retries and tracing."""
+    return _call("parse", kw["model"], lambda: get_client().parse(**kw))
+
+
+def chat(**kw):
+    """One turn of a tool-using conversation, with retries and tracing."""
+    return _call("chat", kw["model"], lambda: get_client().chat(**kw))
+
+
 @dataclass
 class CallStats:
     model: str
@@ -53,7 +117,7 @@ class LLMClient(Protocol):
 
 class AnthropicLLM:
     def __init__(self) -> None:
-        self._client = anthropic.Anthropic()
+        self._client = anthropic.Anthropic(max_retries=0, timeout=300)  # retries are ours, so they are logged
 
     def parse(self, *, model, system, content, output, effort="medium"):
         t0 = time.perf_counter()
@@ -67,11 +131,11 @@ class AnthropicLLM:
         )
         stats = _stats(model, resp, t0)
         if resp.stop_reason == "refusal":
-            raise LLMError(f"{model} declined the request")
+            raise ModelOutputError(f"{model} declined the request")
         if resp.stop_reason == "max_tokens":
-            raise LLMError(f"{model} hit max_tokens before finishing the extraction")
+            raise ModelOutputError(f"{model} hit max_tokens before finishing the extraction")
         if resp.parsed_output is None:
-            raise LLMError(f"{model} returned no parsable output")
+            raise ModelOutputError(f"{model} returned no parsable output")
         return resp.parsed_output, stats
 
     def chat(self, *, model, system, messages, tools, effort="low"):
@@ -85,7 +149,7 @@ class AnthropicLLM:
             output_config={"effort": effort},
         )
         if resp.stop_reason == "refusal":
-            raise LLMError(f"{model} declined the request")
+            raise ModelOutputError(f"{model} declined the request")
         return resp, _stats(model, resp, t0)
 
 

@@ -55,6 +55,7 @@ class Document(Base):
     text: Mapped[str | None] = mapped_column(Text)  # page-delimited plain text, for grounding + search
     error: Mapped[str | None] = mapped_column(Text)
     raw_bytes_path: Mapped[str | None] = mapped_column(String(1024))
+    attempts: Mapped[int | None] = mapped_column(Integer)  # processing attempts, for bounded automatic retry
 
     facts: Mapped[list["Fact"]] = relationship(back_populates="document", cascade="all, delete-orphan")
     runs: Mapped[list["ExtractionRun"]] = relationship(back_populates="document", cascade="all, delete-orphan")
@@ -79,6 +80,24 @@ class ExtractionRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
 
     document: Mapped[Document] = relationship(back_populates="runs")
+
+
+class TraceEvent(Base):
+    """One step of one run (a document's ingestion or a question), kept even when the run fails."""
+
+    __tablename__ = "trace_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trace_id: Mapped[str] = mapped_column(String(16), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # ingest | ask
+    label: Mapped[str] = mapped_column(String(512))  # document name or the question
+    document_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))  # ok | error | retry | info
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[dict | None] = mapped_column(JSON)
 
 
 class Fund(Base):

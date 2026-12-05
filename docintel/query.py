@@ -20,7 +20,6 @@ from sqlalchemy import select
 from . import analytics as an
 from .config import settings
 from .db import Document, Fact, Fund, session_scope
-from .llm import get_client
 from .normalize import alias_key, format_value, month_end, names_match, parse_period
 from .schemas import METRICS, TERMS, MetricKind, PeriodType
 
@@ -807,6 +806,23 @@ class Answer:
 
 
 def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> Answer:
+    """Answer a question with typed tools. The whole exchange is traced: every model turn and tool call."""
+    from . import trace as tr
+
+    with tr.start("ask", question) as t:
+        try:
+            ans = _ask(question, max_steps, include_unreviewed, t)
+        except Exception as e:
+            t.event("answer", "error", error=f"{type(e).__name__}: {e}"[:300])
+            raise
+        t.event("answer", "ok", chars=len(ans.text), sources=len(ans.fact_ids), cost_usd=round(ans.cost_usd, 5),
+                text=ans.text[:600])
+        return ans
+
+
+def _ask(question: str, max_steps: int, include_unreviewed: bool, t) -> Answer:
+    from .llm import chat
+
     df = facts_frame(include_unreviewed)
     latest = max(df["period_end"]).isoformat() if not df.empty else "no data yet"
     system = ASK_SYSTEM.format(today=date.today().isoformat(), latest=latest)
@@ -815,10 +831,9 @@ def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> 
     cited: list[int] = []
     derived: list[int] = []
     cost = 0.0
-    client = get_client()
 
     for _ in range(max_steps):
-        resp, stats = client.chat(model=settings.models.answer, system=system, messages=messages, tools=TOOL_SPECS)
+        resp, stats = chat(model=settings.models.answer, system=system, messages=messages, tools=TOOL_SPECS)
         cost += stats.cost_usd
         messages.append({"role": "assistant", "content": resp.content})
         tool_uses = [b for b in resp.content if b.type == "tool_use"]
@@ -832,20 +847,28 @@ def ask(question: str, max_steps: int = 6, include_unreviewed: bool = False) -> 
         results = []
         for tu in tool_uses:
             fn = TOOLS.get(tu.name)
-            try:
-                args = dict(tu.input or {})
-                if tu.name != "search_documents":
-                    args["include_unreviewed"] = include_unreviewed
-                if tu.name == "list_funds":
-                    args = {"include_unreviewed": include_unreviewed}
-                result = fn(**args) if fn else ToolResult({"error": f"unknown tool {tu.name}"})
-                is_error = "error" in result.data
-            except TypeError as e:
-                result, is_error = ToolResult({"error": f"bad arguments: {e}"}), True
+            with t.span(f"tool.{tu.name}", input=tu.input) as sp:
+                try:
+                    args = dict(tu.input or {})
+                    if tu.name != "search_documents":
+                        args["include_unreviewed"] = include_unreviewed
+                    if tu.name == "list_funds":
+                        args = {"include_unreviewed": include_unreviewed}
+                    result = fn(**args) if fn else ToolResult({"error": f"unknown tool {tu.name}"})
+                    is_error = "error" in result.data
+                except TypeError as e:
+                    result, is_error = ToolResult({"error": f"bad arguments: {e}"}), True
+                except Exception as e:  # a tool that breaks is reported to the model, which can try another route
+                    result, is_error = ToolResult({"error": f"tool failed: {type(e).__name__}: {e}"}), True
+                if is_error:
+                    sp.status = "error"
+                    sp.set(error=str(result.data.get("error"))[:300])
+                sp.set(fact_ids=len(result.fact_ids), output_chars=len(json.dumps(result.data, default=str)))
             (derived if tu.name in DERIVED_TOOLS else cited).extend(result.fact_ids)
             trace.append({"tool": tu.name, "input": tu.input, "output": result.data, "fact_ids": result.fact_ids})
             results.append(
                 {"type": "tool_result", "tool_use_id": tu.id, "content": json.dumps(result.data, default=str), "is_error": is_error}
             )
         messages.append({"role": "user", "content": results})
+    t.event("step_limit", "error", max_steps=max_steps)
     return Answer("I could not finish answering within the step limit.", list(dict.fromkeys(cited)), trace, cost)

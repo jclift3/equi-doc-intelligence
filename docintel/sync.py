@@ -27,11 +27,15 @@ class SyncReport:
     seen: int = 0
     ingested: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
+    recovered: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
 
 def sync_once(connector) -> SyncReport:
+    from .pipeline import recover
+
     report = SyncReport()
+    report.recovered = recover()  # interrupted or transiently failed documents from an earlier run
     files = list(connector.list_files())  # a listing error raises here, before anything is retired
     for f in files:
         report.seen += 1

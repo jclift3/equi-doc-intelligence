@@ -14,7 +14,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .llm import CallStats, get_client
+from .llm import CallStats
+from .llm import parse as llm_parse
 from .grids import Grid, find_grids, grid_candidates
 from .normalize import parse_number, parse_period, to_canonical
 from .parsing import ParsedDocument
@@ -127,14 +128,14 @@ def classify(parsed: ParsedDocument, raw: bytes, name: str, model: str) -> tuple
     content = _content_for(parsed, raw, name)
     if parsed.has_text_layer:  # the first few thousand characters are plenty to classify
         content = [{"type": "text", "text": f"File name: {name}\n\n{parsed.full_text[:6000]}"}]
-    out, stats = get_client().parse(
+    out, stats = llm_parse(
         model=model, system=CLASSIFY_SYSTEM, content=content, output=DocumentClassification, effort="low"
     )
     return out, LLMStep("classify", model, stats, out.model_dump())
 
 
 def extract(parsed: ParsedDocument, raw: bytes, name: str, model: str, step: str = "extract") -> tuple[DocumentExtraction, LLMStep]:
-    out, stats = get_client().parse(
+    out, stats = llm_parse(
         model=model,
         system=EXTRACT_SYSTEM,
         content=_content_for(parsed, raw, name, find_grids(parsed)),
@@ -215,7 +216,7 @@ def map_csv(df: pd.DataFrame, name: str, model: str) -> tuple[CsvMapping, LLMSte
             "text": f"File name: {name}\nColumns: {list(df.columns)}\nRows: {len(df)}\n\nFirst rows:\n{sample}",
         }
     ]
-    out, stats = get_client().parse(model=model, system=CSV_SYSTEM, content=content, output=CsvMapping, effort="low")
+    out, stats = llm_parse(model=model, system=CSV_SYSTEM, content=content, output=CsvMapping, effort="low")
     return out, LLMStep("csv_mapping", model, stats, out.model_dump())
 
 
