@@ -79,3 +79,19 @@ def test_a_share_class_that_repeats_the_fund_level_returns_is_shown_once():
                         row("Class I", "2026-09", 0.021), row("Class I", "2026-10", 0.014)])
     glance, _ = glance_frame(cur)
     assert sorted(glance["Fund"]) == ["Halcyon", "Halcyon (Class I)"]
+
+
+def test_a_class_with_extra_months_is_folded_into_the_fund_row_when_shared_months_agree():
+    import pandas as pd
+
+    from docintel.views import glance_frame
+
+    def row(sc, m, v):
+        return {"fund": "Northbrook", "fund_id": 1, "strategy": None, "share_class": sc, "metric": "monthly_return",
+                "period_end": pd.Period(m, "M").end_time.date(), "value": v, "text_value": None, "currency": None}
+
+    cur = pd.DataFrame([row("", "2026-09", 0.01), row("", "2026-10", 0.0234), row("Class A USD", "2026-08", 0.004),
+                        row("Class A USD", "2026-10", 0.0234)])
+    glance, _ = glance_frame(cur)
+    assert list(glance["Fund"]) == ["Northbrook"]
+    assert glance["Last 12 months"].iloc[0][-3:] == [0.4, 1.0, 2.34]
