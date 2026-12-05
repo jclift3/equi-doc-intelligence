@@ -716,6 +716,81 @@ def page_runs() -> None:
                     st.caption(d["text"])
 
 
+def page_evals() -> None:
+    import altair as alt
+
+    from evals import history
+
+    st.title("Evals")
+    st.caption("Every eval run is committed as a report, and this page is read straight from those reports. The corpus "
+               "has a known right answer for every value, so each run says what was found, what was wrong, what went to "
+               "a person and what it cost. When a run exposes a failure, the fix and the guard against it are logged below.")
+    runs_ = history.load_runs()
+    if not runs_:
+        st.info("No eval reports found in evals/results.")
+        return
+    last, first = runs_[-1], runs_[0]
+    cols = st.columns(6)
+    cols[0].metric("Values found", f"{last['found']}/{last['expected_values']}")
+    cols[1].metric("Wrong values accepted", last["wrong_values"] if last["auto_accept_precision"] == 1 else "see run")
+    cols[2].metric("Sent to a person", f"{last['review_rate']:.1%}", f"{(last['review_rate'] - first['review_rate']) * 100:+.1f} pts since run 1",
+                   delta_color="inverse")
+    cols[3].metric("Questions right", f"{last['questions_right']}/{last['questions']}")
+    cols[4].metric("Eval set", f"{last['documents']} docs", f"+{last['expected_values'] - first['expected_values']} values since run 1")
+    cols[5].metric("Cost of a full run", f"${last['cost_usd']:.2f}")
+    st.caption(f"Latest run: {last['run']} ({last['date']} UTC). Reproduce with `python -m evals.run_evals`.")
+
+    df = pd.DataFrame(runs_)
+    df["n"] = range(1, len(df) + 1)
+    long = pd.concat([
+        df.assign(series="Values found %", y=df["recall"] * 100),
+        df.assign(series="Questions right %", y=df["questions_right"] / df["questions"].clip(lower=1) * 100),
+        df.assign(series="Not sent to a person %", y=(1 - df["review_rate"]) * 100)])
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        st.subheader("Run history")
+        base = alt.Chart(long).encode(
+            x=alt.X("run:N", sort=list(df["run"]), title=None, axis=alt.Axis(labelAngle=-30)),
+            y=alt.Y("y:Q", title="%", scale=alt.Scale(domain=[75, 100.5])),
+            color=alt.Color("series:N", title=None, legend=alt.Legend(orient="bottom"),
+                            scale=alt.Scale(range=["#2b6cb0", "#2f9e44", "#e8590c"])),
+            tooltip=["run", "series", alt.Tooltip("y:Q", format=".1f"), "documents", "expected_values"])
+        st.altair_chart((base.mark_line(strokeWidth=2.5) + base.mark_circle(size=70)).properties(height=320), width="stretch")
+        st.caption("Dips are the eval set getting harder or a change being caught: run-4 added the hard tier, "
+                   "run-9 added fund terms, run-11 added alerts. Each dip was fixed before the next run.")
+    with right:
+        st.subheader("The eval set grew with the system")
+        size = alt.Chart(df).mark_bar(color="#868e96", cornerRadiusEnd=3).encode(
+            x=alt.X("run:N", sort=list(df["run"]), title=None, axis=alt.Axis(labelAngle=-30)),
+            y=alt.Y("expected_values:Q", title="Values with a known answer"), tooltip=["run", "documents", "expected_values", "questions"])
+        st.altair_chart(size.properties(height=320), width="stretch")
+
+    st.subheader("What the evals caught, and what changed")
+    imp = pd.DataFrame(history.improvements())
+    counts = imp["cause"].value_counts()
+    st.caption("Failures by root cause: " + " · ".join(f"**{k}** {v}" for k, v in counts.items())
+               + ". Most fixes are in code around the model, not in the prompt.")
+    st.dataframe(imp.rename(columns={"found_in": "Found in", "fixed_in": "Fixed by", "cause": "Root cause", "symptom": "What went wrong",
+                                     "fix": "Fix", "guard": "What guards it now"})[
+        ["Found in", "Root cause", "What went wrong", "Fix", "What guards it now", "Fixed by"]],
+        hide_index=True, width="stretch", row_height=72,
+        column_config={c: st.column_config.TextColumn(width="large") for c in ("What went wrong", "Fix", "What guards it now")})
+
+    st.subheader("All runs")
+    st.dataframe(df[["run", "date", "documents", "expected_values", "found", "wrong_values", "auto_accept_precision", "review_rate",
+                     "questions_right", "questions", "cost_usd"]].iloc[::-1], hide_index=True, width="stretch",
+                 column_config={"review_rate": st.column_config.NumberColumn("sent to a person", format="percent"),
+                                "auto_accept_precision": st.column_config.NumberColumn("accepted and right", format="percent"),
+                                "cost_usd": st.column_config.NumberColumn("cost", format="$%.2f")})
+    still = history.review_items(last["file"])
+    if still:
+        st.subheader("Still open in the latest run")
+        st.dataframe(pd.DataFrame(still), hide_index=True, width="stretch")
+    for name, md in history.writeups().items():
+        with st.expander(md.splitlines()[0].lstrip("# ")):
+            st.markdown(md.split("\n", 1)[1])
+
+
 PAGES = {
     "Overview": page_overview,
     "Data": page_data,
@@ -725,6 +800,7 @@ PAGES = {
     "Documents": page_documents,
     "Review queue": page_review,
     "Runs": page_runs,
+    "Evals": page_evals,
     "Connect": page_connect,
 }
 with st.sidebar:

@@ -113,6 +113,27 @@ it. Thresholds live in [`docintel/monitor.py`](docintel/monitor.py), not in a pr
 
 The Overview page is the landing page: what came in, what moved this month, and what needs a person. The screenshot is the demo corpus loaded from ground truth.
 
+### The harness around the model
+
+The model is one component. What surrounds it is what makes the system dependable:
+
+- **Traces.** Every document and every question leaves a step-by-step trace: parse, each model call with tokens, cost and latency, what the checks decided, why an escalation happened and which attempt was kept, each tool call. Traces are written apart from the data, so a run that fails and rolls back still shows why.
+- **Retries that are visible.** Timeouts, rate limits and overloaded responses back off and retry up to three times, and each attempt is in the trace. A bad request or a refusal fails at once, because repeating it would repeat the answer.
+- **Fallback.** Output that is cut off or does not parse goes to the stronger model once, not back to the same one.
+- **All or nothing.** A document's values are written in one transaction. A crash after extraction leaves no partial data.
+- **Recovery.** Each sync first picks up documents an earlier run left interrupted or failed on a transient error, at most three attempts per document, so an outage cannot loop forever.
+- **A bounded agent.** Ask has a step limit, and a tool that breaks is reported to the model as an error it can route around.
+
+`tests/test_harness.py` injects each of these faults and proves the behaviour. The Runs page shows the traces:
+
+![Runs page: five runs, two recovered and one failed, with the failed run's trace showing three attempts and the rollback](docs/img/app-runs.png)
+
+The screenshot is the fault-injection scenarios run through the real pipeline with a scripted model.
+
+The Evals page reads the committed run reports: the trend across runs, how the eval set grew, and a log of every failure the evals exposed with its root cause, fix and the guard that now covers it (`evals/improvements.json`).
+
+![Evals page: run history, eval set growth and the log of failures caught and fixed](docs/img/app-evals.png)
+
 ![Alerts page: assets fell at Juniper, Northbrook's notice period doubled, and Cobalt's estimate was revised by 85 bp](docs/img/app-alerts.png)
 
 <table>
@@ -142,7 +163,7 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 110 tests in ~10s, no API key needed
+make test                     # 119 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$1)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
