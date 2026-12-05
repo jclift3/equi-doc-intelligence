@@ -25,11 +25,11 @@ def glance_frame(cur: pd.DataFrame) -> tuple[pd.DataFrame, object]:
         year = s[s.index.year == last.year]
         fund = g["fund"].iloc[0]
         rows.append({
-            "Fund": label, "Strategy": (g["strategy"].iloc[0] or strategy.get(fund) or "").replace("_", " "),
+            "Fund": label, "Strategy": next((v for v in (g["strategy"].iloc[0], strategy.get(fund)) if isinstance(v, str) and v), "").replace("_", " "),
             "Latest month": str(last), "Return %": s.iloc[-1] * 100,
             "YTD %": f"{((1 + year).prod() - 1) * 100:+.2f}" if len(year) == last.month else "",
             "Last 12 months": [round(v * 100, 2) for v in s.reindex(pd.period_range(last - 11, last, freq="M")).fillna(0)],
-            "Fund AUM": (f"{aum.loc[fund, 'currency'] or ''} {aum.loc[fund, 'value'] / 1e6:,.0f}m".strip() if fund in aum.index else ""),
+            "Fund AUM": (f"{aum.loc[fund, 'currency'] if isinstance(aum.loc[fund, 'currency'], str) else ''} {aum.loc[fund, 'value'] / 1e6:,.0f}m".strip() if fund in aum.index else ""),
             "Months behind": (latest - last).n,
         })
     return pd.DataFrame(rows).sort_values("Return %", ascending=False), latest

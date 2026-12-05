@@ -47,3 +47,20 @@ def test_seeded_database_round_trip_and_review_decision(client, corpus):
         f = s.get(Fact, rows[0]["id"])
         assert (f.status, f.value, f.reviewed_by_human) == ("accepted", 0.5, True)
     assert client.post("/api/review/999999", json={"action": "accept"}).status_code == 404
+
+
+def test_overview_survives_funds_with_no_strategy_or_currency_on_file(client, corpus):
+    """Live data has gaps the seeded truth does not: a fund with no stated strategy must not break the page."""
+    from sqlalchemy import update
+
+    from docintel.db import Fact, Fund, session_scope
+    from evals.run_evals import seed_truth
+
+    seed_truth(json.loads((corpus / "ground_truth.json").read_text()))
+    with session_scope() as s:
+        s.execute(update(Fund).values(strategy=None))
+        s.execute(update(Fact).values(currency=None))
+        for f in s.query(Fact).filter(Fact.metric == "strategy"):
+            s.delete(f)
+    r = client.get("/api/overview")
+    assert r.status_code == 200 and all(f["strategy"] == "" for f in r.json()["funds"])
