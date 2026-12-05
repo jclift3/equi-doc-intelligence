@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-ink: #0c1b2a;
+  --color-ink-2: #15293d;
+  --color-paper: #f5f3ee;
+  --color-card: #ffffff;
+  --color-line: #e6e2d8;
+  --color-muted: #6b7280;
+  --color-faint: #9aa0a8;
+  --color-gold: #b8893a;
+  --color-gold-soft: #f4ead6;
+  --color-up: #1f7a52;
+  --color-up-soft: #e3f3ea;
+  --color-down: #b93a32;
+  --color-down-soft: #fbe9e7;
+  --color-warn: #b7791f;
+  --color-warn-soft: #fbf1dc;
+  --color-llm: #2f5fd0;
+  --color-llm-soft: #e8eefb;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); font-size: 14px;
+       -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+h1, h2 { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.015em; }
+::selection { background: var(--color-gold-soft); }
+* { scrollbar-width: thin; scrollbar-color: #cfc9bb transparent; }
+.prose-answer p { margin: 0 0 .7em; line-height: 1.6; }
+.prose-answer ul { list-style: disc; padding-left: 1.3em; margin: 0 0 .7em; }
+.prose-answer ol { list-style: decimal; padding-left: 1.3em; margin: 0 0 .7em; }
+.prose-answer li { margin: .2em 0; line-height: 1.55; }
+.prose-answer table { border-collapse: collapse; margin: .5em 0 1em; font-size: 13px; }
+.prose-answer th, .prose-answer td { border-bottom: 1px solid var(--color-line); padding: 5px 12px 5px 0; text-align: left; }
+.prose-answer h1, .prose-answer h2, .prose-answer h3 { font-family: var(--font-sans); font-weight: 650; font-size: 15px; margin: 1em 0 .4em; letter-spacing: 0; }
+.prose-answer code { font-family: var(--font-mono); font-size: 12px; background: #f1eee6; padding: 1px 4px; border-radius: 4px; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .35s ease both; }
+@keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.slide { animation: slide .22s ease both; }
+td.font-mono, td .font-mono { white-space: nowrap; }

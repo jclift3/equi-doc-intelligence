@@ -10,3 +10,4 @@ evals/results/*.json
 docs/figures/html/
 evals/results/*.db
 data.bak-*/
+web/node_modules/

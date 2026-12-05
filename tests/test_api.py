@@ -1,0 +1,49 @@
+"""The web API is a thin layer over docintel: every read endpoint answers on an empty and on a seeded database."""
+
+import json
+import os
+
+import pytest
+
+os.environ["DOCINTEL_NO_SYNC"] = "1"
+
+READS = ["/api/overview", "/api/metrics", "/api/facts", "/api/compare", "/api/alerts", "/api/review", "/api/documents",
+         "/api/runs", "/api/evals"]
+
+
+@pytest.fixture()
+def client(db):
+    from fastapi.testclient import TestClient
+
+    from api.server import app
+
+    return TestClient(app)
+
+
+def test_every_read_endpoint_answers_on_an_empty_database(client):
+    for url in READS:
+        assert client.get(url).status_code == 200, url
+    assert client.get("/api/overview").json()["counts"]["documents"] == 0
+
+
+def test_seeded_database_round_trip_and_review_decision(client, corpus):
+    from docintel.db import Fact, session_scope
+    from evals.run_evals import seed_truth
+
+    seed_truth(json.loads((corpus / "ground_truth.json").read_text()))
+    ov = client.get("/api/overview").json()
+    assert ov["counts"]["funds"] == 8 and ov["alert_count"] >= 3 and len(ov["funds"]) >= 8
+    rows = client.get("/api/facts?metric=monthly_return").json()["rows"]
+    fact = client.get(f"/api/facts/{rows[0]['id']}").json()
+    assert fact["fund"] == rows[0]["fund"] and fact["quote"]
+    assert client.get("/api/compare").json()["scorecard"]["funds"]
+    assert all(a["evidence"] for a in client.get("/api/alerts").json()["alerts"] if a["fact_ids"])
+
+    with session_scope() as s:
+        s.get(Fact, rows[0]["id"]).status = "needs_review"
+    assert [i["id"] for i in client.get("/api/review").json()["items"]] == [rows[0]["id"]]
+    assert client.post(f"/api/review/{rows[0]['id']}", json={"action": "accept", "value": 0.5}).status_code == 200
+    with session_scope() as s:
+        f = s.get(Fact, rows[0]["id"])
+        assert (f.status, f.value, f.reviewed_by_human) == ("accepted", 0.5, True)
+    assert client.post("/api/review/999999", json={"action": "accept"}).status_code == 404

@@ -1,4 +1,6 @@
-# make app      set up on first run, then open the app
+# make web      set up on first run, then open the web app (http://localhost:8000)
+# make app      the earlier Streamlit app, same data
+# make ui       rebuild the web app after changing web/src (needs Node 20+)
 # make test     unit + pipeline tests (no API key needed)
 # make eval     full eval against the real API (~$0.50)
 # make sync FOLDER=<drive folder id or url>   one Drive sync pass
@@ -7,7 +9,7 @@ PY  := $(shell command -v python3.12 || command -v python3)
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: app test eval sync auth setup
+.PHONY: web ui app test eval sync auth setup
 
 $(BIN)/streamlit: requirements.txt
 	$(PY) -m venv $(VENV)
@@ -20,6 +22,13 @@ $(BIN)/streamlit: requirements.txt
 	@echo "Created .env: add your ANTHROPIC_API_KEY to it."
 
 setup: $(BIN)/streamlit .env
+
+web: setup
+	@(sleep 2; (open http://localhost:8000 || xdg-open http://localhost:8000) >/dev/null 2>&1) &
+	$(BIN)/uvicorn api.server:app --port 8000
+
+ui:
+	cd web && npm install && npm run build
 
 app: setup
 	$(BIN)/streamlit run app/streamlit_app.py

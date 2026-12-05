@@ -1,0 +1,103 @@
+import { useState } from "react";
+import { cls, secs, useApi, usd, when } from "../lib";
+import { Badge, Card, Empty, Loading, Page, Stat, Table } from "../ui";
+
+const DOT: Record<string, string> = { ok: "bg-up", error: "bg-down", retry: "bg-warn", info: "bg-faint" };
+
+function Trace({ id }: { id: string }) {
+  const { data: ev } = useApi<any[]>(`/runs/${id}`);
+  if (!ev) return <Loading />;
+  return (
+    <ol className="relative ml-2 border-l border-line">
+      {ev.map((e) => {
+        const d = { ...e.detail };
+        const child = e.step.startsWith("llm.") || e.step.startsWith("tool.");
+        const model = d.model; delete d.model;
+        const usage = d.cost_usd != null ? `${(d.input_tokens ?? 0).toLocaleString()} in · ${(d.output_tokens ?? 0).toLocaleString()} out · ${usd(d.cost_usd, 4)}` : null;
+        ["cost_usd", "input_tokens", "output_tokens"].forEach((k) => delete d[k]);
+        const text = d.text; delete d.text;
+        const rest = Object.entries(d).filter(([, v]) => v !== null && v !== "");
+        return (
+          <li key={e.seq} className={cls("relative pb-4 last:pb-0", child ? "pl-12" : "pl-6")}>
+            <span className={cls("absolute top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-card", DOT[e.status], child ? "left-[19px]" : "-left-[5.5px]")} />
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <span className={cls("font-mono text-[12.5px]", child ? "text-llm" : "font-semibold")}>{e.step}</span>
+              {e.status !== "ok" && e.status !== "info" && <Badge tone={e.status}>{e.status}</Badge>}
+              {e.duration_ms != null && <span className="num text-[12px] text-muted">{secs(e.duration_ms)}</span>}
+              {model && <span className="font-mono text-[11.5px] text-muted">{model}</span>}
+              {usage && <span className="num text-[11.5px] text-muted">{usage}</span>}
+            </div>
+            {rest.length > 0 && (
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[12px] text-muted">
+                {rest.map(([k, v]) => <span key={k} className={k === "error" || k === "because" ? "text-down" : ""}><span className="text-faint">{k.replace(/_/g, " ")}</span> {typeof v === "object" ? JSON.stringify(v) : String(v)}</span>)}
+              </div>
+            )}
+            {text && <div className="mt-1 line-clamp-3 text-[12px] italic text-muted">{text}</div>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export default function Runs() {
+  const { data: d, error } = useApi<any>("/runs", 8000);
+  const [sel, setSel] = useState<string | null>(null);
+  const [kind, setKind] = useState("");
+  if (!d) return <Loading error={error} />;
+  const s = d.summary;
+  const rows = d.runs.filter((r: any) => !kind || r.kind === kind || r.outcome === kind);
+  const active = sel ?? rows.find((r: any) => r.outcome !== "ok")?.trace_id ?? rows[0]?.trace_id;
+  const run = d.runs.find((r: any) => r.trace_id === active);
+  return (
+    <Page kicker="Engineering" title="Runs"
+      sub="Every document processed and every question asked leaves a trace: each step, each model call and retry, what the checks decided, and what it cost. A run that fails keeps its trace, because traces are written apart from the data the run rolls back.">
+      {d.runs.length === 0 ? <Empty>No runs traced yet. Process a document or ask a question.</Empty> : (
+        <>
+          <div className="grid grid-cols-6 gap-3">
+            <Stat label="Runs" value={s.runs} />
+            <Stat label="Clean" value={s.ok} />
+            <Stat label="Recovered" value={s.recovered} note="Retry, fallback or tool error, handled" tone={s.recovered ? "warn" : undefined} />
+            <Stat label="Failed" value={s.failed} tone={s.failed ? "down" : undefined} note={s.failed ? "Trace kept, data rolled back" : undefined} />
+            <Stat label="Latency p50 / p95" value={<span className="text-[21px] leading-[30px]">{secs(s.p50_ms)} / {secs(s.p95_ms)}</span>} />
+            <Stat label="Model spend" value={usd(s.cost_usd)} note={`${s.llm_calls} calls · ${s.retries} retries`} />
+          </div>
+          {d.errors.length > 0 && (
+            <Card className="mt-5" title="Where things went wrong" right="Across all runs, most frequent first" pad={false}>
+              <Table dense head={["Step", "Kind", "Count", "Example"]}>
+                {d.errors.map((e: any, i: number) => (
+                  <tr key={i}><td className="font-mono">{e.step}</td><td><Badge tone={e.status}>{e.status}</Badge></td><td className="num">{e.count}</td><td className="text-muted">{e.example}</td></tr>
+                ))}
+              </Table>
+            </Card>
+          )}
+          <div className="mt-5 grid grid-cols-5 gap-5">
+            <Card className="col-span-3" title="Runs" pad={false}
+              right={<span className="flex gap-1">{[["", "All"], ["ingest", "Documents"], ["ask", "Questions"], ["recovered", "Recovered"], ["failed", "Failed"]].map(([k, l]) => (
+                <button key={k} onClick={() => setKind(k)} className={cls("rounded-full px-2.5 py-0.5", kind === k ? "bg-ink text-white" : "hover:text-ink")}>{l}</button>))}</span>}>
+              <div className="max-h-[640px] overflow-y-auto">
+                <Table dense head={["", "Run", "When", "Time", "Calls", "Retries", "Cost"]}>
+                  {rows.map((r: any) => (
+                    <tr key={r.trace_id} onClick={() => setSel(r.trace_id)} className={cls("cursor-pointer", r.trace_id === active ? "bg-gold-soft/50" : "hover:bg-paper/70")}>
+                      <td><Badge tone={r.outcome}>{r.outcome}</Badge></td>
+                      <td className="max-w-[300px]"><div className="truncate font-medium" title={r.label}>{r.label}</div>
+                        {r.error && <div className="truncate text-[11.5px] text-down" title={r.error}>{r.error}</div>}</td>
+                      <td className="whitespace-nowrap text-muted">{when(r.at)}</td>
+                      <td className="num">{secs(r.duration_ms)}</td><td className="num">{r.llm_calls}</td>
+                      <td className={cls("num", r.retries > 0 && "font-semibold text-warn")}>{r.retries}</td><td className="num">{usd(r.cost_usd, 4)}</td>
+                    </tr>
+                  ))}
+                </Table>
+              </div>
+            </Card>
+            <Card className="col-span-2" title={run ? <span className="flex items-center gap-2"><Badge tone={run.outcome}>{run.outcome}</Badge><span className="truncate">{run.kind === "ask" ? "Question" : "Document"}</span></span> : "Trace"}
+              right={run && <span className="font-mono">{run.trace_id}</span>}>
+              {run && <div className="mb-4 text-[13px] font-medium leading-snug">{run.label}</div>}
+              {active && <Trace key={active} id={active} />}
+            </Card>
+          </div>
+        </>
+      )}
+    </Page>
+  );
+}

@@ -109,7 +109,7 @@ terms fill in for every share class; select a row to see each term's quote.
 **Alerts.** Every alert is a sentence with numbers, and opens to the values and quotes behind
 it. Thresholds live in [`docintel/monitor.py`](docintel/monitor.py), not in a prompt.
 
-![Overview page: counts, the month's movers, the alerts that need attention and every fund at a glance](docs/img/app-overview.png)
+![Overview page: counts, the month's movers, the alerts that need attention and every fund at a glance](docs/img/web-overview.png)
 
 The Overview page is the landing page: what came in, what moved this month, and what needs a person. The screenshot is the demo corpus loaded from ground truth.
 
@@ -126,13 +126,13 @@ The model is one component. What surrounds it is what makes the system dependabl
 
 `tests/test_harness.py` injects each of these faults and proves the behaviour. The Runs page shows the traces:
 
-![Runs page: five runs, two recovered and one failed, with the failed run's trace showing three attempts and the rollback](docs/img/app-runs.png)
+![Runs page: five runs, two recovered and one failed, with the failed run's trace showing three attempts and the rollback](docs/img/web-runs.png)
 
 The screenshot is the fault-injection scenarios run through the real pipeline with a scripted model.
 
 The Evals page reads the committed run reports: the trend across runs, how the eval set grew, and a log of every failure the evals exposed with its root cause, fix and the guard that now covers it (`evals/improvements.json`).
 
-![Evals page: run history, eval set growth and the log of failures caught and fixed](docs/img/app-evals.png)
+![Evals page: run history, eval set growth and the log of failures caught and fixed](docs/img/web-evals.png)
 
 ![Alerts page: assets fell at Juniper, Northbrook's notice period doubled, and Cobalt's estimate was revised by 85 bp](docs/img/app-alerts.png)
 
@@ -146,16 +146,16 @@ The Evals page reads the committed run reports: the trend across runs, how the e
 ## Quick start
 
 ```bash
-make app        # first run: creates .venv, installs, copies .env.example to .env
+make web        # first run: creates .venv, installs, copies .env.example to .env, then opens http://localhost:8000
 ```
 
-Add your `ANTHROPIC_API_KEY` to `.env`, then run `make app` again. Optional: `brew install tesseract` (or `apt install tesseract-ocr`) lets scanned PDFs be checked by OCR. Without `make`:
+Add your `ANTHROPIC_API_KEY` to `.env`, then run `make web` again. The web app is prebuilt in `web/dist`, so Node is not needed to run it (`make ui` rebuilds it). `make app` opens the earlier Streamlit app over the same data. Optional: `brew install tesseract` (or `apt install tesseract-ocr`) lets scanned PDFs be checked by OCR. Without `make`:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # add ANTHROPIC_API_KEY
-streamlit run app/streamlit_app.py
+uvicorn api.server:app --port 8000   # then open http://localhost:8000
 ```
 
 **Connect → Load the demo corpus** ingests the 21 test documents without needing Google.
@@ -163,7 +163,7 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 119 tests in ~10s, no API key needed
+make test                     # 121 tests in ~10s, no API key needed
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$1)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
@@ -256,8 +256,10 @@ output, which is the audit trail.
   the old version.
 - **SQLite + SQLAlchemy.** It needs no setup, and `DATABASE_URL` switches to Postgres. The
   facts table maps directly onto BigQuery.
-- **Streamlit.** The app is Python end to end. A production version would split the API from
-  the UI.
+- **One core, two front ends.** `docintel/` holds all the logic. `api/server.py` is a thin FastAPI
+  layer over it, and `web/` is a React app that talks only to that API. The first UI was
+  Streamlit (`app/`), kept because it proves the core does not depend on its front end. Options
+  B and C would add endpoints and pages, not a second system.
 - **Facts as rows.** One normalized row per number, with its source, makes filtering,
   ranking, conflict detection and audit simple.
 - **Synthetic corpus.** Real manager documents are confidential. Generated ones give exact
@@ -287,7 +289,11 @@ docintel/
   analytics.py    derived metrics: Sharpe, drawdown, correlation, common windows
   connectors/     gdrive.py, local.py (same interface)
   sync.py         polling worker
-app/              Streamlit UI
+  trace.py        run traces (kept even when a run fails)
+  observe.py      read side of the traces: runs, latency, cost, where things break
+api/              FastAPI layer over docintel
+web/              React + TypeScript + Tailwind app (built to web/dist)
+app/              the earlier Streamlit UI, same data
 evals/            corpus generator, ground truth, scorer, results
 docs/figures/     make_figures.py builds the images above from evals/results
 tests/            unit + pipeline tests with a scripted LLM
