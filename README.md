@@ -10,6 +10,29 @@ sentence it came from.
 
 ![LLMs read the documents. Code decides what to trust.](docs/img/pipeline.png)
 
+## Who this is for, and the bet behind it
+
+The brief describes its user as someone who points the app at "20 messy PDFs from different
+fund managers." That is an allocator. Around Equi there are two: Equi's own investment team,
+and the family offices and advisory firms that Equi builds fund-of-funds products for.
+
+- **The bet: trust decides adoption, not extraction.** An allocator forgives a tool that says
+  "I am not sure, please look." Nobody forgives a wrong return in an investor letter. So the
+  model only proposes values, code checks each one against the source, and anything doubtful
+  waits for a person. On the test set that means 368 of 370 values accepted with no person
+  involved, none wrong, and about 5 cents a document.
+- **No new behaviour.** Managers keep sending documents and the team keeps dropping them in
+  Drive. A product that needs a portal or manual uploads loses to the spreadsheet.
+- **Start inside, then open it up.** Equi's team is the first user: they see the most
+  documents and their corrections become the test set. The client-facing version is the same
+  core with accounts on top, showing Overview, Alerts and Ask, while Review, Runs and Evals
+  stay with the people who stand behind the numbers.
+- **The database is the product.** Once values are stored with proof, memos (Option B),
+  monitoring (Option C) and client reporting are views on the same data.
+
+The full reasoning, the trade-offs with what each one cost, where it breaks today, and what
+I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md)**.
+
 ## Results
 
 ![Eval results: 370 of 370 values correct, 0 wrong values in the trusted table, 32 of 32 questions, about $1.27 per run](docs/img/results.png)
