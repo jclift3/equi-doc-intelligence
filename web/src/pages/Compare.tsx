@@ -56,9 +56,9 @@ export default function Compare() {
                 <CartesianGrid stroke="#eeeae0" />
                 <XAxis type="number" dataKey="x" tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} domain={[0, "auto"]} unit="%" />
                 <YAxis type="number" dataKey="y" tick={axis} tickLine={false} axisLine={false} unit="%" />
-                <ReferenceLine y={0} stroke="#c6b79d" />
+                <ReferenceLine y={0} stroke="#c9b69a" />
                 <Tooltip cursor={false} contentStyle={{ borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12 }} />
-                <Scatter data={pts} fill="#284d3c" isAnimationActive={false}><LabelList dataKey="name" position="right" style={{ fontSize: 11, fill: "#284d3c" }} /></Scatter>
+                <Scatter data={pts} fill="#194e3b" isAnimationActive={false}><LabelList dataKey="name" position="right" style={{ fontSize: 11, fill: "#194e3b" }} /></Scatter>
               </ScatterChart>
             </ResponsiveContainer>
           </Card>}
@@ -72,7 +72,7 @@ export default function Compare() {
                     const v = a === b ? null : corr.get(`${a}|${b}`);
                     const x = v ?? 0;
                     return <td key={b} className="num h-9 w-[62px] rounded-md text-center"
-                      style={v == null ? { background: "#f5f4ef" } : { background: x >= 0 ? `rgba(40,77,60,${0.08 + x * 0.8})` : `rgba(216,171,66,${0.12 - x * 0.8})`, color: Math.abs(x) > 0.5 ? "#fff" : "#284d3c" }}>{v == null ? "" : v.toFixed(2)}</td>;
+                      style={v == null ? { background: "#f5f4ef" } : { background: x >= 0 ? `rgba(40,77,60,${0.08 + x * 0.8})` : `rgba(216,171,66,${0.12 - x * 0.8})`, color: Math.abs(x) > 0.5 ? "#fff" : "#194e3b" }}>{v == null ? "" : v.toFixed(2)}</td>;
                   })}</tr>))}</tbody>
             </table>
           </div>

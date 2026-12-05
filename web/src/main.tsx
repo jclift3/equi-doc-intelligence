@@ -42,7 +42,7 @@ function Shell() {
       <nav className="flex w-[232px] shrink-0 flex-col bg-forest text-white">
         <div className="px-6 pb-7 pt-7">
           <div className="font-display text-[25px] font-light leading-[1.05] !text-white">Document<br />Intelligence</div>
-          <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d8ab42]">Fund data, with proof</div>
+          <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#e0a920]">Fund data, with proof</div>
         </div>
         <div className="flex-1 space-y-6 overflow-y-auto px-3">
           {NAV.map((g) => (

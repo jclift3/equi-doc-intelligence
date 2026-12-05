@@ -52,5 +52,5 @@ export function heat(v: number | null | undefined, span = 5): { background?: str
   if (v == null) return {};
   const x = Math.max(-1, Math.min(1, v / span));
   const a = 0.1 + Math.abs(x) * 0.75;
-  return { background: x >= 0 ? `rgba(47,125,91,${a})` : `rgba(185,58,50,${a})`, color: Math.abs(x) > 0.55 ? "#fff" : "#284d3c" };
+  return { background: x >= 0 ? `rgba(47,125,91,${a})` : `rgba(185,58,50,${a})`, color: Math.abs(x) > 0.55 ? "#fff" : "#194e3b" };
 }

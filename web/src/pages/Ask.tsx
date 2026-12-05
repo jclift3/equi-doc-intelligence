@@ -48,7 +48,7 @@ export default function Ask() {
         {turns.map((t, i) => (
           <div key={turns.length - i} className="rise">
             <div className="font-display text-[22px] font-light leading-snug">{t.q}</div>
-            {!t.a && !t.error && <div className="mt-3 flex items-center gap-2 text-[13px] text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-[#d8ab42]" /> Querying the data…</div>}
+            {!t.a && !t.error && <div className="mt-3 flex items-center gap-2 text-[13px] text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-[#e0a920]" /> Querying the data…</div>}
             {t.error && <div className="mt-3 rounded-xl border border-down/30 bg-down-soft px-4 py-3 text-[13px] text-down">{t.error}</div>}
             {t.a && (
               <div className="mt-3 rounded-2xl border border-line bg-card p-6">
