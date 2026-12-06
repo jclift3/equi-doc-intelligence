@@ -124,3 +124,59 @@ def test_ordinary_manager_language_is_not_mistaken_for_an_instruction():
     for quote in ("Cobalt Systematic Trend Program returned -7.60% in September", "Our automated execution reduced costs by 12 bps",
                   "Management fee 1.50% per annum; the system of record is the administrator", "Dealing Monthly, 60 days' notice"):
         assert not INSTRUCTION_MARKERS.search(quote), quote
+
+
+# --- Checks added after the error-injection eval (evals/inject_errors.py) showed what slipped through ---
+
+def _run(c, pages=PAGES):
+    check_value(c, pages, True, today=date(2026, 12, 3))
+    return c
+
+
+def test_sign_flip_of_a_loss_in_prose_is_kept_only_with_a_loss_word():
+    assert _run(cand()).checks.get("sign_supported", {"ok": True})["ok"]  # "lost 1.84%" stored negative
+    pages = ["Net return August 2026: 1.84%"]
+    c = _run(cand(source_quote="Net return August 2026: 1.84%"), pages)  # no sign, no loss word, stored negative
+    assert not c.checks["sign_supported"]["ok"]
+
+
+def test_printed_sign_must_be_kept():
+    pages = ["Aug -0.85% Sep 1.20%"]
+    c = _run(cand(source_quote="Aug -0.85% Sep 1.20%", value_as_printed="-0.85%", raw_value=0.85, value=0.0085), pages)
+    assert not c.checks["sign_supported"]["ok"]
+    ok = _run(cand(source_quote="Aug -0.85% Sep 1.20%", value_as_printed="-0.85%", raw_value=-0.85, value=-0.0085), pages)
+    assert ok.passed, ok.checks
+
+
+def test_a_misread_digit_copied_into_the_quote_fails_the_quote_lookup():
+    # The page says 1.84%; the model read 1.48% and quoted itself consistently. The quote is a near match, so
+    # fuzzy matching alone would accept it.
+    c = _run(cand(source_quote="Meridian Equity Long/Short Fund lost 1.48% net of fees in August",
+                  value_as_printed="1.48%", raw_value=-1.48, value=-0.0148))
+    assert not c.checks["quote_in_source"]["ok"]
+    assert "different number" in c.checks["quote_in_source"]["detail"]
+
+
+def test_percent_stored_as_a_fraction_fails_the_unit_check():
+    c = _run(cand(value=-1.84))
+    assert not c.checks["unit_supported"]["ok"]
+
+
+def test_amount_scale_must_be_stated():
+    pages = ["Fund assets: $412.5 as at 31 October 2026"]
+    c = _run(cand(metric="fund_aum", period_end=date(2026, 10, 31), value=412.5e6, value_as_printed="$412.5", raw_value=412.5,
+                  source_quote="Fund assets: $412.5 as at 31 October 2026"), pages)
+    assert not c.checks["unit_supported"]["ok"]
+    pages = ["Fund assets: $412.5mm as at 31 October 2026"]
+    c = _run(cand(metric="fund_aum", period_end=date(2026, 10, 31), value=412.5e6, value_as_printed="$412.5mm", raw_value=412.5,
+                  source_quote="Fund assets: $412.5mm as at 31 October 2026"), pages)
+    assert c.passed, c.checks
+
+
+def test_estimate_flag_must_agree_with_the_document():
+    c = _run(cand(is_estimate=True))  # the page never says estimate
+    assert not c.checks["estimate_flag"]["ok"]
+    pages = ["Estimated return for October 2026: +2.30%"]
+    c = _run(cand(period_end=date(2026, 10, 31), value=0.023, value_as_printed="+2.30%", raw_value=2.30,
+                  source_quote="Estimated return for October 2026: +2.30%"), pages)
+    assert not c.checks["estimate_flag"]["ok"]

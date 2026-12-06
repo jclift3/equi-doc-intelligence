@@ -353,6 +353,7 @@ def evals_endpoint():
 
     rs = history.load_runs()
     return clean({"runs": rs, "improvements": history.improvements(), "open": history.review_items(rs[-1]["file"]) if rs else [],
+                  "safety_net": history.safety_net(),
                   "writeups": [{"title": md.splitlines()[0].lstrip("# "), "body": md.split("\n", 1)[1]} for md in history.writeups().values()]})
 
 

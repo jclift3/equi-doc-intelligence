@@ -4,6 +4,15 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContai
 import { useApi, usd } from "../lib";
 import { Badge, Card, Loading, Page, Stat, Table } from "../ui";
 
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const KINDS: Record<string, string> = {
+  invented_quote: "Quote and number invented", month_later: "Dated a month later", scale_x1000: "Amount 1,000x too large",
+  estimate_flag_wrong: "Estimate flag wrong", sign_flipped: "Sign flipped", misread_number: "Digit misread",
+  misread_in_quote_too: "Digit misread, quote too", percent_as_decimal: "Percent 100x too large",
+  wrong_term: "Wrong fund term", wrong_fund: "Given to a sibling fund", wrong_share_class: "Given to another share class",
+  neighbouring_cell: "Next cell on the line", month_earlier: "Dated a month earlier",
+};
+
 export default function Evals() {
   const { data: d, error } = useApi<any>("/evals");
   if (!d) return <Loading error={error} />;
@@ -77,6 +86,31 @@ export default function Evals() {
           ))}
         </Table>
       </Card>
+
+      {d.safety_net && (
+        <Card className="mt-5" title="Does the safety net catch a wrong value?" pad={false}
+          right={`${d.safety_net.mutations.toLocaleString()} values broken on purpose · no API calls`}>
+          <div className="border-b border-line bg-paper/50 px-5 py-2.5 text-[12.5px] leading-relaxed text-muted">
+            The model made no mistakes in the runs above, so they cannot show the checks would stop one. This eval takes the
+            extraction a perfect model would return for {d.safety_net.values} values, breaks one value at a time the way models
+            fail, and runs the real checks again. Wrong values stopped before the trusted table: {" "}
+            <b className="text-ink">{Math.round(d.safety_net.stopped_before * 100)}% in the first run, {Math.round(d.safety_net.stopped * 100)}% now</b>,
+            {" "}with {d.safety_net.false_alarms} false alarm on correct values.
+          </div>
+          <Table dense head={["How the value is wrong", "Broken", "Caught, first run", "Caught now", "Document flagged", "Conflict shown", "Missed", "Checks that fired"]}>
+            {d.safety_net.rows.map((r: any) => (
+              <tr key={r.kind}>
+                <td>{KINDS[r.kind] ?? r.kind}</td><td className="num">{r.n}</td>
+                <td className="num text-muted">{pct(r.caught_before)}</td>
+                <td className={`num font-medium ${r.caught - r.caught_before > 0.2 ? "text-up" : ""}`}>{pct(r.caught)}</td>
+                <td className="num">{pct(r.flagged)}</td><td className="num">{pct(r.conflict)}</td>
+                <td className={`num ${r.missed > 0.05 ? "font-semibold text-down" : ""}`}>{pct(r.missed)}</td>
+                <td className="font-mono text-[11px] text-muted">{Object.keys(r.checks).slice(0, 3).join(", ")}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      )}
 
       <Card className="mt-5" title="All runs" pad={false}>
         <Table dense head={["Run", "Date (UTC)", "Docs", "Expected", "Found", "Wrong", "Accepted and right", "To a person", "Questions", "Cost"]}>
