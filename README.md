@@ -8,26 +8,18 @@ sentence it came from.
 
 *Equi take-home, Option A. Built so options B and C reuse the same core.*
 
-![The model reads. Code decides what to trust. Six ideas, each with its proof: every number proves its source (0 wrong values), 16 deterministic checks, an adversarial eval of the checks (74% to 88% of broken values stopped), an agent whose answers are checked by code (32 of 32), code reading what code can (17 of 17 on real factsheets), and a harness built to fail safely ($1.22 a run)](docs/img/overview.png)
+![Messy fund documents in. A table you can trust out. 369 of 370 numbers found in 23 test documents, 0 wrong numbers let through, 5 cents per document](docs/img/hero.png)
 
-**In two minutes**
+**In one minute**
 
-- **The idea.** The model reads; code decides what to trust. Every value comes with a verbatim
-  quote, and deterministic checks confirm the quote is in the document, the number is in the
-  quote, the sign, unit and date hold up, and monthly returns compound to the stated YTD.
-  Anything doubtful waits for a person. Answers to questions are written from typed database
-  tools, and code checks every number in the answer against what those tools returned.
-- **The results.** In the latest run, with the new checks: 369 of 370 values found on 23 test
-  documents, none wrong, 2 held for a person, 32 of 32 questions, about 5 cents a document and
-  $1.22 for the whole run. 17 of 17 on three real public factsheets.
-- **The safety net is tested, not assumed.** The model made no mistakes, so an error-injection
-  eval breaks 1,537 correct values the way models fail and checks what the harness stops: 88%
-  before they reach the trusted table, up from 74% before the holes it found were fixed. What
-  still gets through is listed.
-- **Run it.** `make web`, then **Connect → Load the demo corpus**. No API key is needed for
-  `make test` (136 tests) or the error-injection eval.
-- **Read more.** Who it is for and the trade-offs: [docs/PRODUCT.md](docs/PRODUCT.md). How it
-  is measured: [Results](#results) and [`evals/results/`](evals/results).
+- **The idea.** The AI reads; code decides what to trust. Every number comes with the sentence
+  it came from, and code checks it against the document. A number it can't prove goes to a person.
+- **The results.** 369 of 370 numbers found in 23 deliberately messy documents, none wrong,
+  32 of 32 questions answered, about 5 cents a document. 17 of 17 on three real public factsheets.
+- **Tested, not assumed.** We broke 1,537 correct numbers on purpose; the checks stopped 88%.
+- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` (136 tests) needs no API key.
+- **Read more.** Who it's for and the trade-offs: [docs/PRODUCT.md](docs/PRODUCT.md). How it's
+  measured: [Results](#results).
 
 ![LLMs read the documents. Code decides what to trust.](docs/img/pipeline.png)
 
@@ -58,7 +50,7 @@ I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md
 
 ![Eval results: 369 of 370 values found, 0 wrong values in the trusted table, 32 of 32 questions, about $1.22 per run](docs/img/results.png)
 
-![Sixteen deterministic checks in five layers between the proposed value and the trusted table, and the error-injection eval: 1,537 broken values, 88% stopped, with the catch rate for each way a value can be wrong](docs/img/trust.png)
+![It never guesses. Unproven numbers go to a person. 369 numbers proposed, 367 proven and trusted, 2 sent to a person; 0 wrong numbers trusted; 88% of 1,537 numbers broken on purpose were stopped](docs/img/trust.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -195,13 +187,9 @@ The model is one component. What surrounds it is what makes the system dependabl
 - **Recovery.** Each sync first picks up documents an earlier run left interrupted or failed on a transient error, at most three attempts per document, so an outage cannot loop forever.
 - **A bounded agent.** Ask has a step limit, and a tool that breaks is reported to the model as an error it can route around.
 
-![Ask: the model chooses among 12 typed, read-only tools in a loop of at most 6 steps, code runs them, and code checks every number in the answer against the tool results before it is shown](docs/img/agent.png)
+![Ask anything. Every number in the answer is checked. Example: which fund had the best January 2026 return; 32 of 32 test questions answered correctly](docs/img/ask.png)
 
-`tests/test_harness.py` injects each of these faults and proves the behaviour.
-
-![Seven eval suites scored by code, an illustrative run trace, what happens when something breaks, the history of 12 live eval runs, and 18 failures turned into code fixes](docs/img/observability.png)
-
-The Runs page shows the real traces:
+`tests/test_harness.py` injects each of these faults and proves the behaviour. The Runs page shows the traces:
 
 ![Runs page: five runs, two recovered and one failed, with the failed run's trace showing three attempts and the rollback](docs/img/web-runs.png)
 
