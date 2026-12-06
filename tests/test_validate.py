@@ -180,3 +180,12 @@ def test_estimate_flag_must_agree_with_the_document():
     c = _run(cand(period_end=date(2026, 10, 31), value=0.023, value_as_printed="+2.30%", raw_value=2.30,
                   source_quote="Estimated return for October 2026: +2.30%"), pages)
     assert not c.checks["estimate_flag"]["ok"]
+
+
+def test_a_bracketed_amount_in_thousands_is_not_a_scale_error():
+    # Live eval 20261205-201117: "(250.0)" withdrawals on a statement in thousands, stored as +250,000, was held
+    # because the scale check compared signed values (-1000x). Signs are another check's job.
+    pages = ["Capital account statement (in USD thousands)\nRedemptions (250.0)"]
+    c = _run(cand(metric="withdrawals", period_end=date(2026, 9, 30), value=250_000.0, value_as_printed="(250.0)",
+                  raw_value=-250.0, source_quote="Redemptions (250.0)"), pages)
+    assert c.checks.get("unit_supported", {"ok": True})["ok"], c.checks

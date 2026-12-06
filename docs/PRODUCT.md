@@ -8,7 +8,7 @@ Document Intelligence is a fund database that fills itself from the documents ma
 
 The bet is that trust, not extraction, decides whether this gets used. An allocator will forgive a tool that says "I am not sure about this one, please look." It will not forgive a wrong return in an investor letter. So the model only proposes values. Code checks each one against the source, and anything that fails a check waits for a person.
 
-On the test corpus of 23 documents that design accepts 368 of 370 values without a person, gets none wrong, holds 2 for review, and costs about 5 cents a document.
+On the test corpus of 23 documents that design accepts 367 to 368 of 370 values without a person across recent runs, gets none wrong, holds 2 for review, and costs about 5 cents a document.
 
 The second bet is that the database matters more than the chat box. Once returns, assets and terms are stored with proof, the memo builder (Option B) and manager monitoring (Option C) are views on the same data, and so is client reporting.
 
@@ -82,7 +82,7 @@ Fit here has a plain test: two months after the team starts using it, has the tr
 | Measure | Today on the test set | Target in use |
 | --- | --- | --- |
 | Wrong values accepted | 0 of 370 | Stays at zero; one is an incident with a written cause and a new test |
-| Values accepted with no person involved | 368 of 370 | Above 95% on real documents |
+| Values accepted with no person involved | 367 to 368 of 370 | Above 95% on real documents |
 | Review time per analyst | 2 items | Under 10 minutes a month |
 | Time from a file landing to its values being usable | About a minute | Under 5 minutes |
 | Cost per document | About 5 cents | Under 25 cents |

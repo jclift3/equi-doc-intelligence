@@ -227,7 +227,7 @@ def _check_unit(c: Candidate, pages: list[str]) -> None:
     kind = METRICS[c.metric].kind
     if c.raw_value in (None, 0) or c.value is None:
         return
-    ratio = c.value / c.raw_value
+    ratio = abs(c.value / c.raw_value)  # signs are checked separately: "(250.0)" withdrawn is stored as +250,000
     if kind in (MetricKind.RETURN, MetricKind.RATE):
         shown = (c.value_as_printed or "") + " " + (c.source_quote or "")
         digits = re.sub(r"[^\d.,]", "", c.value_as_printed or "")

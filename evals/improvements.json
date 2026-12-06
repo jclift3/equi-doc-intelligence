@@ -32,5 +32,7 @@
   {"found_in": "error-injection-1", "fixed_in": "error-injection-2", "cause": "validator gap", "symptom": "A wrong estimate flag was never checked, though it decides which value wins when the final figure arrives (0% caught)",
    "fix": "estimate_flag: an estimate must be labelled as one in the document; a figure labelled an estimate beside its number must be marked as one", "guard": "error-injection eval (99% caught); test_validate"},
   {"found_in": "error-injection-1", "fixed_in": "error-injection-2", "cause": "validator gap", "symptom": "A thousand-fold scale error passed unless a balance roll-forward caught it (21% caught)",
-   "fix": "unit_supported: a scale must be stated on the page; a figure printed with % must be stored as a percent", "guard": "error-injection eval (100% caught); test_validate"}
+   "fix": "unit_supported: a scale must be stated on the page; a figure printed with % must be stored as a percent", "guard": "error-injection eval (100% caught); test_validate"},
+  {"found_in": "20261205-201117-new-checks", "fixed_in": "after 20261205-201117-new-checks", "cause": "validator gap", "symptom": "The new unit check held a correct '(250.0)' withdrawal on a statement in thousands: it compared signed values, so the scale read as -1000x",
+   "fix": "unit_supported compares the size of the scale only; signs are sign_supported's job", "guard": "test_a_bracketed_amount_in_thousands_is_not_a_scale_error"}
 ]

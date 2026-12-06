@@ -15,8 +15,9 @@ sentence it came from.
   quote, the sign, unit and date hold up, and monthly returns compound to the stated YTD.
   Anything doubtful waits for a person. Answers to questions are written from typed database
   tools, and code checks every number in the answer against what those tools returned.
-- **The results.** 370 of 370 values right on 23 test documents, none wrong, 2 held for a
-  person, 32 of 32 questions, about 5 cents a document. 17 of 17 on three real public factsheets.
+- **The results.** In the latest run, with the new checks: 369 of 370 values found on 23 test
+  documents, none wrong, 2 held for a person, 32 of 32 questions, about 5 cents a document and
+  $1.22 for the whole run. 17 of 17 on three real public factsheets.
 - **The safety net is tested, not assumed.** The model made no mistakes, so an error-injection
   eval breaks 1,537 correct values the way models fail and checks what the harness stops: 88%
   before they reach the trusted table, up from 74% before the holes it found were fixed. What
@@ -37,7 +38,7 @@ and the family offices and advisory firms that Equi builds fund-of-funds product
 - **The bet: trust decides adoption, not extraction.** An allocator forgives a tool that says
   "I am not sure, please look." Nobody forgives a wrong return in an investor letter. So the
   model only proposes values, code checks each one against the source, and anything doubtful
-  waits for a person. On the test set that means 368 of 370 values accepted with no person
+  waits for a person. On the test set that means 367 to 368 of 370 values accepted with no person
   involved, none wrong, and about 5 cents a document.
 - **No new behaviour.** Managers keep sending documents and the team keeps dropping them in
   Drive. A product that needs a portal or manual uploads loses to the spreadsheet.
@@ -53,7 +54,7 @@ I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md
 
 ## Results
 
-![Eval results: 370 of 370 values correct, 0 wrong values in the trusted table, 32 of 32 questions, about $1.27 per run](docs/img/results.png)
+![Eval results: 369 of 370 values found, 0 wrong values in the trusted table, 32 of 32 questions, about $1.22 per run](docs/img/results.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -73,7 +74,12 @@ I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md
   through, and why, is in the
   [report](evals/results/20261206-015914-error-injection-2-after-fixes.md): mostly a value
   dated a month early or given to a sibling share class, where the number and quote are right.
-  No API calls, about 12 seconds, and a test keeps the catch rates from slipping.
+  No API calls, about 12 seconds, and a test keeps the catch rates from slipping. The full
+  live eval run after the change
+  ([report](evals/results/20261205-201117-new-checks.md)) still had no wrong value and 32 of 32
+  questions. It showed one false alarm from the new checks on real model output: a bracketed
+  "(250.0)" withdrawal on a statement in thousands was held as a scale error because the
+  check compared signed values. That is fixed, with a test.
 - **Ask's numbers are checked in code too.** Every number in an answer must match, at the
   precision written, a result from the tools that answer called. An unsupported number is sent
   back to the model once; if it is still unsupported, the answer says which numbers could not
