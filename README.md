@@ -8,6 +8,8 @@ sentence it came from.
 
 *Equi take-home, Option A. Built so options B and C reuse the same core.*
 
+![The model reads. Code decides what to trust. Six ideas, each with its proof: every number proves its source (0 wrong values), 16 deterministic checks, an adversarial eval of the checks (74% to 88% of broken values stopped), an agent whose answers are checked by code (32 of 32), code reading what code can (17 of 17 on real factsheets), and a harness built to fail safely ($1.22 a run)](docs/img/overview.png)
+
 **In two minutes**
 
 - **The idea.** The model reads; code decides what to trust. Every value comes with a verbatim
@@ -23,7 +25,7 @@ sentence it came from.
   before they reach the trusted table, up from 74% before the holes it found were fixed. What
   still gets through is listed.
 - **Run it.** `make web`, then **Connect → Load the demo corpus**. No API key is needed for
-  `make test` (133 tests) or the error-injection eval.
+  `make test` (136 tests) or the error-injection eval.
 - **Read more.** Who it is for and the trade-offs: [docs/PRODUCT.md](docs/PRODUCT.md). How it
   is measured: [Results](#results) and [`evals/results/`](evals/results).
 
@@ -55,6 +57,8 @@ I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md
 ## Results
 
 ![Eval results: 369 of 370 values found, 0 wrong values in the trusted table, 32 of 32 questions, about $1.22 per run](docs/img/results.png)
+
+![Sixteen deterministic checks in five layers between the proposed value and the trusted table, and the error-injection eval: 1,537 broken values, 88% stopped, with the catch rate for each way a value can be wrong](docs/img/trust.png)
 
 - **Every number has a source.** The model must return a verbatim quote and page with each
   value. Code then checks that the quote exists and contains that number before trusting it.
@@ -191,7 +195,13 @@ The model is one component. What surrounds it is what makes the system dependabl
 - **Recovery.** Each sync first picks up documents an earlier run left interrupted or failed on a transient error, at most three attempts per document, so an outage cannot loop forever.
 - **A bounded agent.** Ask has a step limit, and a tool that breaks is reported to the model as an error it can route around.
 
-`tests/test_harness.py` injects each of these faults and proves the behaviour. The Runs page shows the traces:
+![Ask: the model chooses among 12 typed, read-only tools in a loop of at most 6 steps, code runs them, and code checks every number in the answer against the tool results before it is shown](docs/img/agent.png)
+
+`tests/test_harness.py` injects each of these faults and proves the behaviour.
+
+![Seven eval suites scored by code, an illustrative run trace, what happens when something breaks, the history of 12 live eval runs, and 18 failures turned into code fixes](docs/img/observability.png)
+
+The Runs page shows the real traces:
 
 ![Runs page: five runs, two recovered and one failed, with the failed run's trace showing three attempts and the rollback](docs/img/web-runs.png)
 
@@ -230,7 +240,7 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 133 tests in ~20s, no API key needed
+make test                     # 136 tests in ~20s, no API key needed
 python -m evals.inject_errors # break correct values on purpose and see what the checks stop, no API key
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$1)
@@ -380,7 +390,7 @@ api/              FastAPI layer over docintel
 web/              React + TypeScript + Tailwind app (built to web/dist)
 app/              the earlier Streamlit UI, same data
 evals/            corpus generator, ground truth, scorer, results
-docs/figures/     make_figures.py builds the images above from evals/results
+docs/figures/     make_figures.py and story_figures.py build the diagrams above from evals/results
 tests/            unit + pipeline tests with a scripted LLM
 ```
 
