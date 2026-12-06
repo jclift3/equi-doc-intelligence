@@ -105,7 +105,7 @@ export default function Evals() {
                 <td className={`num font-medium ${r.caught - r.caught_before > 0.2 ? "text-up" : ""}`}>{pct(r.caught)}</td>
                 <td className="num">{pct(r.flagged)}</td><td className="num">{pct(r.conflict)}</td>
                 <td className={`num ${r.missed > 0.05 ? "font-semibold text-down" : ""}`}>{pct(r.missed)}</td>
-                <td className="font-mono text-[11px] text-muted">{Object.keys(r.checks).slice(0, 3).join(", ")}</td>
+                <td className="font-mono text-[11px] text-muted">{Object.keys(r.checks).slice(0, 2).join(", ")}</td>
               </tr>
             ))}
           </Table>

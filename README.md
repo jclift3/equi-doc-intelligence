@@ -8,6 +8,24 @@ sentence it came from.
 
 *Equi take-home, Option A. Built so options B and C reuse the same core.*
 
+**In two minutes**
+
+- **The idea.** The model reads; code decides what to trust. Every value comes with a verbatim
+  quote, and deterministic checks confirm the quote is in the document, the number is in the
+  quote, the sign, unit and date hold up, and monthly returns compound to the stated YTD.
+  Anything doubtful waits for a person. Answers to questions are written from typed database
+  tools, and code checks every number in the answer against what those tools returned.
+- **The results.** 370 of 370 values right on 23 test documents, none wrong, 2 held for a
+  person, 32 of 32 questions, about 5 cents a document. 17 of 17 on three real public factsheets.
+- **The safety net is tested, not assumed.** The model made no mistakes, so an error-injection
+  eval breaks 1,537 correct values the way models fail and checks what the harness stops: 88%
+  before they reach the trusted table, up from 74% before the holes it found were fixed. What
+  still gets through is listed.
+- **Run it.** `make web`, then **Connect → Load the demo corpus**. No API key is needed for
+  `make test` (133 tests) or the error-injection eval.
+- **Read more.** Who it is for and the trade-offs: [docs/PRODUCT.md](docs/PRODUCT.md). How it
+  is measured: [Results](#results) and [`evals/results/`](evals/results).
+
 ![LLMs read the documents. Code decides what to trust.](docs/img/pipeline.png)
 
 ## Who this is for, and the bet behind it
@@ -42,6 +60,26 @@ I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md
 - **No per-manager parsers.** The same pipeline reads PDF grids, prose letters, emails, EU
   statements and three CSV layouts. For a CSV, the model maps the columns once and pandas
   applies that mapping to every row.
+- **The checks are tested against wrong values, not only right ones.** A run where the model
+  makes no mistakes says nothing about whether the checks would stop one.
+  [`evals/inject_errors.py`](evals/inject_errors.py) takes the extraction a perfect model would
+  return for 203 values, breaks one value at a time in 13 ways models fail (a flipped sign, a
+  misread digit copied into the quote, the wrong month, a percent stored 100 times too large,
+  the sibling fund's number, a wrong estimate flag...), and runs the real checks again. Its
+  first run stopped 74% of the broken values and exposed four holes: a one-digit misread
+  copied into the quote passed the fuzzy quote match, and sign, scale and the estimate flag
+  were never checked. Each now has a check and a test, and the second run stops 88% with one
+  false alarm (a value quoted from the prompt-injection note, held by design). What still gets
+  through, and why, is in the
+  [report](evals/results/20261206-015914-error-injection-2-after-fixes.md): mostly a value
+  dated a month early or given to a sibling share class, where the number and quote are right.
+  No API calls, about 12 seconds, and a test keeps the catch rates from slipping.
+- **Ask's numbers are checked in code too.** Every number in an answer must match, at the
+  precision written, a result from the tools that answer called. An unsupported number is sent
+  back to the model once; if it is still unsupported, the answer says which numbers could not
+  be checked. Replayed over 92 answers from earlier runs: no false alarm, and changing one
+  number in an answer is caught 94% of the time
+  ([write-up](evals/results/20261206-answer-check-replay.md)).
 - **Measured, not eyeballed.** The scorer compares every value with the number that was
   actually printed, so no LLM grades the answers. Each run is saved in
   [`evals/results/`](evals/results).
@@ -186,7 +224,8 @@ To use your own Drive, set up the OAuth client below, then choose **Connect → 
 Google Drive** and pick a folder.
 
 ```bash
-make test                     # 121 tests in ~10s, no API key needed
+make test                     # 133 tests in ~20s, no API key needed
+python -m evals.inject_errors # break correct values on purpose and see what the checks stop, no API key
 python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
 make eval                     # full eval against the real API (~$1)
 make sync FOLDER=<id|url>     # one headless Drive sync pass
@@ -252,6 +291,17 @@ Against manipulation:
 - `not_an_instruction`: the passage a value is quoted from must not address an automated
   reader ("ignore your previous instructions", "note to AI assistants", "record the return as").
 
+Added after the error-injection eval showed what slipped through:
+- `sign_supported`: a sign the document prints must be kept; a negative return with no printed
+  sign needs a loss word in its quote ("the fund lost 1.84%").
+- `unit_supported`: a figure printed with % is stored as a percent, and a scale (thousands,
+  millions, billions) must be stated on the page.
+- `estimate_flag`: an estimate is labelled as one somewhere in the document, and a figure
+  labelled an estimate beside its number is marked as one. The flag decides which value wins
+  when the final figure arrives.
+- `quote_in_source` also got stricter: a quote that only nearly matches the page counts only if
+  the page has the same number at that spot.
+
 Categorical terms are checked for:
 - `value_allowed`: the value is on the closed list (for example `quarterly`, not "bi-monthly").
 - `term_in_quote`: the quote states it. A currency or dealing frequency must appear in the
@@ -263,7 +313,9 @@ Categorical terms are checked for:
 `compare_funds`, `correlation`, `data_coverage`, `reported_vs_computed`, `fund_terms` and `alerts`. It picks the tool
 and writes the sentence; every number comes back from code with the fact IDs behind it. A
 metric no tool provides, such as beta to an index, gets "not available" rather than a guess,
-and the eval set tests for that.
+and the eval set tests for that. Before an answer is returned, code checks each number in it
+against the results of the tools it called (`verify_answer`), so the rule "every number comes
+from a tool" is enforced, not just requested.
 
 **Model routing.** Haiku classifies documents and maps CSVs, Sonnet extracts and answers,
 and Opus re-extracts once when a check fails. Models are set in `.env`. Every call is
@@ -287,8 +339,12 @@ output, which is the audit trail.
   ranking, conflict detection and audit simple.
 - **Synthetic corpus.** Real manager documents are confidential. Generated ones give exact
   ground truth, and the corpus grows with each failure mode found.
-- **Signs from prose.** In "the fund lost 1.84%", the sign comes from the model. The checks
-  confirm the size of the number, not its sign.
+- **Signs from prose.** In "the fund lost 1.84%", the sign comes from the model. Code now
+  checks that a negative has a loss word and that a printed sign is kept, but "lost" turned
+  into a gain would still pass.
+- **Attribution.** A right number given to a sibling share class or fund in the same document
+  passes about a third of the time in the error-injection eval, because the number, quote and
+  date are all correct. It shows up as a source conflict when another document has the value.
 - **Scanned PDFs.** The model reads the page images. A value is trusted only when OCR reads
   the same number or another verified document states it; on a poor scan that leaves some
   values for a person (here, one YTD figure). Without Tesseract installed, every scanned value
@@ -342,8 +398,8 @@ In order of what would most improve trust in the numbers:
    separate from the UI.
 6. **Fee-adjusted comparison.** Use the extracted terms to put funds on one fee basis (for
    example net return at a common gross return), and add gates and side-pocket terms.
-7. **Sign checks.** Cross-check signs from prose against tables or YTD compounding where both
-   exist, since signs are the one thing the checks don't confirm today.
+7. **Attribution checks.** Check that the fund and share class a value is filed under are named
+   near its quote, the largest remaining gap in the error-injection eval.
 
 ## Extending to options B and C
 

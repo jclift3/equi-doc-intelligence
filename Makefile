@@ -2,14 +2,15 @@
 # make app      the earlier Streamlit app, same data
 # make ui       rebuild the web app after changing web/src (needs Node 20+)
 # make test     unit + pipeline tests (no API key needed)
-# make eval     full eval against the real API (~$0.50)
+# make eval     full eval against the real API (~$1.30)
+# make inject   error-injection eval of the checks (no API key)
 # make sync FOLDER=<drive folder id or url>   one Drive sync pass
 
 PY  := $(shell command -v python3.12 || command -v python3)
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: web ui app test eval sync auth setup
+.PHONY: web ui app test eval inject sync auth setup
 
 $(BIN)/streamlit: requirements.txt
 	$(PY) -m venv $(VENV)
@@ -38,6 +39,9 @@ test: $(BIN)/streamlit
 
 eval: setup
 	$(BIN)/python -m evals.run_evals --qa
+
+inject: $(BIN)/streamlit
+	$(BIN)/python -m evals.inject_errors
 
 auth: setup
 	$(BIN)/python -m docintel.sync auth
