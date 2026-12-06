@@ -225,6 +225,7 @@ def ask_endpoint(q: Question):
                 "display": format_value(r.metric, r.value, r.text_value), "document": r.document, "page": r.page, "quote": r.quote}
                for r in src.itertuples()]
     return clean({"text": a.text, "sources": sources, "cost_usd": a.cost_usd,
+                  "numbers_checked": a.numbers_checked, "unverified": a.unverified, "corrected": a.corrected,
                   "tools": [{"tool": t["tool"], "input": t["input"], "fact_ids": len(t["fact_ids"]),
                              "output": str(t["output"])[:1500]} for t in a.trace]})
 

@@ -1,5 +1,6 @@
 """Fault injection: the harness around the model retries, falls back, resumes, never half-writes, and keeps a trace."""
 
+import json
 import pytest
 from sqlalchemy import select
 
@@ -237,3 +238,78 @@ def test_a_runs_duration_is_wall_clock_time_not_the_sum_of_some_steps(db, monkey
         llm.set_client(None)
     run = observe.runs(10, "ask")[0]
     assert run["duration_ms"] >= 120 and run["llm_calls"] == 2
+
+
+class DraftsAWrongNumber:
+    """Answers with a number no tool returned, then fixes it when the answer check says so."""
+
+    def __init__(self, fix=True):
+        self.fix, self.notes = fix, []
+
+    def chat(self, *, model, system, messages, tools, effort="low"):
+        stats = CallStats(model, 5, 500, 50)
+        if len(messages) == 1:
+            return Turn([Block(type="tool_use", id="t1", name="compound_return",
+                               input={"fund": "Larkspur", "start_month": "2026-01", "end_month": "2026-03"})], "tool_use"), stats
+        last = messages[-1]["content"]
+        if isinstance(last, str):  # the answer check's note
+            self.notes.append(last)
+            if self.fix:
+                got = json.loads(messages[2]["content"][0]["content"])
+                return Turn([Block(type="text", text=f"Larkspur returned {got['display']} in Q1 2026.")], "end_turn"), stats
+        return Turn([Block(type="text", text="Larkspur returned +4.87% in Q1 2026, about 19.48% annualised.")], "end_turn"), stats
+
+
+def _seed_larkspur():
+    from datetime import date
+
+    from docintel.db import Document, Fact, session_scope
+    from docintel.normalize import resolve_fund
+
+    with session_scope() as s:
+        doc = Document(source="t", source_id="d", name="d.pdf", mime_type="", content_hash="d", status="processed")
+        s.add(doc)
+        s.flush()
+        fund = resolve_fund(s, "Larkspur Relative Value Fund")
+        for m, v in ((1, 0.0042), (2, -0.0031), (3, 0.0061)):
+            s.add(Fact(document=doc, fund_id=fund.id, metric="monthly_return", period_end=date(2026, m, 28 if m == 2 else 31),
+                       value=v, value_as_printed=f"{v * 100:.2f}%", source_quote="q", page=1, status="accepted", checks={}))
+
+
+def test_a_number_no_tool_returned_is_sent_back_once_and_fixed(db):
+    from docintel import query
+
+    _seed_larkspur()
+    fake = DraftsAWrongNumber()
+    llm.set_client(fake)
+    try:
+        ans = query.ask("What did Larkspur return in Q1 2026?")
+    finally:
+        llm.set_client(None)
+    assert len(fake.notes) == 1 and "+4.87%" in fake.notes[0] and "19.48%" in fake.notes[0]
+    assert ans.corrected and not ans.unverified and ans.numbers_checked == 1
+    assert ("verify", "error") in [(n, s) for n, s, _ in ask_events()] and ask_events()[-1][:2] == ("answer", "ok")
+
+
+def test_a_number_still_unsupported_after_the_retry_is_reported_not_hidden(db):
+    from docintel import query
+
+    _seed_larkspur()
+    llm.set_client(DraftsAWrongNumber(fix=False))
+    try:
+        ans = query.ask("What did Larkspur return in Q1 2026?")
+    finally:
+        llm.set_client(None)
+    assert ans.unverified == ["+4.87%", "19.48%"]
+    assert ask_events()[-1][:2] == ("answer", "error")
+
+
+def test_answer_claims_skip_dates_citations_years_and_counts():
+    from docintel.query import answer_claims, verify_answer
+
+    text = ("Cobalt returned -7.60% in September 2026 [F25, F17-F26], computed from 22 monthly returns, "
+            "2025-01 to 2026-10, as at 31 October 2026. Assets were $1.3bn; the estimate was revised by 85 bp.")
+    assert [c["text"] for c in answer_claims(text)] == ["-7.60%", "$1.3bn", "85 bp"]
+    outputs = [{"display": "-7.60%"}, {"value": 1_284_500_000.0}, {"revision": -0.0085}]
+    assert verify_answer(text, outputs) == (3, [])
+    assert verify_answer(text.replace("85 bp", "58 bp"), outputs)[1] == ["58 bp"]

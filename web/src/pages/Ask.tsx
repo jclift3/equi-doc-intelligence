@@ -1,7 +1,7 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowUp, Wrench } from "lucide-react";
+import { ArrowUp, ShieldCheck, Wrench } from "lucide-react";
 import { post, usd } from "../lib";
 import { Badge, Evidence, Page, Table } from "../ui";
 
@@ -53,6 +53,16 @@ export default function Ask() {
             {t.a && (
               <div className="mt-3 rounded-2xl border border-line bg-card p-6">
                 <div className="prose-answer text-[14px]"><ReactMarkdown remarkPlugins={[remarkGfm]}>{t.a.text}</ReactMarkdown></div>
+                {t.a.unverified?.length > 0 ? (
+                  <div className="mt-3 rounded-xl border border-down/30 bg-down-soft px-3.5 py-2 text-[12.5px] text-down">
+                    No tool returned {t.a.unverified.join(", ")}. Check {t.a.unverified.length === 1 ? "this number" : "these numbers"} against the sources before using them.
+                  </div>
+                ) : t.a.numbers_checked > 0 && (
+                  <div className="mt-3 flex items-center gap-1.5 text-[12px] text-muted">
+                    <ShieldCheck size={13} className="text-up" /> {t.a.numbers_checked === 1 ? "The number" : `All ${t.a.numbers_checked} numbers`} in this answer matched a tool result
+                    {t.a.corrected ? ", after the first draft was sent back" : ""}.
+                  </div>
+                )}
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
                   {t.a.tools.map((x: any, j: number) => <Badge key={j} tone="llm"><Wrench size={11} /> {x.tool}</Badge>)}
                   <span className="ml-auto num text-[12px] text-muted">{t.a.sources.length} sources · {usd(t.a.cost_usd, 4)}</span>
