@@ -1,6 +1,8 @@
-import { useState } from "react";
-import { RotateCw } from "lucide-react";
-import { cls, post, secs, useApi, usd, when } from "../lib";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { RotateCw, Search } from "lucide-react";
+import { api, cls, post, secs, useApi, usd, when } from "../lib";
+import { snippetHtml } from "../search";
 import { Badge, Button, Card, Empty, Evidence, Loading, Page, pollJob, statusTone, Table } from "../ui";
 
 function Detail({ id, onChange }: { id: number; onChange: () => void }) {
@@ -64,16 +66,38 @@ function Detail({ id, onChange }: { id: number; onChange: () => void }) {
 
 export default function Documents() {
   const { data: docs, error, reload } = useApi<any[]>("/documents", 10000);
-  const [sel, setSel] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  const [sel, setSel] = useState<number | null>(params.get("doc") ? Number(params.get("doc")) : null);
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [hits, setHits] = useState<any[] | null>(null);
+  useEffect(() => {
+    if (!q.trim()) { setHits(null); return; }
+    const t = setTimeout(() => api(`/search?q=${encodeURIComponent(q)}&limit=20`).then((r) => setHits(r.documents)).catch(() => setHits([])), 200);
+    return () => clearTimeout(t);
+  }, [q]);
   if (!docs) return <Loading error={error} />;
-  const active = sel ?? docs[0]?.id;
+  const byId = new Map(docs.map((x) => [x.id, x]));
+  const active = sel ?? (hits?.[0]?.document_id ?? docs[0]?.id);
   return (
     <Page kicker="Operations" title="Documents" sub="Every file the system has seen, what it was classified as, what each model call cost, and the values it produced.">
       {docs.length === 0 ? <Empty>No documents yet.</Empty> : (
         <div className="grid grid-cols-5 gap-5">
-          <Card className="col-span-2" pad={false} title={`${docs.length} documents`}>
-            <div className="max-h-[760px] divide-y divide-line/70 overflow-y-auto">
-              {docs.map((x) => (
+          <Card className="col-span-2" pad={false} title={hits ? `${hits.length} matching documents` : `${docs.length} documents`}>
+            <div className="border-b border-line px-4 py-3">
+              <div className="flex items-center gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2 focus-within:border-ink/40">
+                <Search size={14} className="text-faint" />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the text of every document"
+                  className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint" />
+              </div>
+            </div>
+            <div className="max-h-[700px] divide-y divide-line/70 overflow-y-auto">
+              {hits ? hits.map((h) => (
+                <button key={h.document_id} onClick={() => setSel(h.document_id)} className={cls("block w-full px-5 py-3 text-left", h.document_id === active ? "bg-lime/50" : "hover:bg-paper/70")}>
+                  <div className="flex items-baseline gap-2"><span className="truncate text-[13px] font-medium">{h.document}</span>{h.page && <span className="shrink-0 text-[11px] text-faint">p. {h.page}</span>}</div>
+                  <div className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-muted" dangerouslySetInnerHTML={{ __html: snippetHtml(h.snippet) }} />
+                  {byId.get(h.document_id) && <div className="mt-1 text-[11px] text-faint">{byId.get(h.document_id).values} values</div>}
+                </button>
+              )) : docs.map((x) => (
                 <button key={x.id} onClick={() => setSel(x.id)} className={cls("block w-full px-5 py-3 text-left", x.id === active ? "bg-lime/50" : "hover:bg-paper/70")}>
                   <div className="truncate text-[13px] font-medium">{x.name}</div>
                   <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted">
@@ -81,6 +105,7 @@ export default function Documents() {
                   </div>
                 </button>
               ))}
+              {hits && hits.length === 0 && <div className="px-5 py-6 text-[13px] text-muted">No document mentions that.</div>}
             </div>
           </Card>
           <Card className="col-span-3">{active && <Detail key={active} id={active} onChange={reload} />}</Card>

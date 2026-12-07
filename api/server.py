@@ -6,6 +6,7 @@ to web/dist and served from here, so one process serves both.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import threading
@@ -15,13 +16,14 @@ from pathlib import Path
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from docintel import monitor, observe
 from docintel.config import ROOT, settings
+from docintel.explore import DEFAULT_QUESTIONS, popular_questions, search_text, suggest_followups
 from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
 from docintel.normalize import format_value, merge_funds
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
@@ -211,23 +213,101 @@ def alerts():
 
 class Question(BaseModel):
     question: str
+    history: list[dict] = []
+
+
+def _answer_payload(a) -> dict:
+    df = facts_frame(True)
+    src = df[df["fact_id"].isin(a.fact_ids[:400])]
+    sources = [{"id": int(r.fact_id), "fund": r.fund, "metric": LABELS[r.metric], "period": r.period_end,
+                "display": format_value(r.metric, r.value, r.text_value), "document": r.document, "page": r.page, "quote": r.quote}
+               for r in src.itertuples()]
+    charts = [t["output"]["chart"] for t in a.trace if t["tool"] == "chart" and isinstance(t["output"], dict)
+              and "chart" in t["output"]][:3]
+    docs = [{k: v for k, v in h.items() if k != "page_text"}
+            for t in a.trace if t["tool"] == "search_documents" for h in t["output"].get("results", [])][:5]
+    return clean({"text": a.text, "sources": sources, "cost_usd": a.cost_usd, "charts": charts, "documents": docs,
+                  "numbers_checked": a.numbers_checked, "unverified": a.unverified, "corrected": a.corrected,
+                  "tools": [{"tool": t["tool"], "input": t["input"], "fact_ids": len(t["fact_ids"]),
+                             "output": str(t["output"])[:1500]} for t in a.trace],
+                  "trace_for_followups": [{"tool": t["tool"], "input": t["input"],
+                                           "output": {k: v for k, v in t["output"].items() if k in ("ranking", "rows", "funds")}
+                                           if isinstance(t["output"], dict) else {}} for t in a.trace]})
 
 
 @app.post("/api/ask")
 def ask_endpoint(q: Question):
     try:
-        a = ask(q.question)
+        a = ask(q.question, history=q.history)
     except Exception as e:
         raise HTTPException(502, f"{type(e).__name__}: {e}")
-    df = facts_frame(True)
-    src = df[df["fact_id"].isin(a.fact_ids)]
-    sources = [{"id": int(r.fact_id), "fund": r.fund, "metric": LABELS[r.metric], "period": r.period_end,
-                "display": format_value(r.metric, r.value, r.text_value), "document": r.document, "page": r.page, "quote": r.quote}
-               for r in src.itertuples()]
-    return clean({"text": a.text, "sources": sources, "cost_usd": a.cost_usd,
-                  "numbers_checked": a.numbers_checked, "unverified": a.unverified, "corrected": a.corrected,
-                  "tools": [{"tool": t["tool"], "input": t["input"], "fact_ids": len(t["fact_ids"]),
-                             "output": str(t["output"])[:1500]} for t in a.trace]})
+    return _answer_payload(a)
+
+
+@app.post("/api/ask/stream")
+def ask_stream(q: Question):
+    """Server-sent events: one per tool call as it happens, then the full answer."""
+    import queue
+    import threading
+
+    events: queue.Queue = queue.Queue()
+
+    def run():
+        try:
+            a = ask(q.question, history=q.history, on_event=events.put)
+            events.put({"type": "answer", "answer": _answer_payload(a)})
+        except Exception as e:  # reported to the page, which shows it in place of the answer
+            events.put({"type": "error", "error": f"{type(e).__name__}: {e}"})
+        events.put(None)
+
+    threading.Thread(target=run, daemon=True).start()
+
+    def gen():
+        while (e := events.get()) is not None:
+            yield f"data: {json.dumps(e, default=str)}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+class FollowupRequest(BaseModel):
+    question: str
+    answer: str
+    tools: list[dict] = []
+    history: list[str] = []
+
+
+@app.post("/api/ask/followups")
+def followups(r: FollowupRequest):
+    return suggest_followups(r.question, r.answer, r.tools, r.history)
+
+
+@app.get("/api/ask/suggestions")
+def suggestions():
+    """Starter questions: what people ask most, topped up with defaults."""
+    pop = [p["question"] for p in popular_questions(6)]
+    out = list(dict.fromkeys(pop + DEFAULT_QUESTIONS))[:6]
+    return {"questions": out, "popular": len(pop)}
+
+
+@app.get("/api/search")
+def search(q: str, limit: int = 8):
+    """Global search: funds by name, documents by full text (ranked, with page and snippet)."""
+    q = q.strip()
+    if not q:
+        return {"funds": [], "documents": []}
+    df = current_facts(facts_frame(False))
+    funds = []
+    if not df.empty:
+        from rapidfuzz import fuzz, process
+        from rapidfuzz.utils import default_process
+
+        names = df.drop_duplicates("fund_id").set_index("fund_id")["fund"].to_dict()
+        for name, score, fid in process.extract(q, names, scorer=fuzz.WRatio, processor=default_process, limit=5):
+            if score >= 60:
+                g = df[df["fund_id"] == fid]
+                funds.append({"fund": name, "score": round(score), "values": int(len(g)),
+                              "last_period": max(g["period_end"]).isoformat()})
+    return clean({"funds": funds, "documents": search_text(q, limit)})
 
 
 @app.get("/api/review")

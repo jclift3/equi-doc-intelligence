@@ -14,6 +14,7 @@ import Runs from "./pages/Runs";
 import Evals from "./pages/Evals";
 import Documents from "./pages/Documents";
 import Connect from "./pages/Connect";
+import { SearchPalette } from "./search";
 
 const NAV = [
   { group: "Portfolio", items: [
@@ -44,6 +45,7 @@ function Shell() {
           <div className="font-display text-[25px] font-light leading-[1.05] !text-white">Document<br />Intelligence</div>
           <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#e0a920]">Fund data, with proof</div>
         </div>
+        <SearchPalette />
         <div className="flex-1 space-y-6 overflow-y-auto px-3">
           {NAV.map((g) => (
             <div key={g.group}>

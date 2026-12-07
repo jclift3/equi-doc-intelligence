@@ -176,6 +176,24 @@ it. Thresholds live in [`docintel/monitor.py`](docintel/monitor.py), not in a pr
 
 The Overview page is the landing page: what came in, what moved this month, and what needs a person. The screenshot is the demo corpus loaded from ground truth.
 
+**Ask, as a conversation.** Ask anything: rankings, filters, averages by strategy or year, trends,
+fees, red flags, what a manager wrote. The model only picks typed queries; a flexible
+`query_data` tool filters, groups, aggregates and ranks any extracted metric in code, and a
+`chart` tool builds the chart's numbers from the database, so a chart can never show a number
+the data doesn't hold. Follow-ups keep the context ("chart that", "and over six months?"), each
+step shows live as it runs, every number is checked against the tool results, and three
+suggested next questions appear under each answer, written from the answer and from what people
+ask most.
+
+![Ask: an average-by-strategy answer with an inline bar chart, number check, sources and follow-up suggestions](docs/img/web-ask-chat.png)
+
+**Search everything.** ⌘K searches fund names and the full text of every document (SQLite FTS5,
+BM25 ranking, stemmed), with the page and the matching words highlighted, or sends the text to
+Ask. The Data page filters by fund, date range and free text. Both screenshots use the demo
+corpus loaded from ground truth with a scripted model, since they were taken without an API key.
+
+![Search: a fund match and ranked document hits with highlighted snippets](docs/img/web-search.png)
+
 ### The harness around the model
 
 The model is one component. What surrounds it is what makes the system dependable:
@@ -402,7 +420,11 @@ In order of what would most improve trust in the numbers:
    separate from the UI.
 6. **Fee-adjusted comparison.** Use the extracted terms to put funds on one fee basis (for
    example net return at a common gross return), and add gates and side-pocket terms.
-7. **Attribution checks.** Check that the fund and share class a value is filed under are named
+7. **Meaning, not just tables.** Extract every document against a fixed rubric of yes/no and
+   short-answer questions (did the manager mention rates? a key-person change? a change in
+   gross exposure?), tied to a taxonomy, so qualitative content is as queryable as returns.
+   Semantic (embedding) search on top of the current full-text search.
+8. **Attribution checks.** Check that the fund and share class a value is filed under are named
    near its quote, the largest remaining gap in the error-injection eval.
 
 ## Extending to options B and C
