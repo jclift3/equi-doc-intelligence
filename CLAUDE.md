@@ -15,6 +15,9 @@ This file is read by coding agents before they change anything. It is short on p
 5. **No new behaviour without a measurement.** A new check needs a case in `evals/inject_errors.py` that it stops. A new
    question in `docintel/taxonomy.py` needs labelled answers in `evals/generate_narrative.py`.
 
+6. **A person changes an object only through an action in `docintel/ontology.py`.** That is what writes the action log.
+   A new object type, link or action is declared there first.
+
 ## How to check your work
 
 | Command | Needs a model key | What it tells you |

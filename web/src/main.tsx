@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, NavLink, Route, Routes } from "react-router-dom";
-import { Activity, Bell, CheckSquare, FileText, FlaskConical, GitCompareArrows, LayoutDashboard, Link2, MessageSquareText, Quote, Table2 } from "lucide-react";
+import { Activity, Bell, CheckSquare, FileText, FlaskConical, GitCompareArrows, LayoutDashboard, Link2, Network, MessageSquareText, Quote, Table2 } from "lucide-react";
 import "./styles.css";
 import { cls, useApi } from "./lib";
 import Overview from "./pages/Overview";
@@ -9,6 +9,7 @@ import Data from "./pages/Data";
 import Compare from "./pages/Compare";
 import Alerts from "./pages/Alerts";
 import Managers from "./pages/Managers";
+import Ontology from "./pages/Ontology";
 import Ask from "./pages/Ask";
 import Review from "./pages/Review";
 import Runs from "./pages/Runs";
@@ -23,6 +24,7 @@ const NAV = [
     { to: "/data", label: "Data", icon: Table2 },
     { to: "/compare", label: "Compare", icon: GitCompareArrows },
     { to: "/managers", label: "Manager letters", icon: Quote },
+    { to: "/ontology", label: "Ontology", icon: Network },
     { to: "/alerts", label: "Alerts", icon: Bell, badge: "alerts" },
     { to: "/ask", label: "Ask", icon: MessageSquareText },
   ] },
@@ -75,6 +77,7 @@ function Shell() {
           <Route path="/data" element={<Data />} />
           <Route path="/compare" element={<Compare />} />
           <Route path="/managers" element={<Managers />} />
+          <Route path="/ontology" element={<Ontology />} />
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/review" element={<Review />} />

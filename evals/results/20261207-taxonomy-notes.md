@@ -48,3 +48,30 @@ looks at anything the checks hold before a person does.
 What I take from it: the second reviewer removes almost all of the work a person would have done, and it did
 not undo the safety net on planted errors. But it is a model with judgement, it made the only wrong call in the
 run, and so its decisions are marked as "settled on second review" wherever they are shown.
+
+## Run ontology-1 (20261207-143006): people as objects
+
+First live run after the reader was asked to name people (commit 65116bb). Second reviewer on, no planted errors, $0.55.
+
+| measure | value |
+|---|---|
+| labelled people found with a checked line | 4 of 4 |
+| relation right / event right | 4 / 4 |
+| labelled answers found | 81 of 82 |
+| accepted and wrong | 0 |
+| held for a person | 1 (a right answer: Northbrook September, "what helped" = fx) |
+| second reviewer settled | 5, all right |
+| judge against hand labels | 78 of 79 right answers passed; no wrong answers arose to test it on |
+| cost by step | reader $0.41, second reviewer $0.13, judge $0.01 |
+
+Four people is a small sample: it shows the path works end to end, not how it behaves across many letters.
+
+One thing got worse. Where the labels expect two passages behind an answer, both were kept for 1 of 3, against 3 of 3
+in the previous runs. Both misses are in the Halcyon letter (team change, key-person event), the same letter whose
+people are now also listed. My reading is that the reader put the second sentence under the person and no longer
+repeated it under the answer. The reader's rules now say that listing a person does not replace listing every
+supporting passage (prompt version 2026-12-07.7). That fix has not been run live yet.
+
+The second reviewer proposed six rules in this run, five of them for "what helped". None is in use: they wait for a
+person. One of them ("bond positions count as discussing rates") cuts against the wording I tightened after run 3,
+which is a good example of why they wait.
