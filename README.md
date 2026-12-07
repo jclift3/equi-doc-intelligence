@@ -17,6 +17,7 @@ in both opens the page and line it rests on. Nothing is trusted because a model 
 ## Contents
 
 - [What you get](#what-you-get)
+- [The ontology](#the-ontology)
 - [How an item earns its place](#how-an-item-earns-its-place)
 - [How I know it works](#how-i-know-it-works)
 - [Tracing: inspect, replay and cost every call](#tracing-inspect-replay-and-cost-every-call)
@@ -48,6 +49,33 @@ just the best one: a letter that discusses rates in four places shows all four.
 **Three ways to use it.** *Alerts* when something changes (assets fall, a notice period doubles, a
 key person leaves, a gate goes up). *Ask* in plain English, with charts, where every number in the
 answer is checked against what the query tools returned. *Search* across every page.
+
+## The ontology
+
+Tables hold rows. An ontology says what the rows *are* and how they relate, in the terms the
+business thinks in, and it includes the verbs as well as the nouns. The model follows the shape
+Palantir uses for Foundry: object types with properties, link types between them, interfaces that
+several types share, actions a person may take, and functions that compute.
+
+![The ontology: Manager runs Fund; Person is a key person of Fund; Documents describe funds; Reported values, Statements and Person mentions are each evidenced by a line in a document; actions and functions are declared alongside](docs/img/ontology.png)
+
+- **Objects and links.** Manager, Fund, Person, Document, Reported value, Statement, Person mention,
+  Rule, with Trait as the definition a statement answers. People are first-class: the reader names
+  each individual, their role, whether they are a key person, and anything that happened to them,
+  and a mention is accepted only if its line is in the document and names that person. So "which
+  funds depend on someone who just left?" follows links instead of searching text.
+- **One interface, `Evidenced`.** Values, statements and person mentions all carry the same three
+  things: the passages they rest on, each check and its result, and who settled it.
+- **Actions.** Accept, correct or reject a value or a statement; approve or reject a rule. An
+  action is offered only when the object is waiting for it, is validated, and is written to an
+  action log with who, when, before and after. There is no other way for a person to change an object.
+- **Functions.** Compounded return, Sharpe, drawdown, correlation and counts across managers are
+  code attached to the objects, never a model's arithmetic.
+
+It is all declared as data in one file, [`docintel/ontology.py`](docintel/ontology.py), so the
+schema can be served (`GET /api/ontology`), any object can be opened with its links, available
+actions and history (`GET /api/objects/Fund/1`), and an agent can be told exactly what exists and
+what it is allowed to do. Adding a type, a link or an action is adding an entry.
 
 ## How an item earns its place
 
@@ -189,8 +217,8 @@ reviewer switched off to isolate the reader; with it on, 82 of 82 were found.)
 | Production traces become eval cases | Every reviewer decision is stored as a labelled case with its trace id (`evals/cases.py`). |
 | Automated graders are calibrated against human review | The judge is scored against hand labels in every run of `evals/signals_eval.py`. |
 | Model-agnostic, routed on quality, cost and latency | Per-job routes, `provider:model` ids, one adapter interface, failover on outage, model flags on the evals. |
-| Built for a regulated firm: logged, attributable, reviewable | Every value keeps its quote, page, model call, checks and who settled it. Nothing is overwritten: a new version of a document supersedes the old one, and the old one stays on record. |
-| Engineers work alongside coding agents | [`CLAUDE.md`](CLAUDE.md) states the rules an agent must keep and the commands that prove a change is safe. 178 tests run without a model key. |
+| Built for a regulated firm: logged, attributable, reviewable | Every change a person makes is a declared action, logged with who, when, before and after. Every value keeps its quote, page, model call, checks and who settled it. Nothing is overwritten: a new version of a document supersedes the old one, and the old one stays on record. |
+| Engineers work alongside coding agents | [`CLAUDE.md`](CLAUDE.md) states the rules an agent must keep and the commands that prove a change is safe. 181 tests run without a model key. |
 
 ## See it
 
@@ -219,7 +247,7 @@ again. Then **Connect → Load the demo corpus** ingests the test documents with
 your own Drive, follow [Connect Google Drive](docs/DEEP_DIVE.md#connect-google-drive-about-5-minutes-once), about five minutes, once.
 
 ```bash
-make test                                         # 178 tests, about 20 seconds, no model key
+make test                                         # 181 tests, about 20 seconds, no model key
 python -m evals.inject_errors --no-write --gate   # break correct numbers on purpose, no model key
 python -m evals.signals_eval --gate               # the profile against hand labels, live, about $2
 make eval                                         # numbers, questions and alerts, live, about $1

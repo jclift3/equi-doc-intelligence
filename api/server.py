@@ -391,44 +391,43 @@ class SignalDecision(BaseModel):
     text: str | None = None  # a corrected answer, from the question's list
 
 
+def _act(s, name: str, object_id: int, params: dict | None = None) -> None:
+    """Every decision goes through the ontology's actions: declared, validated, and logged with before and after."""
+    from docintel import ontology
+
+    try:
+        ontology.apply_action(s, name, object_id, params)
+    except LookupError:
+        raise HTTPException(404)
+    except ontology.ActionRefused as e:
+        raise HTTPException(422, str(e))
+
+
+def _verb(action: str) -> str:
+    if action not in ("accept", "reject"):
+        raise HTTPException(422, "action must be accept or reject")
+    return action
+
+
 @app.post("/api/lessons/{lesson_id}")
 def decide_lesson(lesson_id: int, d: SignalDecision):
     """A person approves or rejects a rule the second reviewer proposed. Approved rules reach the first reader."""
-    from docintel.db import Lesson
-
-    if d.action not in ("accept", "reject"):
-        raise HTTPException(422, "action must be accept or reject")
     with session_scope() as s:
-        l = s.get(Lesson, lesson_id)
-        if l is None:
-            raise HTTPException(404)
-        l.status = "approved" if d.action == "accept" else "rejected"
+        _act(s, "approve_rule" if _verb(d.action) == "accept" else "reject_rule", lesson_id)
     return {"ok": True}
 
 
 @app.post("/api/signals/{signal_id}")
 def decide_signal(signal_id: int, d: SignalDecision):
     from docintel.db import Signal
-    from docintel.taxonomy import BY_KEY, NOT_MENTIONED
+    from docintel.taxonomy import NOT_MENTIONED
 
     with session_scope() as s:
         g = s.get(Signal, signal_id)
         if g is None:
             raise HTTPException(404)
         before = g.answer
-        if d.action == "accept":
-            if d.text is not None:
-                if d.text not in BY_KEY[g.key].allowed:
-                    raise HTTPException(422, "answer not allowed for this question")
-                g.answer = d.text
-            # A confirmed "not mentioned" is no statement at all, so it is closed rather than shown.
-            g.status = "rejected" if g.answer == NOT_MENTIONED else "accepted"
-            g.settled_by = "person"
-        elif d.action == "reject":
-            g.status = "rejected"
-        else:
-            raise HTTPException(422, "action must be accept or reject")
-        g.reviewed_by_human = True
+        _act(s, f"{_verb(d.action)}_statement", signal_id, {"answer": d.text} if d.text is not None else None)
         decision = "rejected" if d.action == "reject" else "corrected" if g.answer != before else "accepted"
         _keep_as_eval_case(s, "signal", g.document, g.key, before, NOT_MENTIONED if d.action == "reject" else g.answer,
                            decision, g.checks, g.quote)
@@ -462,24 +461,65 @@ def decide(fact_id: int, d: Decision):
         if f is None:
             raise HTTPException(404)
         before = f.text_value if METRICS[f.metric].allowed else f.value
-        if d.action == "accept":
-            if d.text is not None and METRICS[f.metric].allowed:
-                if d.text not in METRICS[f.metric].allowed:
-                    raise HTTPException(422, "value not allowed for this metric")
-                f.text_value = d.text
-            elif d.value is not None:
-                f.value = d.value
-            f.status = "accepted"
-        elif d.action == "reject":
-            f.status = "rejected"
-        else:
-            raise HTTPException(422, "action must be accept or reject")
-        f.reviewed_by_human = True
+        _act(s, f"{_verb(d.action)}_value", fact_id, {"value": d.value, "text": d.text})
         now = f.text_value if METRICS[f.metric].allowed else f.value
         decision = "rejected" if d.action == "reject" else "corrected" if now != before else "accepted"
         _keep_as_eval_case(s, "fact", f.document, f"{f.fund.name}|{f.metric}|{f.period_end}", before,
                            None if d.action == "reject" else now, decision, f.checks, f.source_quote)
     return {"ok": True}
+
+
+@app.get("/api/ontology")
+def ontology_schema():
+    """What exists, how it links, and what may be done to it."""
+    from docintel import ontology
+
+    return ontology.schema()
+
+
+@app.get("/api/ontology/key-people")
+def ontology_key_people():
+    from docintel import ontology
+
+    with session_scope() as s:
+        return clean(ontology.key_person_exposure(s))
+
+
+@app.get("/api/objects/{type_name}")
+def objects(type_name: str):
+    from docintel import ontology
+
+    if type_name not in ontology.OBJECTS:
+        raise HTTPException(404)
+    with session_scope() as s:
+        return clean(ontology.list_objects(s, type_name))
+
+
+@app.get("/api/objects/{type_name}/{object_id}")
+def object_view(type_name: str, object_id: int):
+    from docintel import ontology
+
+    with session_scope() as s:
+        o = ontology.get_object(s, type_name, object_id)
+    if o is None:
+        raise HTTPException(404)
+    return clean(o)
+
+
+class ActionRequest(BaseModel):
+    params: dict | None = None
+
+
+@app.post("/api/objects/{type_name}/{object_id}/actions/{action}")
+def object_action(type_name: str, object_id: int, action: str, r: ActionRequest):
+    from docintel import ontology
+
+    a = ontology.ACTIONS.get(action)
+    if a is None or a.on != type_name:
+        raise HTTPException(404)
+    with session_scope() as s:
+        _act(s, action, object_id, r.params)
+        return clean(ontology.get_object(s, type_name, object_id))
 
 
 class Merge(BaseModel):

@@ -159,12 +159,73 @@ class EvalCase(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Manager(Base):
+    """The firm that runs one or more funds."""
+
+    __tablename__ = "managers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(256), unique=True)
+
+
+class Person(Base):
+    """A named individual at a manager. What documents say about them is in PersonMention rows, each with its line."""
+
+    __tablename__ = "people"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(256))
+    name_key: Mapped[str] = mapped_column(String(256), unique=True)
+
+    mentions: Mapped[list["PersonLink"]] = relationship(back_populates="person", cascade="all, delete-orphan")
+
+
+class PersonLink(Base):
+    """One document's statement about one person: their relation to a fund and anything that happened, with the line."""
+
+    __tablename__ = "person_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), index=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    fund_id: Mapped[int | None] = mapped_column(ForeignKey("funds.id"), index=True)
+    relation: Mapped[str] = mapped_column(String(32))  # key_person | portfolio_manager | other
+    event: Mapped[str] = mapped_column(String(16))  # joined | departed | promoted | none
+    role: Mapped[str | None] = mapped_column(String(128))
+    quote: Mapped[str | None] = mapped_column(Text)
+    page: Mapped[int | None] = mapped_column(Integer)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16), index=True)  # accepted | needs_review
+    checks: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    person: Mapped[Person] = relationship(back_populates="mentions")
+    fund: Mapped["Fund | None"] = relationship()
+    document: Mapped["Document"] = relationship()
+
+
+class ActionLog(Base):
+    """Every action a person takes through the ontology: what, on which object, by whom, and the state before and after."""
+
+    __tablename__ = "action_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(String(48), index=True)
+    object_type: Mapped[str] = mapped_column(String(32), index=True)
+    object_id: Mapped[int] = mapped_column(Integer, index=True)
+    actor: Mapped[str] = mapped_column(String(64))
+    params: Mapped[dict | None] = mapped_column(JSON)
+    before: Mapped[dict | None] = mapped_column(JSON)
+    after: Mapped[dict | None] = mapped_column(JSON)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Fund(Base):
     __tablename__ = "funds"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(256), unique=True)
     manager: Mapped[str | None] = mapped_column(String(256))
+    manager_id: Mapped[int | None] = mapped_column(ForeignKey("managers.id"), index=True)
     strategy: Mapped[str | None] = mapped_column(String(128))
     base_currency: Mapped[str | None] = mapped_column(String(8))
 

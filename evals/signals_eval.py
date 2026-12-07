@@ -258,6 +258,10 @@ def main() -> None:
                 pages_by_doc[d.name] = parsed_by_doc[d.name][0].pages
         from docintel.db import Signal
 
+        from docintel.db import PersonLink
+
+        person_links = [{"document": l.document.name, "name": l.person.name, "relation": l.relation, "event": l.event, "status": l.status}
+                        for l in s.scalars(select(PersonLink))]
         judged = [(g.document.name, g.key, g.answer, bool(g.checks["judge"]["ok"])) for g in s.scalars(select(Signal))
                   if "judge" in (g.checks or {}) and g.document.name in truth]
         lessons = [{"key": l.key, "text": l.text, "document": l.document_name} for l in s.scalars(select(Lesson))]
@@ -296,6 +300,7 @@ def main() -> None:
                           "answers_with_more_than_one": sum(n > 1 for n in with_ev),
                           "per_answer": round(sum(with_ev) / len(with_ev), 2) if with_ev else None}
 
+    result["people"] = score_people(person_links)
     result["calibration"] = calibrate(judged, truth, fine, planted)
     from docintel import observe
 
@@ -318,6 +323,31 @@ def main() -> None:
         why = gate(run, json.loads((HERE / "gate.json").read_text()))
         print("\nGATE: " + ("pass" if not why else "FAIL\n- " + "\n- ".join(why)))
         sys.exit(1 if why else 0)
+
+
+# Named people in the test letters, labelled by hand: (name, relation, event).
+PEOPLE = {
+    "Halcyon_Investor_Letter_Nov2026.pdf": [("Daniel Okafor", "key_person", "departed"), ("Priya Raman", "portfolio_manager", "promoted")],
+    "Larkspur_Monthly_Nov2026.pdf": [("Helen Voss", "key_person", "none")],
+    "Meridian_Letter_November_2026.pdf": [("Elena Marsh", "other", "joined")],
+}
+
+
+def score_people(links: list[dict]) -> dict:
+    """People as objects: was each labelled person found with a checked line, and are the relation and event right?"""
+    got = {(l["document"], l["name"].lower()): l for l in links if l["status"] == "accepted"}
+    rows = []
+    for doc, people in PEOPLE.items():
+        for name, relation, event in people:
+            l = got.get((doc, name.lower()))
+            rows.append({"document": doc, "person": name, "found": bool(l), "relation": relation, "relation_read": l and l["relation"],
+                         "event": event, "event_read": l and l["event"]})
+    labelled = {(d, n.lower()) for d, ps in PEOPLE.items() for n, _, _ in ps}
+    return {"labelled": len(rows), "found": sum(r["found"] for r in rows),
+            "relation_right": sum(r["relation"] == r["relation_read"] for r in rows),
+            "event_right": sum(r["event"] == r["event_read"] for r in rows), "rows": rows,
+            "accepted_not_labelled": sorted(f"{l['name']} ({l['document']})" for k, l in got.items() if k not in labelled and l["document"] in PEOPLE),
+            "held": sum(l["status"] != "accepted" for l in links)}
 
 
 def calibrate(judged: list[tuple], truth: dict, fine: dict, planted: dict | None) -> dict:
@@ -432,6 +462,16 @@ def render(run: dict) -> str:
     L += [f"- {s['text']}" for s in r["sentences"]] or ["(none)"]
     if r.get("dropped"):
         L += ["", "Dropped by the check:"] + [f"- {s['text']} ({s['why']})" for s in r["dropped"]]
+    pp = run.get("people")
+    if pp:
+        L += ["", "## People as objects", "",
+              f"Labelled people found with a checked line: {pp['found']} of {pp['labelled']}. Relation right: {pp['relation_right']}. "
+              f"Event right: {pp['event_right']}. Mentions held for a person: {pp['held']}.", "",
+              "| document | person | found | relation (label / read) | event (label / read) |", "|---|---|---|---|---|"]
+        L += [f"| {r['document']} | {r['person']} | {'yes' if r['found'] else 'no'} | {r['relation']} / {r['relation_read'] or ''} | {r['event']} / {r['event_read'] or ''} |"
+              for r in pp["rows"]]
+        if pp["accepted_not_labelled"]:
+            L += ["", "Accepted but not in the labels (check by hand): " + "; ".join(pp["accepted_not_labelled"])]
     c = run.get("calibration")
     if c and c.get("judged"):
         L += ["", "## Is the judge itself right? (judge against hand labels)", "",

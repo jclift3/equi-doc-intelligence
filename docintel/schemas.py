@@ -256,8 +256,24 @@ class SignalAnswer(BaseModel):
     fund_name: str | None = Field(None, description="Only when the document covers several funds and this answer applies to just one of them")
 
 
+class PersonMention(BaseModel):
+    """A named individual at the manager, and what the document says about them."""
+
+    name: str = Field(description="The person's name as written, without titles such as Mr or Dr")
+    role: str | None = Field(default=None, description="Their role as the document gives it, e.g. 'co-portfolio manager'")
+    relation: Literal["key_person", "portfolio_manager", "other"] = Field(
+        description="key_person only if the document says they are named in a key-person provision or that the fund depends on them")
+    event: Literal["joined", "departed", "promoted", "none"] = Field(
+        description="What happened to them in this document, if anything. 'departed' includes an announced departure")
+    quote: str = Field(description="One sentence, copied exactly, that names the person and supports the relation or event")
+    page: int | None = None
+    fund_name: str | None = None
+
+
 class DocumentSignals(BaseModel):
     answers: list[SignalAnswer] = Field(description="One entry per question; for questions that allow several answers, one entry per answer that applies")
+    people: list[PersonMention] = Field(default_factory=list, description="Named individuals at the manager. Empty if the document names nobody")
+    manager_name: str | None = Field(default=None, description="The management company's name exactly as the document prints it, or null")
 
 
 class JudgeVerdict(BaseModel):

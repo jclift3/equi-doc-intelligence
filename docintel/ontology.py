@@ -1,0 +1,293 @@
+"""The ontology: what exists in an allocator's world, how the things relate, and what a person may do to them.
+
+The tables hold rows. The ontology says what the rows *are*: a Fund is run by a Manager, depends on a Person, is
+described by Documents, and has Reported values and Statements that each rest on a line in a document. It has two halves:
+
+* the nouns: object types, their properties and the links between them, plus interfaces that several types share
+  (anything ``Evidenced`` carries its passages, its checks and who settled it);
+* the verbs: actions a person may take on an object (each validated, logged with before and after, and kept as a
+  test case), and functions that compute over objects in code.
+
+Everything here is declared as data, so the API can serve the schema, the app can draw any object with its links and
+its available actions, and an agent can be told exactly what exists and what it is allowed to do. Adding a type, a
+link or an action is adding an entry here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import db
+from .taxonomy import BY_KEY, NOT_MENTIONED, SIGNALS
+
+
+@dataclass(frozen=True)
+class Prop:
+    name: str
+    type: str  # text | number | date | choice | passages | checks
+    about: str = ""
+
+
+@dataclass(frozen=True)
+class ObjectType:
+    name: str
+    plural: str
+    about: str
+    model: Any
+    title: Callable[[Any], str]
+    props: tuple[Prop, ...]
+    interfaces: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class LinkType:
+    name: str
+    source: str
+    target: str
+    many: bool
+    about: str
+    follow: Callable[[Session, Any], list]
+    reverse: str = ""  # how the same link reads from the target's side
+
+
+@dataclass(frozen=True)
+class ActionType:
+    name: str
+    on: str
+    about: str
+    params: tuple[Prop, ...]
+    available: Callable[[Any], bool]
+    apply: Callable[[Session, Any, dict], None]
+    state: Callable[[Any], dict]
+
+
+@dataclass(frozen=True)
+class FunctionType:
+    name: str
+    on: str
+    about: str
+    tool: str  # the query tool that computes it, in code
+
+
+INTERFACES = {
+    "Evidenced": "Carries the passages it rests on, the checks it passed or failed, and who settled it (checks, the second reviewer, or a person).",
+    "Reviewable": "Can be held for a person, who accepts, corrects or rejects it.",
+}
+
+_EV = (Prop("quote", "passages", "the line it rests on, with its page"), Prop("checks", "checks", "each check and its result"),
+       Prop("status", "choice", "accepted, needs_review or rejected"))
+
+
+def _d(x):
+    return x.isoformat() if hasattr(x, "isoformat") else x
+
+
+OBJECTS: dict[str, ObjectType] = {o.name: o for o in (
+    ObjectType("Manager", "Managers", "A firm that runs one or more funds.", db.Manager, lambda m: m.name, (Prop("name", "text"),)),
+    ObjectType("Fund", "Funds", "A fund an allocator holds or is considering.", db.Fund, lambda f: f.name,
+               (Prop("name", "text"), Prop("strategy", "text"), Prop("base_currency", "text"))),
+    ObjectType("Person", "People", "A named individual at a manager.", db.Person, lambda p: p.name, (Prop("name", "text"),)),
+    ObjectType("Document", "Documents", "One version of one file a manager sent.", db.Document, lambda d: d.name,
+               (Prop("name", "text"), Prop("doc_type", "choice"), Prop("as_of_date", "date"), Prop("status", "choice"), Prop("page_count", "number"))),
+    ObjectType("ReportedValue", "Reported values", "A number a document reports for a fund and period.", db.Fact,
+               lambda f: f"{f.metric} {f.period_end}: {f.value_as_printed}",
+               (Prop("metric", "choice"), Prop("period_end", "date"), Prop("value", "number"), Prop("value_as_printed", "text"),
+                Prop("share_class", "text"), Prop("source_quote", "passages"), Prop("checks", "checks"), Prop("status", "choice")),
+               ("Evidenced", "Reviewable")),
+    ObjectType("Statement", "Statements", "A manager's answer to one trait question, in one document.", db.Signal,
+               lambda g: f"{BY_KEY[g.key].label if g.key in BY_KEY else g.key}: {g.answer}",
+               (Prop("key", "choice", "the trait"), Prop("answer", "choice"), Prop("period_end", "date"), Prop("evidence", "passages"),
+                Prop("settled_by", "choice"), *_EV), ("Evidenced", "Reviewable")),
+    ObjectType("PersonMention", "Person mentions", "What one document says about one person.", db.PersonLink,
+               lambda l: f"{l.person.name}: {l.relation.replace('_', ' ')}" + (f", {l.event}" if l.event != "none" else ""),
+               (Prop("relation", "choice"), Prop("event", "choice"), Prop("role", "text"), Prop("period_end", "date"), *_EV), ("Evidenced",)),
+    ObjectType("Rule", "Rules", "Guidance the second reviewer proposed for a trait. It reaches the first reader only once approved.", db.Lesson,
+               lambda l: l.text[:80], (Prop("key", "choice", "the trait"), Prop("text", "text"), Prop("status", "choice"))),
+)}
+
+# A Trait is defined in code (docintel/taxonomy.py), not stored: it is part of the schema, and listed with it.
+
+
+def _all(s, model, *where):
+    return list(s.scalars(select(model).where(*where)))
+
+
+LINKS: tuple[LinkType, ...] = (
+    LinkType("runs", "Manager", "Fund", True, "The funds a manager runs.", lambda s, m: _all(s, db.Fund, db.Fund.manager_id == m.id), "run by"),
+    LinkType("run by", "Fund", "Manager", False, "The firm that runs the fund.",
+             lambda s, f: _all(s, db.Manager, db.Manager.id == f.manager_id) if f.manager_id else []),
+    LinkType("people", "Fund", "PersonMention", True, "Named people and what documents say about them.",
+             lambda s, f: _all(s, db.PersonLink, db.PersonLink.fund_id == f.id, db.PersonLink.status == "accepted")),
+    LinkType("statements", "Fund", "Statement", True, "What the manager has said, trait by trait.",
+             lambda s, f: _all(s, db.Signal, db.Signal.fund_id == f.id, db.Signal.status == "accepted")),
+    LinkType("values", "Fund", "ReportedValue", True, "The numbers reported for the fund.",
+             lambda s, f: _all(s, db.Fact, db.Fact.fund_id == f.id, db.Fact.status == "accepted")[:200]),
+    LinkType("mentions", "Person", "PersonMention", True, "Every document line about this person.", lambda s, p: list(p.mentions)),
+    LinkType("person", "PersonMention", "Person", False, "The person named.", lambda s, l: [l.person]),
+    LinkType("about", "PersonMention", "Fund", False, "The fund the mention concerns.", lambda s, l: [l.fund] if l.fund else []),
+    LinkType("said in", "PersonMention", "Document", False, "The document it was said in.", lambda s, l: [l.document]),
+    LinkType("said in", "Statement", "Document", False, "The document it was said in.", lambda s, g: [g.document]),
+    LinkType("about", "Statement", "Fund", False, "The fund it concerns.", lambda s, g: [g.fund] if g.fund else []),
+    LinkType("reported in", "ReportedValue", "Document", False, "The document that reports it.", lambda s, f: [f.document]),
+    LinkType("of", "ReportedValue", "Fund", False, "The fund it belongs to.", lambda s, f: [f.fund]),
+    LinkType("statements", "Document", "Statement", True, "The statements read from this document.", lambda s, d: list(d.signals)),
+    LinkType("values", "Document", "ReportedValue", True, "The numbers read from this document.", lambda s, d: list(d.facts)[:200]),
+)
+
+
+# --------------------------------------------------------------------------- #
+# Actions: the only way a person changes an object
+# --------------------------------------------------------------------------- #
+
+class ActionRefused(ValueError):
+    pass
+
+
+def _held(o) -> bool:
+    return o.status == "needs_review"
+
+
+def _stmt_state(g) -> dict:
+    return {"answer": g.answer, "status": g.status, "settled_by": g.settled_by}
+
+
+def _accept_statement(s, g, p):
+    if p.get("answer") is not None:
+        if p["answer"] not in BY_KEY[g.key].allowed:
+            raise ActionRefused("answer not allowed for this question")
+        g.answer = p["answer"]
+    # A confirmed "not mentioned" is no statement at all, so it is closed rather than shown.
+    g.status = "rejected" if g.answer == NOT_MENTIONED else "accepted"
+    g.settled_by, g.reviewed_by_human = "person", True
+
+
+def _reject_statement(s, g, p):
+    g.status, g.reviewed_by_human = "rejected", True
+
+
+def _value_state(f) -> dict:
+    return {"value": f.value, "text_value": f.text_value, "status": f.status}
+
+
+def _accept_value(s, f, p):
+    from .schemas import METRICS
+
+    if p.get("text") is not None and METRICS[f.metric].allowed:
+        if p["text"] not in METRICS[f.metric].allowed:
+            raise ActionRefused("value not allowed for this metric")
+        f.text_value = p["text"]
+    elif p.get("value") is not None:
+        f.value = float(p["value"])
+    f.status, f.reviewed_by_human = "accepted", True
+
+
+def _reject_value(s, f, p):
+    f.status, f.reviewed_by_human = "rejected", True
+
+
+def _rule(status):
+    def apply(s, l, p):
+        l.status = status
+    return apply
+
+
+ACTIONS: dict[str, ActionType] = {a.name: a for a in (
+    ActionType("accept_statement", "Statement", "Accept a held statement, optionally with a corrected answer from the question's list.",
+               (Prop("answer", "choice", "a corrected answer; omit to accept as read"),), _held, _accept_statement, _stmt_state),
+    ActionType("reject_statement", "Statement", "Reject a held statement. It never reaches the profile.", (), _held, _reject_statement, _stmt_state),
+    ActionType("accept_value", "ReportedValue", "Accept a held number, optionally corrected.",
+               (Prop("value", "number"), Prop("text", "choice")), _held, _accept_value, _value_state),
+    ActionType("reject_value", "ReportedValue", "Reject a held number. It never reaches the table.", (), _held, _reject_value, _value_state),
+    ActionType("approve_rule", "Rule", "Approve a proposed rule. From the next document on, the first reader is given it.",
+               (), lambda l: l.status == "proposed", _rule("approved"), lambda l: {"status": l.status}),
+    ActionType("reject_rule", "Rule", "Reject a proposed rule. The reader never sees it.",
+               (), lambda l: l.status == "proposed", _rule("rejected"), lambda l: {"status": l.status}),
+)}
+
+FUNCTIONS: tuple[FunctionType, ...] = (
+    FunctionType("compound_return", "Fund", "Return over any window, compounded in code from stored monthly returns.", "compound_return"),
+    FunctionType("scorecard", "Fund", "Volatility, Sharpe and drawdown computed from stored returns.", "fund_scorecard"),
+    FunctionType("reported_vs_computed", "Fund", "The manager's own risk figures beside the same figures recomputed.", "reported_vs_computed"),
+    FunctionType("correlation", "Fund", "Correlation between funds over a common window.", "correlation"),
+    FunctionType("statements_across_managers", "Statement", "Who said what, counted in code from accepted statements.", "manager_statements"),
+)
+
+
+def apply_action(s: Session, name: str, object_id: int, params: dict | None = None, actor: str = "reviewer") -> dict:
+    """Take an action on an object. Refused unless it is declared, available in the object's state and valid; always logged."""
+    a = ACTIONS.get(name)
+    if a is None:
+        raise ActionRefused(f"no action '{name}'")
+    obj = s.get(OBJECTS[a.on].model, object_id)
+    if obj is None:
+        raise LookupError(f"no {a.on} {object_id}")
+    if not a.available(obj):
+        raise ActionRefused(f"{name} is not available: this {a.on} is not waiting for it")
+    before = a.state(obj)
+    a.apply(s, obj, params or {})
+    after = a.state(obj)
+    s.add(db.ActionLog(action=name, object_type=a.on, object_id=object_id, actor=actor, params=params or {}, before=before, after=after))
+    return {"before": before, "after": after}
+
+
+# --------------------------------------------------------------------------- #
+# Reading the ontology
+# --------------------------------------------------------------------------- #
+
+def schema() -> dict:
+    """The whole ontology as data: for the app, for documentation, and for telling an agent what exists and what it may do."""
+    return {
+        "objects": [{"name": o.name, "plural": o.plural, "about": o.about, "interfaces": list(o.interfaces),
+                     "properties": [{"name": p.name, "type": p.type, "about": p.about} for p in o.props]} for o in OBJECTS.values()],
+        "interfaces": INTERFACES,
+        "links": [{"name": l.name, "from": l.source, "to": l.target, "many": l.many, "about": l.about} for l in LINKS],
+        "actions": [{"name": a.name, "on": a.on, "about": a.about, "params": [{"name": p.name, "type": p.type, "about": p.about} for p in a.params]}
+                    for a in ACTIONS.values()],
+        "functions": [{"name": f.name, "on": f.on, "about": f.about, "tool": f.tool} for f in FUNCTIONS],
+        "traits": [{"key": t.key, "category": t.group, "label": t.label, "question": t.question, "answers": list(t.allowed),
+                    "raises_alert_on": list(t.alert_on)} for t in SIGNALS],
+    }
+
+
+def ref(type_name: str, obj) -> dict:
+    return {"type": type_name, "id": obj.id, "title": OBJECTS[type_name].title(obj)}
+
+
+def get_object(s: Session, type_name: str, object_id: int) -> dict | None:
+    """One object as the ontology sees it: its properties, what it links to, what may be done to it, and what was done."""
+    o = OBJECTS.get(type_name)
+    obj = s.get(o.model, object_id) if o else None
+    if obj is None:
+        return None
+    links = {}
+    for l in LINKS:
+        if l.source == type_name:
+            links[l.name] = [ref(l.target, x) for x in l.follow(s, obj)]
+    history = [{"action": h.action, "actor": h.actor, "at": h.at, "before": h.before, "after": h.after}
+               for h in s.scalars(select(db.ActionLog).where(db.ActionLog.object_type == type_name, db.ActionLog.object_id == object_id)
+                                  .order_by(db.ActionLog.id))]
+    return {**ref(type_name, obj), "interfaces": list(o.interfaces),
+            "properties": {p.name: _d(getattr(obj, p.name, None)) for p in o.props},
+            "links": links,
+            "actions": [a.name for a in ACTIONS.values() if a.on == type_name and a.available(obj)],
+            "functions": [f.name for f in FUNCTIONS if f.on == type_name],
+            "history": history}
+
+
+def list_objects(s: Session, type_name: str, limit: int = 200) -> list[dict]:
+    o = OBJECTS[type_name]
+    return [ref(type_name, x) for x in s.scalars(select(o.model).limit(limit))]
+
+
+def key_person_exposure(s: Session) -> list[dict]:
+    """A question only links can answer: which funds depend on a named person, and has anything happened to them?"""
+    out = []
+    for l in s.scalars(select(db.PersonLink).where(db.PersonLink.status == "accepted")):
+        if l.relation == "key_person" or l.event in ("departed", "joined", "promoted"):
+            out.append({"person": l.person.name, "fund": l.fund.name if l.fund else None, "relation": l.relation, "event": l.event,
+                        "role": l.role, "period": _d(l.period_end), "document": l.document.name, "quote": l.quote, "page": l.page})
+    return sorted(out, key=lambda r: (r["event"] != "departed", r["fund"] or "", r["person"]))
