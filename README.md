@@ -22,7 +22,7 @@ sentence it came from.
 - **The results.** 369 of 370 numbers found in 23 deliberately messy documents, none wrong,
   32 of 32 questions answered, about 5 cents a document. 17 of 17 on three real public factsheets.
 - **Tested, not assumed.** We broke 1,537 correct numbers on purpose; the checks stopped 88%.
-- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` (164 tests) needs no API key.
+- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` (169 tests) needs no API key.
 - **Read more.** Who it's for and the trade-offs: [docs/PRODUCT.md](docs/PRODUCT.md). How it's
   measured: [Results](#results).
 
@@ -96,16 +96,30 @@ So the work is split, and nobody marks their own work:
    gate, a strategy change), and Ask quotes the manager's own lines. A written readout may only
    use accepted answers: a sentence that cites none, or contains a number its quotes don't, is dropped.
 
-It is tested the same way as the numbers. Seven November 2026 letters were written with traps
-(a "team" that did not change, "at any rate", net exposure cut when the question asks about
-gross) and labelled by hand, 77 answers across 24 documents, and a second test plants wrong
-answers to see how many the checks and the judge stop: `python -m evals.signals_eval`.
+It is tested the same way as the numbers. The seven managers and their letters are invented, so
+that every right answer is known: the letters carry traps (a "team" that did not change, "at any
+rate", net exposure cut when the question asks about gross, a key-person provision that was not
+triggered) and are labelled by hand, 82 answers across 24 documents. A second test plants wrong
+answers to see how many the checks and the judge stop, and whether the second reviewer lets any
+back in: `python -m evals.signals_eval`.
 
-On the first clean live run: **74 answers accepted, none wrong; 73 of the 77 labelled answers
-found; all 311 questions with nothing to find left empty; 4 answers held for a person.** Of 344
-wrong answers planted on purpose, the checks and the judge stopped **328 (95%)**. The whole run
-cost $0.31. Report: [taxonomy-2](evals/results/20261207-092005-taxonomy-2.md). The run before it
-found two faults in my own harness, written up in
+Latest live run ([taxonomy-3](evals/results/20261207-103553-taxonomy-3.md)):
+
+| | |
+|---|---|
+| Labelled answers found | 82 of 82 |
+| Answers accepted | 84, of which 83 right and 1 wrong |
+| Left for a person | 0 |
+| Planted wrong answers stopped by the checks and the judge | 367 of 386 (95%) |
+| Of those 367, repaired by the second reviewer with passages that are in the document | 351 |
+| Left for a person | 16 |
+| Planted wrong answers the second reviewer let back in | 0 |
+
+The one wrong answer is worth reading about. The judge held it, and the second reviewer released
+it: it read "tighter spreads in our high-yield book" as discussing bond markets, where my label
+says the letter does not discuss rates. It also proposed that reading as a rule for the first
+reader. That rule is waiting for a person, which is the point of making it wait. The three runs,
+including the two faults in my own harness that the first one found, are written up in
 [the notes](evals/results/20261207-taxonomy-notes.md).
 
 ## Results

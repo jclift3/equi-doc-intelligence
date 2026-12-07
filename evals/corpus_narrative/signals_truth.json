@@ -99,7 +99,9 @@
         ]
       },
       "optional": {},
-      "skip": [],
+      "skip": [
+        "key_person_event"
+      ],
       "passages": {}
     },
     "Juniper_Investor_Update_Nov2026.pdf": {

@@ -287,6 +287,8 @@ def main() -> None:
                           "answers_with_more_than_one": sum(n > 1 for n in with_ev),
                           "per_answer": round(sum(with_ev) / len(with_ev), 2) if with_ev else None}
 
+    if planted:  # the header's cost is everything this run spent
+        cost += planted["cost_usd"] + planted.get("second_review", {}).get("cost_usd", 0.0)
     run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{args.label}"
     run = {"run_id": run_id, "models": {"read": settings.models.read, "judge": settings.models.judge,
                                         "second_review": None if args.no_second_review else settings.models.resolve,
