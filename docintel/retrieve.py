@@ -42,7 +42,10 @@ CHUNK_MIN = 80         # a short trailing piece is folded into the passage befor
 KEYWORD_WEIGHT = 0.3   # hybrid score = 0.3 x keyword + 0.7 x meaning, each scaled 0..1 for the question
 MEANING_TAG = 0.6      # a hit is labelled "meaning" when it is this far from the average passage toward the best
 ARM_DEPTH = 40         # how many candidates each arm contributes before the merge
-MIN_COSINE = float(os.getenv("DOCINTEL_MIN_COSINE", "0.3"))  # an absolute floor under any "meaning" candidate
+# An absolute floor under any "meaning" candidate, so a question nothing in the corpus answers returns nothing
+# instead of its nearest noise. Model-specific: for the default model unrelated passages score about 0.45 to 0.51
+# and related ones 0.59 and up (evals/retrieval_eval.py prints the similarities of the right passages).
+MIN_COSINE = float(os.getenv("DOCINTEL_MIN_COSINE", "0.55"))
 _PAGE = re.compile(r"=== Page (\d+) ===")
 
 # --------------------------------------------------------------------------- #
@@ -198,7 +201,10 @@ def _matrix(e: Embedder) -> tuple[np.ndarray, np.ndarray]:
 # --------------------------------------------------------------------------- #
 
 _STOP = {"the", "and", "for", "what", "which", "did", "does", "about", "with", "from", "their", "this", "that", "say",
-         "says", "said", "any", "are", "was", "were", "has", "have", "how", "who", "why", "there", "they", "them"}
+         "says", "said", "any", "are", "was", "were", "has", "have", "how", "who", "why", "there", "they", "them",
+         "on", "in", "of", "to", "at", "by", "as", "is", "it", "its", "an", "or", "be", "do", "if", "so", "we", "our",
+         "out", "up", "off", "into", "over", "than", "then", "when", "where", "can", "could", "would", "should", "will",
+         "been", "being", "had", "not", "no", "but", "all", "some", "more", "most", "much", "many", "get", "getting"}
 
 
 def _terms(q: str) -> list[str]:

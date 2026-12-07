@@ -129,6 +129,8 @@ def run() -> dict:
             res = search(q, limit=5, mode=m, passage_chars=4000)["results"]
             lat[m].append((time.perf_counter() - t) * 1000)
             r[m] = rank_of(res, want, phrase)
+            if m == "meaning" and r[m]:
+                r["similarity"] = res[r[m] - 1].get("similarity")
         rows.append(r)
     out = {"documents": docs, "passages": passages, "model": idx["model"], "index_seconds": round(index_s, 1), "rows": rows,
            "summary": {m: {k: summarize([r[m] for r in rows if k in ("all", r["kind"])]) for k in ("all", "exact", "paraphrase")}
@@ -150,6 +152,11 @@ def report(o: dict) -> str:
         a, e, p = s[m]["all"], s[m]["exact"], s[m]["paraphrase"]
         L.append(f"| {m} | {a['n']} | {a['first']} | {a['top3']} | {a['mrr']} | {e['first']} of {e['n']} | "
                  f"{p['first']} of {p['n']} | {o['median_ms'][m]} |")
+    sims = sorted(r["similarity"] for r in o["rows"] if r.get("similarity") is not None)
+    if sims:
+        L += ["", f"Similarity of the right passage where the meaning arm found it: lowest {sims[0]}, median "
+                  f"{sims[len(sims) // 2]}, highest {sims[-1]} ({len(sims)} questions). The floor under a meaning match "
+                  "(MIN_COSINE in docintel/retrieve.py) has to sit below these and above unrelated passages."]
     L += ["", f"The {o['held_out']['hybrid']['n']} held-out questions alone (never used to choose a setting):", "",
           "| Mode | Found first | In top 3 | MRR |", "|---|---|---|---|"]
     L += [f"| {m} | {o['held_out'][m]['first']} | {o['held_out'][m]['top3']} | {o['held_out'][m]['mrr']} |" for m in MODES]

@@ -177,3 +177,11 @@ def test_the_configured_embedder_loads_once_and_a_weak_keyword_match_stays_weak(
     finally:
         llm.set_embedder(None)
         llm._embedder = None
+
+
+def test_a_question_nothing_answers_returns_nothing_not_its_nearest_noise(db, embedder):
+    from docintel.retrieve import search
+
+    _seed()
+    assert search("Okafor")["results"] == []  # no such word, and no passage close in meaning
+    assert search("what is on the menu")["results"] == []  # only stopwords would have matched
