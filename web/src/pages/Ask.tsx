@@ -14,13 +14,14 @@ const STEP: Record<string, string> = {
   compound_return: "Compounding monthly returns", search_documents: "Searching document text", fund_scorecard: "Computing a risk scorecard",
   compare_funds: "Comparing funds over a common window", correlation: "Computing correlations", data_coverage: "Checking data coverage",
   reported_vs_computed: "Checking reported figures against the returns", fund_terms: "Reading fund terms", alerts: "Checking monitoring alerts",
-  query_data: "Querying the extracted data", chart: "Building a chart",
+  query_data: "Querying the extracted data", chart: "Building a chart", manager_statements: "Reading what managers said",
 };
 
 type Turn = { q: string; steps: string[]; a?: any; error?: string; followups?: string[] };
 
 /** [F12] becomes a chip that opens the evidence; a list or range becomes one quiet "n values" chip. */
 function withCitations(text: string) {
+  text = text.replace(/\[(S\d+(?:,\s*S\d+)*)\]/g, (_m, inner: string) => inner.split(",").map((s) => `[quote](#said-${s.trim().slice(1)})`).join(" "));
   return text.replace(/\[(F\d+(?:\s*[-–]\s*F?\d+)?(?:,\s*F\d+(?:\s*[-–]\s*F?\d+)?)*|D\d+)\]/g, (_m, inner: string) => {
     if (/^F\d+$/.test(inner)) return `[${inner}](#fact-${inner.slice(1)})`;
     if (/^D\d+$/.test(inner)) return `[doc](#cite)`;
@@ -156,10 +157,23 @@ export default function Ask() {
                         components={{
                           a: ({ href, children }) => href?.startsWith("#fact-")
                             ? <button onClick={() => setFact(Number(href.slice(6)))} className="mx-0.5 rounded bg-llm-soft px-1 py-px align-[1px] font-mono text-[10.5px] text-llm hover:bg-llm hover:text-white">{children}</button>
+                            : href?.startsWith("#said-") ? <span title={t.a.statements?.find((s: any) => s.id === Number(href.slice(6)))?.quote ?? ""} className="mx-0.5 cursor-help rounded bg-gold-soft px-1 py-px align-[1px] text-[10.5px] font-medium text-gold">{children}</span>
                             : href === "#cite" ? <span title="Listed under Show sources" className="mx-0.5 rounded bg-paper px-1 py-px align-[1px] text-[10.5px] text-faint">{children}</span>
                               : <a href={href} target="_blank" rel="noreferrer" className="underline">{children}</a>,
                         }}>{withCitations(t.a.text)}</ReactMarkdown>
                     </div>
+
+                    {t.a.statements?.length > 0 && (
+                      <div className="mt-4 space-y-2">
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">In the managers' words</div>
+                        {t.a.statements.slice(0, 8).map((s: any) => (
+                          <div key={s.id} className="rounded-xl border-l-[3px] border-tan bg-paper px-4 py-2.5">
+                            <div className="text-[13.5px] leading-relaxed">“{s.quote}”</div>
+                            <div className="mt-1 text-[11.5px] text-muted">{s.funds.join(", ")} · {s.label}: {String(s.answer).replace(/_/g, " ")} · {s.document}{s.page ? `, page ${s.page}` : ""}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {t.a.charts?.length > 0 && <div className="mt-4 space-y-4">{t.a.charts.map((c: any, j: number) => <AnswerChart key={j} c={c} />)}</div>}
 

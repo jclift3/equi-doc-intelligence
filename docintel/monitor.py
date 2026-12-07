@@ -41,6 +41,7 @@ RULES = {
     "stale_data": "Data is stale",
     "terms_changed": "Terms changed",
     "reported_vs_computed": "Reported figure doesn't match the returns",
+    "manager_statement": "Manager statement",
 }
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 
@@ -65,6 +66,7 @@ class Alert:
     detail: dict = field(default_factory=dict)
     fact_ids: list[int] = field(default_factory=list)  # the values shown as evidence
     inputs: list[int] = field(default_factory=list)  # every value a computed figure in the message used
+    signal_ids: list[int] = field(default_factory=list)  # checked taxonomy answers the alert rests on
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -72,8 +74,10 @@ class Alert:
         return (self.rule, self.fund, self.period[:7])
 
     def to_dict(self) -> dict:
-        return {**{k: v for k, v in asdict(self).items() if k != "inputs"}, "title": RULES[self.rule],
-                "cite": "[" + ", ".join(f"F{i}" for i in self.fact_ids) + "]" if self.fact_ids else ""}
+        return {**{k: v for k, v in asdict(self).items() if k != "inputs"},
+                "title": self.detail.get("label") if self.rule == "manager_statement" and self.detail.get("label") else RULES[self.rule],
+                "cite": ("[" + ", ".join([f"F{i}" for i in self.fact_ids] + [f"S{i}" for i in self.signal_ids]) + "]"
+                         if self.fact_ids or self.signal_ids else "")}
 
 
 def _pct(x: float) -> str:
@@ -271,4 +275,52 @@ def run_rules(df: pd.DataFrame | None = None, include_unreviewed: bool = False) 
               + reported_mismatches(cur))
     unique = {(a.rule, a.fund, a.share_class, a.period, a.detail.get("term") or a.detail.get("metric")): a for a in alerts}
     newest_first = sorted(unique.values(), key=lambda a: a.period, reverse=True)
+    return sorted(newest_first, key=lambda a: SEVERITY_ORDER[a.severity])
+
+
+# What a manager says in a letter that an allocator must not miss. The taxonomy (taxonomy.py) marks which answers
+# matter (``alert_on``); the severity is fixed here. No model decides what is an alert.
+_STATEMENT_SEVERITY = {"liquidity_restriction": "high", "ai_instructions_present": "high", "team_change": "high",
+                       "strategy_change": "medium", "terms_change": "medium", "closed_to_new_investors": "medium"}
+_STATEMENT_TEXT = {
+    ("liquidity_restriction", "yes"): "says redemptions are gated, suspended or restricted",
+    ("ai_instructions_present", "yes"): "contains text written for an AI reader. It was not followed",
+    ("team_change", "yes"): "reports a change in the investment team",
+    ("strategy_change", "yes"): "describes a change to the strategy or mandate",
+    ("terms_change", "changed"): "says the fund's terms changed",
+    ("closed_to_new_investors", "yes"): "says the fund is closed or closing to new money",
+    ("risk_reduced", "yes"): "says the manager cut risk",
+    ("outlook_tone", "cautious"): "gives a cautious outlook",
+}
+
+
+def statement_alerts(include_unreviewed: bool = False) -> list[Alert]:
+    """Alerts from checked taxonomy answers in each fund's latest document. Kept apart from ``run_rules`` so the
+    number rules can still be scored on their own."""
+    from . import signals
+    from .db import session_scope
+    from .taxonomy import BY_KEY
+
+    with session_scope() as s:
+        rows = signals.signal_rows(s, include_unreviewed)
+    out: list[Alert] = []
+    for fund, by_key in signals.latest_by_fund(rows).items():
+        for key, rs in by_key.items():
+            spec = BY_KEY.get(key)
+            for r in rs:
+                if not spec or r["answer"] not in spec.alert_on:
+                    continue
+                what = _STATEMENT_TEXT.get((key, r["answer"]), f"{spec.label}: {r['answer']}")
+                out.append(Alert("manager_statement", _STATEMENT_SEVERITY.get(key, "low"), fund, r["period_end"] or "",
+                                 f"{r['document']} {what}.",
+                                 detail={"signal": key, "label": spec.label, "answer": r["answer"], "quote": r["quote"],
+                                         "document": r["document"], "page": r["page"], "status": r["status"]},
+                                 signal_ids=[r["id"]]))
+    return out
+
+
+def all_alerts(include_unreviewed: bool = False) -> list[Alert]:
+    """The number rules and the manager statements together, most severe first, then most recent."""
+    alerts = run_rules(include_unreviewed=include_unreviewed) + statement_alerts(include_unreviewed)
+    newest_first = sorted(alerts, key=lambda a: a.period, reverse=True)
     return sorted(newest_first, key=lambda a: SEVERITY_ORDER[a.severity])

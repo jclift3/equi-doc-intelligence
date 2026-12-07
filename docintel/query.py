@@ -600,6 +600,7 @@ TOOLS = {
     "alerts": tool_alerts,
     "query_data": lambda **kw: _explore().tool_query_data(**kw),
     "chart": lambda **kw: _explore().tool_chart(**kw),
+    "manager_statements": lambda **kw: _explore().tool_manager_statements(**kw),
 }
 
 
@@ -610,6 +611,9 @@ def _explore():
 DERIVED_TOOLS = {"fund_scorecard", "compare_funds", "correlation", "reported_vs_computed", "chart"}
 
 _METRIC_ENUM = list(METRICS)
+from .taxonomy import SIGNALS as _SIGNALS  # noqa: E402
+
+_SIGNAL_KEYS = [s.key for s in _SIGNALS]
 TOOL_SPECS = [
     {
         "name": "list_funds",
@@ -820,6 +824,29 @@ TOOL_SPECS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "manager_statements",
+        "description": "What managers SAY in their letters and commentary, as checked answers to a fixed set of questions, "
+                       "each with the quoted line: rates and central banks, elections and politics, market volatility, "
+                       "gross exposure changes, cutting risk, adding positions, what helped and hurt performance, outlook "
+                       "tone, team / strategy / terms changes, gates or suspended redemptions, closing to new money. Use "
+                       "for 'which managers cut risk', 'who mentioned the election', 'any team changes', 'what are "
+                       "managers saying about rates', 'why did X lose money'. Counts per answer are returned; never count "
+                       "rows yourself.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "topics": {"type": "array", "items": {"type": "string", "enum": _SIGNAL_KEYS},
+                           "description": "Questions to look at. Omit for all."},
+                "funds": {"type": "array", "items": {"type": "string"}, "description": "Fund names (fuzzy matched). Omit for all funds."},
+                "answers": {"type": "array", "items": {"type": "string"},
+                            "description": "Keep only these answers, e.g. ['yes'], ['decreased'], ['cautious'], ['credit']."},
+                "since": {"type": "string", "description": "Only documents for this month (YYYY-MM) or later."},
+                "latest_only": {"type": "boolean", "description": "Default true: each fund's most recent document. False for history."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 ASK_SYSTEM = """You answer an allocator's questions about fund documents that have been ingested \
@@ -849,6 +876,10 @@ estimate, cite its "cite" string and say how it is computed.
 - For "anything to worry about", red flags, outflows, revisions or what changed, use alerts. Report each alert's \
 message in your own words, cite its "cite" string, and say the rule behind it (e.g. "more than 3 standard deviations \
 from its own history"). If no alert fires, say no rule fired; don't call the fund safe.
+- For what managers say (their view on rates or an election, whether they cut risk, what helped or hurt, team or \
+strategy changes, gates, outlook) use manager_statements. Quote or paraphrase the manager's line and cite the \
+statement's "cite" string, like [S12]. Take counts from funds_by_answer. A fund with no statement on a topic did not \
+mention it in the documents read: say that, never "no". Use search_documents only for wording the statements don't cover.
 - For filters, ranked lists and aggregates the other tools don't cover (top N months, averages by strategy or \
 year, counts, "funds with a fee under X", latest value per fund) use query_data. Prefer the specific tools when \
 they fit (rank_funds for one period, compound_return, compare_funds for risk statistics).

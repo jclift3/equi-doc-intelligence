@@ -295,6 +295,53 @@ def tool_chart(kind: str, metric: str = "monthly_return", title: str | None = No
 _PAGE = re.compile(r"=== Page (\d+) ===")
 
 
+def tool_manager_statements(topics: list[str] | None = None, funds: list[str] | None = None, answers: list[str] | None = None,
+                            since: str | None = None, latest_only: bool = True, include_unreviewed: bool = False):
+    """What managers say, from the checked taxonomy answers (docintel/taxonomy.py). Counting is done here."""
+    from . import signals
+    from .taxonomy import BY_KEY, SIGNALS
+
+    q = _q()
+    bad = [k for k in (topics or []) if k not in BY_KEY]
+    if bad:
+        return q.ToolResult({"error": f"unknown topics {bad}", "topics": [s.key for s in SIGNALS]}, [])
+    start = None
+    if since and (w := q._period_window("monthly_return", since)):
+        start = w[0]
+    with session_scope() as s:
+        rows = signals.signal_rows(s, include_unreviewed, topics or None, start)
+        read = {name: st for name, st in s.execute(select(Document.name, Document.signals_status)
+                                                   .where(Document.status != "superseded")) if st}
+    if latest_only:
+        latest = signals.latest_by_fund(rows)
+        keep = {r["id"] for by_key in latest.values() for rs in by_key.values() for r in rs}
+        rows = [r for r in rows if r["id"] in keep]
+    unmatched: list[str] = []
+    if funds:
+        names = sorted({f for r in rows for f in r["funds"]})
+        idx, unmatched = q._match_funds(funds, pd.DataFrame({"fund_id": range(len(names)), "fund": names})) if names else ([], funds)
+        want = {names[i] for i in idx}
+        rows = [r for r in rows if want & set(r["funds"])]
+    if answers:
+        rows = [r for r in rows if r["answer"] in answers]
+    out = [{"cite": f"[S{r['id']}]", "funds": r["funds"], "period_end": r["period_end"], "topic": r["key"], "label": r["label"],
+            "answer": r["answer"], "quote": r["quote"], "document": r["document"], "page": r["page"],
+            **({"held_for_review": True} if r["status"] != "accepted" else {})} for r in rows]
+    counts: dict[str, dict] = {}
+    for r in rows:
+        c = counts.setdefault(f"{r['key']}={r['answer']}", {"count": 0, "funds": []})
+        for f in r["funds"]:
+            if f not in c["funds"]:
+                c["funds"].append(f)
+                c["count"] += 1
+    return q.ToolResult({
+        "statements": out, "funds_by_answer": counts, "unmatched_funds": unmatched,
+        "documents_read_for_statements": len(read),
+        "note": "only statements a document makes are listed. No row means the document did not say it, or it has not been "
+                "read for statements; it never means 'no'. Counts are per fund, from each fund's latest document"
+                + ("" if latest_only else " (all periods shown)") + "."}, [])
+
+
 def _fts_ok() -> bool:
     return engine.dialect.name == "sqlite"
 

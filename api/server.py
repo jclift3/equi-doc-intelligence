@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import threading
 from contextlib import asynccontextmanager
 from datetime import date, datetime
@@ -94,7 +95,7 @@ def documents() -> list[dict]:
 
 
 def alert_dicts() -> list[dict]:
-    return [a.to_dict() for a in monitor.run_rules()]
+    return [a.to_dict() for a in monitor.all_alerts()]
 
 
 @app.get("/api/overview")
@@ -206,7 +207,8 @@ def alerts():
                         "quote": f.source_quote}
     for a in out:
         a["evidence"] = [ev[i] for i in a["fact_ids"] if i in ev]
-    return clean({"alerts": out, "rules": monitor.RULES,
+    rules = {k: v for k, v in monitor.RULES.items() if k != "manager_statement" or any(a["rule"] == k for a in out)}
+    return clean({"alerts": out, "rules": rules,
                   "thresholds": {"outlier_z": monitor.OUTLIER_Z, "revision_bp": monitor.REVISION_MIN * 1e4,
                                  "aum_drop": monitor.AUM_DROP_MIN, "stale_months": monitor.STALE_MONTHS}})
 
@@ -226,7 +228,14 @@ def _answer_payload(a) -> dict:
               and "chart" in t["output"]][:3]
     docs = [{k: v for k, v in h.items() if k != "page_text"}
             for t in a.trace if t["tool"] == "search_documents" for h in t["output"].get("results", [])][:5]
-    return clean({"text": a.text, "sources": sources, "cost_usd": a.cost_usd, "charts": charts, "documents": docs,
+    said = {}
+    for tr in a.trace:
+        if tr["tool"] == "manager_statements" and isinstance(tr["output"], dict):
+            for st in tr["output"].get("statements", []):
+                said[st["cite"]] = {**st, "id": int(st["cite"][2:-1])}
+    cited = {int(x) for x in re.findall(r"\bS(\d+)\b", " ".join(re.findall(r"\[[^\]]*\]", a.text)))}
+    statements = [v for v in said.values() if v["id"] in cited] or list(said.values())[:12]
+    return clean({"text": a.text, "sources": sources, "statements": statements, "cost_usd": a.cost_usd, "charts": charts, "documents": docs,
                   "numbers_checked": a.numbers_checked, "unverified": a.unverified, "corrected": a.corrected,
                   "tools": [{"tool": t["tool"], "input": t["input"], "fact_ids": len(t["fact_ids"]),
                              "output": str(t["output"])[:1500]} for t in a.trace],
@@ -308,6 +317,84 @@ def search(q: str, limit: int = 8):
                 funds.append({"fund": name, "score": round(score), "values": int(len(g)),
                               "last_period": max(g["period_end"]).isoformat()})
     return clean({"funds": funds, "documents": search_text(q, limit)})
+
+
+# --------------------------------------------------------------------------- #
+# What managers say: the taxonomy answers (docintel/taxonomy.py, signals.py)
+# --------------------------------------------------------------------------- #
+
+def _signals_payload() -> dict:
+    from docintel import signals
+    from docintel.taxonomy import GROUP_LABELS, SIGNALS
+
+    with session_scope() as s:
+        rows = signals.signal_rows(s, include_unreviewed=True)
+        docs_read = s.scalar(select(func.count()).select_from(Document).where(Document.status != "superseded",
+                                                                              Document.signals_status == "done"))
+    accepted = [r for r in rows if r["status"] == "accepted"]
+    latest = signals.latest_by_fund(accepted)
+    funds = []
+    for name in sorted(latest):
+        by_key = latest[name]
+        period = max((r["period_end"] or "" for rs in by_key.values() for r in rs), default="")
+        funds.append({"fund": name, "period": period, "documents": sorted({r["document"] for rs in by_key.values() for r in rs}),
+                      "answers": {k: [{"id": r["id"], "answer": r["answer"], "quote": r["quote"], "document": r["document"],
+                                       "page": r["page"]} for r in rs] for k, rs in by_key.items()}})
+    return {
+        "questions": [{"key": q.key, "group": q.group, "label": q.label, "question": q.question, "answers": list(q.answers),
+                       "multi": q.multi, "alert_on": list(q.alert_on)} for q in SIGNALS],
+        "groups": GROUP_LABELS, "funds": funds, "themes": signals.themes(accepted),
+        "held": [r for r in rows if r["status"] == "needs_review"],
+        "counts": {"accepted": len(accepted), "held": sum(r["status"] == "needs_review" for r in rows),
+                   "documents_read": docs_read},
+    }
+
+
+@app.get("/api/signals")
+def signals_endpoint():
+    return clean(_signals_payload())
+
+
+@app.post("/api/signals/readout")
+def signals_readout():
+    """A short readout written from the accepted answers only. Sentences that cite nothing are dropped in code."""
+    from docintel import signals
+
+    with session_scope() as s:
+        rows = signals.signal_rows(s)
+    try:
+        return clean(signals.readout(rows))
+    except Exception as e:
+        raise HTTPException(503, f"The readout needs a model key: {type(e).__name__}")
+
+
+class SignalDecision(BaseModel):
+    action: str  # accept | reject
+    text: str | None = None  # a corrected answer, from the question's list
+
+
+@app.post("/api/signals/{signal_id}")
+def decide_signal(signal_id: int, d: SignalDecision):
+    from docintel.db import Signal
+    from docintel.taxonomy import BY_KEY, NOT_MENTIONED
+
+    with session_scope() as s:
+        g = s.get(Signal, signal_id)
+        if g is None:
+            raise HTTPException(404)
+        if d.action == "accept":
+            if d.text is not None:
+                if d.text not in BY_KEY[g.key].allowed:
+                    raise HTTPException(422, "answer not allowed for this question")
+                g.answer = d.text
+            # A confirmed "not mentioned" is no statement at all, so it is closed rather than shown.
+            g.status = "rejected" if g.answer == NOT_MENTIONED else "accepted"
+        elif d.action == "reject":
+            g.status = "rejected"
+        else:
+            raise HTTPException(422, "action must be accept or reject")
+        g.reviewed_by_human = True
+    return {"ok": True}
 
 
 @app.get("/api/review")
@@ -508,7 +595,18 @@ def demo():
 
     def run():
         r = sync_once(LocalFolder(ROOT / "evals" / "corpus"))
-        return f"Ingested {len(r.ingested)} documents"
+        n = len(r.ingested)
+        letters = ROOT / "evals" / "corpus_narrative"  # the manager letters the taxonomy questions are tested on
+        if letters.exists():  # ingested one by one: a second folder sync would retire the first folder's documents
+            import mimetypes
+
+            from docintel.pipeline import ingest_bytes
+
+            for f in sorted(letters.iterdir()):
+                if f.suffix.lower() in (".pdf", ".html", ".txt"):
+                    n += bool(ingest_bytes(source="letters", source_id=f.name, name=f.name, data=f.read_bytes(),
+                                           mime_type=mimetypes.guess_type(f.name)[0] or ""))
+        return f"Ingested {n} documents"
 
     return _job("demo", run)
 
