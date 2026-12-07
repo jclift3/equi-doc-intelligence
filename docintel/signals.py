@@ -36,7 +36,7 @@ from .schemas import DocumentSignals, JudgeVerdicts, Readout
 from .taxonomy import BY_KEY, GROUP_LABELS, NOT_MENTIONED, SIGNALS, reader_guide
 from .validate import INSTRUCTION_MARKERS, norm_text
 
-PROMPT_VERSION = "2026-12-07.2"
+PROMPT_VERSION = "2026-12-07.3"
 MAX_TEXT_CHARS = 200_000
 
 READER_SYSTEM = f"""You read documents that fund managers send to their investors (letters, factsheets, \
@@ -229,7 +229,7 @@ def _judge_items(cands: list[SignalCandidate]) -> list[tuple[int, SignalCandidat
         spec = BY_KEY.get(c.key)
         if spec is None or "answer_allowed" in c.checks or not all(v["ok"] for v in c.checks.values()):
             continue  # already failed in code: nothing to ask
-        base = {"question": spec.question, "guide": spec.guide}
+        base = {"question": spec.question, "allowed_answers": list(spec.allowed), "guide": spec.guide}
         if c.answer != NOT_MENTIONED:
             items.append((len(items) + 1, c, {**base, "type": "support", "answer": c.answer, "quote": c.quote}))
         elif c.passages:

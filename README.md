@@ -21,7 +21,7 @@ sentence it came from.
 - **The results.** 369 of 370 numbers found in 23 deliberately messy documents, none wrong,
   32 of 32 questions answered, about 5 cents a document. 17 of 17 on three real public factsheets.
 - **Tested, not assumed.** We broke 1,537 correct numbers on purpose; the checks stopped 88%.
-- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` (163 tests) needs no API key.
+- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` (164 tests) needs no API key.
 - **Read more.** Who it's for and the trade-offs: [docs/PRODUCT.md](docs/PRODUCT.md). How it's
   measured: [Results](#results).
 
@@ -82,7 +82,13 @@ It is tested the same way as the numbers. Seven November 2026 letters were writt
 (a "team" that did not change, "at any rate", net exposure cut when the question asks about
 gross) and labelled by hand, 77 answers across 24 documents, and a second test plants wrong
 answers to see how many the checks and the judge stop: `python -m evals.signals_eval`.
-<!-- taxonomy-results -->
+
+On the first clean live run: **74 answers accepted, none wrong; 73 of the 77 labelled answers
+found; all 311 questions with nothing to find left empty; 4 answers held for a person.** Of 344
+wrong answers planted on purpose, the checks and the judge stopped **328 (95%)**. The whole run
+cost $0.31. Report: [taxonomy-2](evals/results/20261207-092005-taxonomy-2.md). The run before it
+found two faults in my own harness, written up in
+[the notes](evals/results/20261207-taxonomy-notes.md).
 
 ## Results
 
