@@ -12,12 +12,16 @@ sentence it came from.
 
 **In one minute**
 
-- **The idea.** The AI reads; code decides what to trust. Every number comes with the sentence
-  it came from, and code checks it against the document. A number it can't prove goes to a person.
+- **The idea.** A model reads; code and a second, separate check decide what to trust. Every
+  number and every statement comes with the line it rests on. Anything that fails a check goes
+  to a person. Which model does the reading is configuration, not design.
+- **Meaning, not just tables.** Every document is asked the same 16 narrow questions (did they
+  cut risk? did anyone leave the team? is there a gate?), so what managers *say* becomes rows
+  you can filter, count and alert on. See [Meaning, not just tables](#meaning-not-just-tables).
 - **The results.** 369 of 370 numbers found in 23 deliberately messy documents, none wrong,
   32 of 32 questions answered, about 5 cents a document. 17 of 17 on three real public factsheets.
 - **Tested, not assumed.** We broke 1,537 correct numbers on purpose; the checks stopped 88%.
-- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` (136 tests) needs no API key.
+- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` (163 tests) needs no API key.
 - **Read more.** Who it's for and the trade-offs: [docs/PRODUCT.md](docs/PRODUCT.md). How it's
   measured: [Results](#results).
 
@@ -45,6 +49,40 @@ and the family offices and advisory firms that Equi builds fund-of-funds product
 
 The full reasoning, the trade-offs with what each one cost, where it breaks today, and what
 I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md)**.
+
+## Meaning, not just tables
+
+A return tells an allocator what happened. The letter says why, and what the manager is doing
+about it: a rate view, risk cut after an election, a portfolio manager leaving, a gate. Ask a
+model to "summarise the letter" and you get prose nobody can check or compare across funds.
+
+So the work is split, and nobody marks their own work:
+
+1. **A reader answers narrow questions.** Every document gets the same 16 questions in six
+   groups (the market, what they did, why it made or lost money, what they expect, the
+   business, the document itself). Each has a closed list of answers: `yes / not mentioned`,
+   `increased / decreased`, `constructive / neutral / cautious`. Every answer must quote its line.
+   The questions live in one file, [`docintel/taxonomy.py`](docintel/taxonomy.py); adding one is
+   adding an entry and a label.
+2. **Code checks each answer.** The answer is on the list, the quote is in the document, and the
+   quote is not text written to steer an AI reader. If the document contains words that make a
+   "not mentioned" doubtful, that answer is held as a possible miss.
+3. **A judge gives a second opinion.** A different model with a different prompt sees only the
+   question, the answer and the quote, never the document, and says whether the line supports the
+   answer. If the judge is unavailable, nothing is accepted.
+4. **Only then is meaning built.** Accepted answers are rows. "Which managers cut risk this
+   month?" is a query with the count done in code. The **Manager letters** page shows every
+   manager against the same questions, alerts fire on the answers that matter (a team change, a
+   gate, a strategy change), and Ask quotes the manager's own line. A written readout may only
+   use accepted answers: a sentence that cites none, or contains a number its quotes don't, is dropped.
+
+Anything that fails a step waits for a person on the same page.
+
+It is tested the same way as the numbers. Seven November 2026 letters were written with traps
+(a "team" that did not change, "at any rate", net exposure cut when the question asks about
+gross) and labelled by hand, 77 answers across 24 documents, and a second test plants wrong
+answers to see how many the checks and the judge stop: `python -m evals.signals_eval`.
+<!-- taxonomy-results -->
 
 ## Results
 
@@ -279,6 +317,8 @@ scope (`drive.readonly`), and it keeps the token locally in `data/`.
 | Read a year-by-month return grid | Code finds it and reads every cell; the LLM says whose it is (fund, class, net or benchmark) | A 130-cell grid retyped by a model gets truncated or skipped; a grid whose columns are uncertain is left to the model |
 | Decide which names are the same fund | Code (token rules + alias table), with people merging | A wrong merge silently corrupts data |
 | Answer questions | LLM picks a tool, code runs the query and math | Numbers in answers always come from the database |
+| Say what a letter means (cut risk? team change? gate?) | One model answers closed questions with a quote; code checks the quote; a different model judges it without seeing the document | A free-text summary can't be checked or compared; a closed answer with its line can |
+| Decide which statements are alerts | Code, from a fixed list in the taxonomy | The model never decides what matters |
 | Compare funds (Sharpe, drawdown, correlation, coverage) | Code, over one common window | Derived numbers must be reproducible and traceable to their inputs |
 | Read fund terms (fees, liquidity, strategy) | LLM picks from closed lists, code checks each against its quote | Free text can't be compared across funds; a closed list can |
 | Convert terms ("1-year lock-up", "$5 million") | Code, exact conversions only | "3 months' notice" has no exact day count, so it goes to review rather than becoming 90 |
@@ -332,17 +372,24 @@ Categorical terms are checked for:
 
 **Ask's tools.** The model can only call typed tools: `list_funds`, `get_values`, `rank_funds`,
 `compound_return`, `search_documents`, and the comparison tools `fund_scorecard`,
-`compare_funds`, `correlation`, `data_coverage`, `reported_vs_computed`, `fund_terms` and `alerts`. It picks the tool
+`compare_funds`, `correlation`, `data_coverage`, `reported_vs_computed`, `fund_terms`, `alerts`,
+`query_data`, `chart` and `manager_statements` (what managers say, from the checked answers). It picks the tool
 and writes the sentence; every number comes back from code with the fact IDs behind it. A
 metric no tool provides, such as beta to an index, gets "not available" rather than a guess,
 and the eval set tests for that. Before an answer is returned, code checks each number in it
 against the results of the tools it called (`verify_answer`), so the rule "every number comes
 from a tool" is enforced, not just requested.
 
-**Model routing.** Haiku classifies documents and maps CSVs, Sonnet extracts and answers,
-and Opus re-extracts once when a check fails. Models are set in `.env`. Every call is
-logged in `extraction_runs` with its model, prompt version, tokens, cost, latency and raw
-output, which is the audit trail.
+**Model routing, and no lock-in.** Each job names its model in `.env`: a small model
+classifies documents and maps CSVs, a mid-tier one extracts, reads and answers, a stronger one
+re-extracts once when a check fails, and the judge is deliberately a different model from the
+reader. The models this was tested with are the defaults in `docintel/config.py`. A model id can
+be `provider:model`, and a provider is one adapter class with two methods registered in
+`docintel/llm.py`, so a job moves to whichever model reads documents best by changing a line.
+Retries, tracing and cost logging sit above the adapters and are the same for every provider.
+Only one provider's adapter ships today; a second is the first thing I would add and test.
+Every call is logged in `extraction_runs` with its model, prompt version, tokens, cost, latency
+and raw output, which is the audit trail.
 
 <details>
 <summary><b>Trade-offs and known limitations</b></summary>
@@ -420,10 +467,9 @@ In order of what would most improve trust in the numbers:
    separate from the UI.
 6. **Fee-adjusted comparison.** Use the extracted terms to put funds on one fee basis (for
    example net return at a common gross return), and add gates and side-pocket terms.
-7. **Meaning, not just tables.** Extract every document against a fixed rubric of yes/no and
-   short-answer questions (did the manager mention rates? a key-person change? a change in
-   gross exposure?), tied to a taxonomy, so qualitative content is as queryable as returns.
-   Semantic (embedding) search on top of the current full-text search.
+7. **Search by meaning.** Semantic (embedding) search next to the current full-text search, and
+   the taxonomy answers as filters, so "letters that discuss refinancing risk" narrows by tag
+   before any text is ranked.
 8. **Attribution checks.** Check that the fund and share class a value is filed under are named
    near its quote, the largest remaining gap in the error-injection eval.
 

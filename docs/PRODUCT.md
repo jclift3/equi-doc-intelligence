@@ -10,6 +10,8 @@ The bet is that trust, not extraction, decides whether this gets used. An alloca
 
 On the test corpus of 23 documents that design accepts 367 to 368 of 370 values without a person across recent runs, gets none wrong, holds 2 for review, and costs about 5 cents a document.
 
+The same design reads what managers say, not only what they report. Every letter is asked the same 16 narrow questions with fixed answers (did they cut risk, did anyone leave the team, is there a gate), each answer has to quote its line, and a second, separate check decides whether the line supports it. What passes becomes rows, so "which of our managers cut risk this month" is a count and not a reading exercise. Which model does the reading is a setting. The questions and the checks are the product.
+
 The second bet is that the database matters more than the chat box. Once returns, assets and terms are stored with proof, the memo builder (Option B) and manager monitoring (Option C) are views on the same data, and so is client reporting.
 
 ## Who uses it, and for what job

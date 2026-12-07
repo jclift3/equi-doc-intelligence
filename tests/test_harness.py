@@ -313,3 +313,42 @@ def test_answer_claims_skip_dates_citations_years_and_counts():
     outputs = [{"display": "-7.60%"}, {"value": 1_284_500_000.0}, {"revision": -0.0085}]
     assert verify_answer(text, outputs) == (3, [])
     assert verify_answer(text.replace("85 bp", "58 bp"), outputs)[1] == ["58 bp"]
+
+
+# --- more than one vendor ------------------------------------------------------------------------------------- #
+
+
+def test_each_job_goes_to_the_provider_its_model_names(monkeypatch):
+    """Reader on one vendor, judge on another: a line of configuration, and the adapter is one small class."""
+    from pydantic import BaseModel
+
+    from docintel import llm
+
+    class Out(BaseModel):
+        ok: bool
+
+    class Fake:
+        def __init__(self, name):
+            self.name, self.models = name, []
+
+        def parse(self, *, model, system, content, output, effort="medium"):
+            self.models.append(model)
+            return Out(ok=True), llm.CallStats(model, 1, 1_000_000, 0)
+
+    house, other = Fake("house"), Fake("other")
+    monkeypatch.setattr(llm, "_override", None)
+    monkeypatch.setattr(llm, "_clients", {})
+    monkeypatch.setitem(llm._PROVIDERS, "anthropic", lambda: house)
+    llm.register_provider("other", lambda: other, prefixes=("reader-",), prices={"reader-pro": (1.5, 6.0)})
+    try:
+        _, a = llm.parse(model="claude-sonnet-5-5", system="", content=[], output=Out)
+        _, b = llm.parse(model="reader-pro", system="", content=[], output=Out)  # implied by its prefix
+        _, c = llm.parse(model="other:judge-small", system="", content=[], output=Out)  # named outright
+        assert house.models == ["claude-sonnet-5-5"] and other.models == ["reader-pro", "judge-small"]
+        assert b.cost_usd == 1.5 and a.cost_usd > 0 and c.cost_usd == 0  # an unpriced model reports no cost, never a guess
+        with pytest.raises(llm.LLMError, match="no provider 'nobody'"):
+            llm.parse(model="nobody:x", system="", content=[], output=Out)
+    finally:
+        llm._PROVIDERS.pop("other", None)
+        llm._PREFIXES.pop("reader-", None)
+        llm.PRICES.pop("reader-pro", None)
