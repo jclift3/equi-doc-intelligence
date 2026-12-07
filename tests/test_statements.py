@@ -115,6 +115,13 @@ def test_the_api_serves_the_grid_the_themes_and_a_person_can_decide_a_held_answe
     assert after[0]["detail"]["signal"] in ("liquidity_restriction", "team_change") and after[0]["severity"] == "high"
     assert any(a["detail"].get("signal") == "liquidity_restriction" for a in after if a["rule"] == "manager_statement")
     assert c.get("/api/signals").json()["counts"]["held"] == 0
+    case = c.get("/api/eval-cases").json()  # the decision is kept as a labelled case for the next eval
+    assert len(case) == 1 and case[0]["key"] == "liquidity_restriction" and case[0]["decision"] == "accepted"
+    assert case[0]["expected"] == case[0]["proposed"] and case[0]["content_hash"]
+    from evals import cases
+
+    assert cases.score([dict(case[0])]) == {"cases": 1, "match": 1, "differ": [], "document_gone": 0}
+    assert cases.score([{**case[0], "expected": "no"}])["differ"][0]["key"] == "liquidity_restriction"
 
 
 def test_a_person_approves_or_rejects_a_proposed_rule(seeded):

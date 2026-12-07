@@ -82,6 +82,7 @@ class ExtractionRun(Base):
     cost_usd: Mapped[float | None] = mapped_column(Float)
     output: Mapped[dict | None] = mapped_column(JSON)
     error: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[str | None] = mapped_column(String(16), index=True)  # the run this call belonged to
 
     document: Mapped[Document] = relationship(back_populates="runs")
 
@@ -102,6 +103,60 @@ class TraceEvent(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     detail: Mapped[dict | None] = mapped_column(JSON)
+
+
+class ModelCall(Base):
+    """One attempt at one model call, with everything needed to run it again: the full request and what came back.
+
+    Large inputs (the PDF itself) are stored once in the blob folder and referenced by hash, so the table stays
+    small and the same document is never stored twice. ``python -m docintel.replay`` reads these rows.
+    """
+
+    __tablename__ = "model_calls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trace_id: Mapped[str] = mapped_column(String(16), index=True)
+    workflow: Mapped[str] = mapped_column(String(16), index=True)  # ingest | ask | readout | replay ...
+    step: Mapped[str | None] = mapped_column(String(64))  # the pipeline step that made the call
+    document_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(8))  # parse | chat
+    model: Mapped[str] = mapped_column(String(64))
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(16))  # ok | retry | error
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[float | None] = mapped_column(Float)
+    request: Mapped[dict | None] = mapped_column(JSON)
+    response: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    replay_of: Mapped[int | None] = mapped_column(Integer)  # the call this one re-ran
+
+
+class EvalCase(Base):
+    """A person's decision on a held item, kept as a test case: this document, this question, this right answer.
+
+    Review work is the most expensive labelling we get, so it is never thrown away: ``python -m evals.cases``
+    exports these rows and re-scores any model against them.
+    """
+
+    __tablename__ = "eval_cases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # signal | fact
+    document_name: Mapped[str] = mapped_column(String(512))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    key: Mapped[str] = mapped_column(String(128))  # the question, or fund|metric|period
+    expected: Mapped[str | None] = mapped_column(String(256))  # None means "this should not be extracted"
+    proposed: Mapped[str | None] = mapped_column(String(256))  # what the system had
+    decision: Mapped[str] = mapped_column(String(16))  # accepted | corrected | rejected
+    reason_held: Mapped[str | None] = mapped_column(Text)
+    quote: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[str | None] = mapped_column(String(16))
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Fund(Base):

@@ -295,6 +295,7 @@ def _log_run(s: Session, doc: Document, step: "ex.LLMStep") -> None:
     s.add(
         ExtractionRun(
             document=doc,
+            trace_id=trace.current().id,
             step=step.step,
             model=step.model,
             prompt_version=ex.PROMPT_VERSION,

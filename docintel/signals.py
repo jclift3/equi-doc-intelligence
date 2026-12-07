@@ -444,13 +444,13 @@ def run_for_document(s: Session, doc, parsed, raw: bytes) -> None:
         with t.span("signals.read", model=routes.read) as sp:
             cands, stats = read(parsed, raw, doc.name, routes.read, approved_lessons(s))
             sp.set(answers=len(cands))
-        s.add(ExtractionRun(document=doc, step="signals", model=routes.read, prompt_version=PROMPT_VERSION,
+        s.add(ExtractionRun(document=doc, trace_id=trace.current().id, step="signals", model=routes.read, prompt_version=PROMPT_VERSION,
                             latency_ms=stats.latency_ms, input_tokens=stats.input_tokens,
                             output_tokens=stats.output_tokens, cost_usd=stats.cost_usd,
                             output={"answers": [c.__dict__ for c in cands]}))
     except LLMError as e:
         doc.signals_status = "failed"
-        s.add(ExtractionRun(document=doc, step="signals", model=routes.read, prompt_version=PROMPT_VERSION, error=str(e)[:2000]))
+        s.add(ExtractionRun(document=doc, trace_id=trace.current().id, step="signals", model=routes.read, prompt_version=PROMPT_VERSION, error=str(e)[:2000]))
         t.event("signals", "error", error=str(e)[:300], numbers_kept=True)
         return
 
@@ -459,7 +459,7 @@ def run_for_document(s: Session, doc, parsed, raw: bytes) -> None:
         jstats = judge(cands, routes.judge)
         sp.set(items=sum("judge" in c.checks or "absence_confirmed" in c.checks for c in cands))
     if jstats:
-        s.add(ExtractionRun(document=doc, step="signals_judge", model=routes.judge, prompt_version=PROMPT_VERSION,
+        s.add(ExtractionRun(document=doc, trace_id=trace.current().id, step="signals_judge", model=routes.judge, prompt_version=PROMPT_VERSION,
                             latency_ms=jstats.latency_ms, input_tokens=jstats.input_tokens,
                             output_tokens=jstats.output_tokens, cost_usd=jstats.cost_usd))
 
@@ -480,7 +480,7 @@ def run_for_document(s: Session, doc, parsed, raw: bytes) -> None:
             rstats, lessons = resolve(cands, parsed, raw, doc.name, routes.resolve, earlier)
             sp.set(held=n_held, settled=n_held - len(_held(cands)), lessons=len(lessons))
         if rstats:
-            s.add(ExtractionRun(document=doc, step="signals_review", model=routes.resolve, prompt_version=PROMPT_VERSION,
+            s.add(ExtractionRun(document=doc, trace_id=trace.current().id, step="signals_review", model=routes.resolve, prompt_version=PROMPT_VERSION,
                                 latency_ms=rstats.latency_ms, input_tokens=rstats.input_tokens,
                                 output_tokens=rstats.output_tokens, cost_usd=rstats.cost_usd,
                                 output={"settled": [{"key": c.key, "answer": c.answer, "checks": c.checks}

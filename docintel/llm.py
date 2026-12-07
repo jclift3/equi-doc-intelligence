@@ -61,7 +61,68 @@ def is_transient(e: Exception) -> bool:
     return isinstance(status, int) and (status in (408, 409, 429) or status >= 500)
 
 
-def _call(kind: str, model: str, fn):
+def _blob_dir():
+    from .config import DATA_DIR
+
+    return DATA_DIR / "blobs"
+
+
+def _record(x):
+    """A request as it is stored: identical to what was sent, except that file bytes become a hash into the blob folder."""
+    import hashlib
+
+    if isinstance(x, dict):
+        if x.get("type") == "base64" and isinstance(x.get("data"), str):
+            sha = hashlib.sha256(x["data"].encode()).hexdigest()
+            try:
+                d = _blob_dir()
+                d.mkdir(parents=True, exist_ok=True)
+                if not (d / sha).exists():
+                    (d / sha).write_text(x["data"])
+            except OSError:
+                pass
+            return {**{k: v for k, v in x.items() if k != "data"}, "blob": sha, "chars": len(x["data"])}
+        return {k: _record(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_record(v) for v in x]
+    if isinstance(x, type):
+        return f"{x.__module__}:{x.__qualname__}"  # the output schema, by import path
+    if hasattr(x, "model_dump"):
+        return x.model_dump(mode="json")
+    return x
+
+
+def restore(x):
+    """The inverse of ``_record``: put file bytes and the output schema back so the request can be sent again."""
+    import importlib
+
+    if isinstance(x, dict):
+        if "blob" in x and x.get("type") == "base64":
+            data = (_blob_dir() / x["blob"]).read_text()
+            return {**{k: v for k, v in x.items() if k not in ("blob", "chars")}, "data": data}
+        out = {k: restore(v) for k, v in x.items()}
+        if isinstance(out.get("output"), str) and ":" in out["output"]:
+            mod, name = out["output"].split(":", 1)
+            out["output"] = getattr(importlib.import_module(mod), name)
+        return out
+    if isinstance(x, list):
+        return [restore(v) for v in x]
+    return x
+
+
+def _response(out):
+    if hasattr(out, "model_dump"):
+        try:
+            return out.model_dump(mode="json")
+        except Exception:
+            pass
+    content = getattr(out, "content", None)
+    if content is not None:
+        return {"content": [b.model_dump(mode="json") if hasattr(b, "model_dump") else b for b in content]}
+    return out if isinstance(out, (dict, list)) else {"repr": repr(out)[:2000]}
+
+
+def _call(kind: str, model: str, fn, request: dict | None = None):
     """One model call with bounded retries. Every attempt, successful or not, lands in the run trace.
 
     Transient failures back off and retry; anything else (bad request, bad key, a refusal, output that
@@ -72,6 +133,7 @@ def _call(kind: str, model: str, fn):
     from . import trace
 
     t = trace.current()
+    req = _record(request) if request is not None and t.persist else None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         t0 = time.perf_counter()
         try:
@@ -79,6 +141,9 @@ def _call(kind: str, model: str, fn):
         except Exception as e:
             ms = int((time.perf_counter() - t0) * 1000)
             err = f"{type(e).__name__}: {e}"[:300]
+            if req is not None:
+                t.call(kind=kind, model=model, attempt=attempt, latency_ms=ms, request=req, error=err,
+                       status="retry" if is_transient(e) and attempt < MAX_ATTEMPTS else "error")
             if is_transient(e) and attempt < MAX_ATTEMPTS:
                 wait = BACKOFF_SECONDS * 2 ** (attempt - 1) * (1 + random.random() / 4)
                 t.event(f"llm.{kind}", "retry", ms, model=model, attempt=attempt, error=err, retry_in_s=round(wait, 1))
@@ -91,19 +156,48 @@ def _call(kind: str, model: str, fn):
                 f"{model} failed after {attempt} attempt{'s' if attempt > 1 else ''}: {err}") from e
         t.event(f"llm.{kind}", "ok", stats.latency_ms, model=model, attempt=attempt, input_tokens=stats.input_tokens,
                 output_tokens=stats.output_tokens, cost_usd=round(stats.cost_usd, 5))
+        if req is not None:
+            t.call(kind=kind, model=model, attempt=attempt, status="ok", latency_ms=stats.latency_ms, request=req,
+                   response=_response(out), input_tokens=stats.input_tokens, output_tokens=stats.output_tokens,
+                   cost_usd=round(stats.cost_usd, 6))
         return out, stats
 
 
+def fallbacks() -> dict[str, str]:
+    """``DOCINTEL_FALLBACKS="model-a=model-b,model-c=other:model-d"``: where a job goes when its model is down."""
+    pairs = (p.split("=", 1) for p in os.getenv("DOCINTEL_FALLBACKS", "").split(",") if "=" in p)
+    return {a.strip(): b.strip() for a, b in pairs}
+
+
+def _with_failover(kind: str, kw: dict):
+    """Try the configured model; if it is still failing after the retries, send the same request to its stand-in.
+
+    Only an outage moves a job (timeouts, rate limits, server errors). A refusal or unusable output does not,
+    because a different model answering a question the first one declined is a quality decision, not a recovery.
+    """
+    from . import trace
+
+    model = kw["model"]
+    try:
+        client = get_client(model)
+        return _call(kind, model, lambda: getattr(client, kind)(**{**kw, "model": model_name(model)}), kw)
+    except TransientLLMError as e:
+        other = fallbacks().get(model)
+        if not other:
+            raise
+        trace.current().event("llm.failover", "info", model=model, to=other, because=str(e)[:200])
+        client = get_client(other)
+        return _call(kind, other, lambda: getattr(client, kind)(**{**kw, "model": model_name(other)}), {**kw, "model": other})
+
+
 def parse(**kw):
-    """Structured output from the configured client, with retries and tracing."""
-    client, name = get_client(kw["model"]), model_name(kw["model"])
-    return _call("parse", kw["model"], lambda: client.parse(**{**kw, "model": name}))
+    """Structured output from the configured client, with retries, failover and tracing."""
+    return _with_failover("parse", kw)
 
 
 def chat(**kw):
-    """One turn of a tool-using conversation, with retries and tracing."""
-    client, name = get_client(kw["model"]), model_name(kw["model"])
-    return _call("chat", kw["model"], lambda: client.chat(**{**kw, "model": name}))
+    """One turn of a tool-using conversation, with retries, failover and tracing."""
+    return _with_failover("chat", kw)
 
 
 @dataclass

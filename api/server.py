@@ -375,6 +375,17 @@ def signals_readout():
         raise HTTPException(503, f"The readout needs a model key: {type(e).__name__}")
 
 
+def _keep_as_eval_case(s, kind: str, doc, key: str, proposed, expected, decision: str, checks: dict | None, quote) -> None:
+    """A person's decision is a label. Keep it, with the trace of the run that produced the item, as a test case."""
+    from docintel.db import EvalCase, TraceEvent
+
+    tid = s.scalar(select(TraceEvent.trace_id).where(TraceEvent.document_id == doc.id).order_by(TraceEvent.id.desc()).limit(1))
+    why = "; ".join(f"{k}: {v.get('detail', '')}" for k, v in (checks or {}).items() if isinstance(v, dict) and not v.get("ok", True))
+    s.add(EvalCase(kind=kind, document_name=doc.name, content_hash=doc.content_hash, key=key,
+                   proposed=None if proposed is None else str(proposed), expected=None if expected is None else str(expected),
+                   decision=decision, reason_held=why or None, quote=quote, trace_id=tid, decided_by="reviewer"))
+
+
 class SignalDecision(BaseModel):
     action: str  # accept | reject
     text: str | None = None  # a corrected answer, from the question's list
@@ -404,6 +415,7 @@ def decide_signal(signal_id: int, d: SignalDecision):
         g = s.get(Signal, signal_id)
         if g is None:
             raise HTTPException(404)
+        before = g.answer
         if d.action == "accept":
             if d.text is not None:
                 if d.text not in BY_KEY[g.key].allowed:
@@ -417,6 +429,9 @@ def decide_signal(signal_id: int, d: SignalDecision):
         else:
             raise HTTPException(422, "action must be accept or reject")
         g.reviewed_by_human = True
+        decision = "rejected" if d.action == "reject" else "corrected" if g.answer != before else "accepted"
+        _keep_as_eval_case(s, "signal", g.document, g.key, before, NOT_MENTIONED if d.action == "reject" else g.answer,
+                           decision, g.checks, g.quote)
     return {"ok": True}
 
 
@@ -446,6 +461,7 @@ def decide(fact_id: int, d: Decision):
         f = s.get(Fact, fact_id)
         if f is None:
             raise HTTPException(404)
+        before = f.text_value if METRICS[f.metric].allowed else f.value
         if d.action == "accept":
             if d.text is not None and METRICS[f.metric].allowed:
                 if d.text not in METRICS[f.metric].allowed:
@@ -459,6 +475,10 @@ def decide(fact_id: int, d: Decision):
         else:
             raise HTTPException(422, "action must be accept or reject")
         f.reviewed_by_human = True
+        now = f.text_value if METRICS[f.metric].allowed else f.value
+        decision = "rejected" if d.action == "reject" else "corrected" if now != before else "accepted"
+        _keep_as_eval_case(s, "fact", f.document, f"{f.fund.name}|{f.metric}|{f.period_end}", before,
+                           None if d.action == "reject" else now, decision, f.checks, f.source_quote)
     return {"ok": True}
 
 
@@ -530,12 +550,55 @@ def job(name: str):
 @app.get("/api/runs")
 def runs_endpoint():
     rs = observe.runs(500)
-    return clean({"runs": rs, "summary": observe.summary(rs), "errors": observe.error_breakdown(rs)})
+    return clean({"runs": rs, "summary": observe.summary(rs), "errors": observe.error_breakdown(rs),
+                  "workflows": observe.workflows(rs), "steps": observe.steps()})
 
 
 @app.get("/api/runs/{trace_id}")
 def run_endpoint(trace_id: str):
     return clean(observe.run_events(trace_id))
+
+
+@app.get("/api/runs/{trace_id}/calls")
+def run_calls(trace_id: str):
+    """Every model call of one run. Each can be opened in full and replayed."""
+    from docintel import replay
+
+    return clean(replay.calls(trace_id=trace_id))
+
+
+@app.get("/api/calls/{call_id}")
+def call_endpoint(call_id: int):
+    from docintel import replay
+
+    c = replay.get(call_id)
+    if c is None:
+        raise HTTPException(404)
+    return clean(c)
+
+
+class Replay(BaseModel):
+    model: str | None = None
+
+
+@app.post("/api/calls/{call_id}/replay")
+def replay_endpoint(call_id: int, r: Replay):
+    """Send the stored request again, to the same model or another, and report what changed."""
+    from docintel import replay
+
+    try:
+        return clean(replay.replay(call_id, r.model))
+    except LookupError:
+        raise HTTPException(404)
+    except Exception as e:
+        raise HTTPException(502, f"{type(e).__name__}: {e}")
+
+
+@app.get("/api/eval-cases")
+def eval_cases():
+    from evals import cases
+
+    return clean(cases.rows())
 
 
 @app.get("/api/evals")
