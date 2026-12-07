@@ -224,7 +224,8 @@ def _answer_payload(a) -> dict:
                for r in src.itertuples()]
     charts = [t["output"]["chart"] for t in a.trace if t["tool"] == "chart" and isinstance(t["output"], dict)
               and "chart" in t["output"]][:3]
-    docs = [h for t in a.trace if t["tool"] == "search_documents" for h in t["output"].get("results", [])][:5]
+    docs = [{k: v for k, v in h.items() if k != "page_text"}
+            for t in a.trace if t["tool"] == "search_documents" for h in t["output"].get("results", [])][:5]
     return clean({"text": a.text, "sources": sources, "cost_usd": a.cost_usd, "charts": charts, "documents": docs,
                   "numbers_checked": a.numbers_checked, "unverified": a.unverified, "corrected": a.corrected,
                   "tools": [{"tool": t["tool"], "input": t["input"], "fact_ids": len(t["fact_ids"]),

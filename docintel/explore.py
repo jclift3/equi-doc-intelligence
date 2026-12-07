@@ -13,7 +13,6 @@ it returns carries the fact ids behind it and passes through the same answer che
 from __future__ import annotations
 
 import re
-import sqlite3
 from collections import Counter
 
 import pandas as pd
@@ -68,6 +67,17 @@ def _filtered(metric: str, funds, strategy, start, end, min_value, max_value, te
     return sel, unmatched
 
 
+def one_per_fund_period(sel: pd.DataFrame) -> pd.DataFrame:
+    """One value per fund and period. The same month stored under two share classes (an admin export and a
+    factsheet) would otherwise count twice in an average or a ranking. Each fund's main class (the one with
+    the most values) wins; another class fills only the periods the main class lacks."""
+    if sel.empty:
+        return sel
+    n = sel.groupby(["fund_id", "share_class"])["fact_id"].transform("count")
+    return (sel.assign(_n=n).sort_values(["_n", "share_class"], ascending=[False, True])
+            .drop_duplicates(["fund_id", "period_end"]).drop(columns="_n"))
+
+
 def _strategy_map(include_unreviewed: bool) -> dict[int, str]:
     q = _q()
     df = q.current_facts(q.facts_frame(include_unreviewed))
@@ -95,6 +105,8 @@ def tool_query_data(metric: str, funds: list[str] | None = None, strategy: str |
     if agg == "compound" and metric != "monthly_return":
         return q.ToolResult({"error": "agg=compound only applies to monthly_return"})
     sel, unmatched = _filtered(metric, funds, strategy, start, end, min_value, max_value, text_value, include_unreviewed)
+    if group_by != "share_class":
+        sel = one_per_fund_period(sel)
     limit = max(1, min(int(limit or 20), 100))
     base = {"metric": metric, "filters": {k: v for k, v in dict(funds=funds, strategy=strategy, start=start, end=end,
                                                                   min_value=min_value, max_value=max_value,
@@ -283,46 +295,39 @@ def tool_chart(kind: str, metric: str = "monthly_return", title: str | None = No
 _PAGE = re.compile(r"=== Page (\d+) ===")
 
 
-def _page_of(body: str, snip: str) -> int | None:
-    """The page a snippet's first matched word sits on, from the page markers in the stored text."""
-    pages = [(m.start(), int(m.group(1))) for m in _PAGE.finditer(body)]
-    if not pages:
-        return None
-    m = re.search(r"\[\[(.+?)\]\]", snip)
-    if not m:
-        return pages[0][1]
-    # The words around the match locate it more precisely than the matched word alone.
-    after = re.sub(r"\[\[|\]\]", "", snip[m.start():])[:40].strip()
-    pos = -1
-    for probe in (after, after[:20], m.group(1)):
-        if probe and (pos := body.find(probe)) >= 0:
-            break
-    if pos < 0:
-        pos = body.lower().find(m.group(1).lower())
-    return max((p for s, p in pages if s <= pos), default=pages[0][1]) if pos >= 0 else pages[0][1]
-
-
 def _fts_ok() -> bool:
     return engine.dialect.name == "sqlite"
 
 
+def _pages(body: str) -> list[tuple[int, str]]:
+    parts = _PAGE.split(body or "")
+    if len(parts) < 3:
+        return [(1, body or "")]
+    return [(int(parts[i]), parts[i + 1]) for i in range(1, len(parts) - 1, 2)]
+
+
 def _ensure_index() -> bool:
-    """(Re)build the FTS index when the set of documents changed. Cheap at folder scale."""
+    """(Re)build the page-level FTS index when the set of documents changed. Cheap at folder scale.
+
+    Each page is its own row, so BM25 ranks the page that discusses a topic, not just the document that names it."""
     if not _fts_ok():
         return False
     try:
         with engine.begin() as c:
-            c.execute(text("CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5("
-                           "name, body, doc_id UNINDEXED, tokenize='porter unicode61')"))
-            want = c.execute(text("SELECT count(*), coalesce(sum(id), 0), coalesce(max(id), 0) FROM documents "
-                                  "WHERE status != 'superseded'")).one()
-            sig = f"{want[0]}:{want[1]}:{want[2]}"
             c.execute(text("CREATE TABLE IF NOT EXISTS documents_fts_meta (k TEXT PRIMARY KEY, v TEXT)"))
+            want = c.execute(text("SELECT count(*), coalesce(sum(id), 0), coalesce(max(id), 0), coalesce(sum(length(text)), 0) "
+                                  "FROM documents WHERE status != 'superseded'")).one()
+            sig = "pages-v1:" + ":".join(str(x) for x in want)
             have = c.execute(text("SELECT v FROM documents_fts_meta WHERE k='sig'")).scalar()
             if have != sig:
-                c.execute(text("DELETE FROM documents_fts"))
-                c.execute(text("INSERT INTO documents_fts(name, body, doc_id) SELECT name, coalesce(text, ''), id "
-                               "FROM documents WHERE status != 'superseded'"))
+                c.execute(text("DROP TABLE IF EXISTS documents_fts"))
+                c.execute(text("CREATE VIRTUAL TABLE documents_fts USING fts5("
+                               "name, body, doc_id UNINDEXED, page UNINDEXED, tokenize='porter unicode61')"))
+                docs = c.execute(text("SELECT id, name, coalesce(text, '') FROM documents WHERE status != 'superseded'")).all()
+                rows = [{"n": name, "b": body, "d": doc_id, "p": page}
+                        for doc_id, name, full in docs for page, body in _pages(full)]
+                if rows:
+                    c.execute(text("INSERT INTO documents_fts(name, body, doc_id, page) VALUES (:n, :b, :d, :p)"), rows)
                 c.execute(text("INSERT OR REPLACE INTO documents_fts_meta VALUES ('sig', :s)"), {"s": sig})
         return True
     except Exception:  # an SQLite build without FTS5: fall back to keyword counting
@@ -333,12 +338,13 @@ def _fts_query(q: str) -> str:
     terms = [t for t in re.findall(r"\w+", q.lower()) if len(t) > 1]
     stop = {"the", "and", "for", "what", "which", "did", "does", "about", "with", "from", "their", "this", "that", "say", "says"}
     terms = [t for t in terms if t not in stop] or terms
-    # Any term may match; BM25 ranks documents that match more (and rarer) terms first. Prefix match each term.
+    # Any term may match; BM25 ranks pages that match more (and rarer) terms first. Prefix match each term.
     return " OR ".join(f'"{t}"*' for t in terms[:12])
 
 
-def search_text(query: str, limit: int = 8) -> list[dict]:
-    """Ranked document hits with the page and a snippet around the best match ([[ ]] marks matched words)."""
+def search_text(query: str, limit: int = 8, page_chars: int = 0) -> list[dict]:
+    """Ranked page hits: document, page, a snippet around the match ([[ ]] marks matched words) and, when
+    page_chars > 0, that much of the page's text so a reader can quote the passage itself."""
     if not query.strip():
         return []
     if _ensure_index():
@@ -348,19 +354,19 @@ def search_text(query: str, limit: int = 8) -> list[dict]:
         try:
             with engine.connect() as c:
                 rows = c.execute(text(
-                    "SELECT doc_id, name, bm25(documents_fts, 4.0, 1.0) AS score, "
-                    "snippet(documents_fts, 1, '[[', ']]', ' … ', 28) AS snip, body "
+                    "SELECT doc_id, name, page, bm25(documents_fts, 2.0, 1.0) AS score, "
+                    "snippet(documents_fts, 1, '[[', ']]', ' … ', 48) AS snip, body "
                     "FROM documents_fts WHERE documents_fts MATCH :q ORDER BY score LIMIT :n"),
                     {"q": expr, "n": limit}).all()
-        except sqlite3.OperationalError:
-            rows = []
         except Exception:
             rows = []
         out = []
-        for doc_id, name, score, snip, body in rows:
-            page = _page_of(body, snip)
-            out.append({"document_id": int(doc_id), "document": name, "score": round(-float(score), 3),
-                        "page": page, "snippet": _PAGE.sub("", snip).strip()})
+        for doc_id, name, page, score, snip, body in rows:
+            hit = {"document_id": int(doc_id), "document": name, "score": round(-float(score), 3),
+                   "page": int(page) if page is not None else None, "snippet": snip.strip()}
+            if page_chars:
+                hit["page_text"] = body.strip()[:page_chars]
+            out.append(hit)
         return out
     # Fallback: keyword counting.
     terms = [t for t in re.findall(r"\w+", query.lower()) if len(t) > 2]

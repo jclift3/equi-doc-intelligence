@@ -66,6 +66,25 @@ def test_query_data_groups_and_aggregates_in_code(db):
     assert "error" in bad
 
 
+def test_a_month_stored_under_two_share_classes_counts_once(db):
+    from docintel.db import Document, Fact, Fund, session_scope
+    from docintel.explore import tool_query_data
+    from sqlalchemy import select
+
+    _seed()
+    with session_scope() as s:  # an admin export repeats Alpha's March return under a share class
+        doc = Document(source="t", source_id="3", name="admin.csv", mime_type="", content_hash="3", status="processed")
+        s.add(doc)
+        s.flush()
+        fid = s.scalar(select(Fund.id).where(Fund.name == "Alpha Fund"))
+        s.add(Fact(document=doc, fund_id=fid, share_class="Class A", metric="monthly_return", period_end=date(2026, 3, 31),
+                   value=0.01, value_as_printed="1.00%", source_quote="q", page=1, status="accepted", checks={}))
+    by_fund = {r["group"]: r for r in tool_query_data("monthly_return", group_by="fund", agg="count").data["rows"]}
+    assert by_fund["Alpha Fund"]["value"] == 3
+    assert len(tool_query_data("monthly_return", funds=["Alpha"]).data["rows"]) == 3
+    assert len(tool_query_data("monthly_return", funds=["Alpha"], group_by="share_class", agg="count").data["rows"]) == 2
+
+
 def test_charts_are_built_in_code(db):
     from docintel.explore import tool_chart
 
@@ -81,12 +100,16 @@ def test_charts_are_built_in_code(db):
     assert "error" in tool_chart("line", "strategy").data
 
 
-def test_full_text_search_ranks_documents_and_finds_the_page(db):
+def test_full_text_search_ranks_pages_and_returns_the_passage(db):
     from docintel.explore import search_text
+    from docintel.query import tool_search_documents
 
     _seed()
     hits = search_text("japanese equities")
     assert hits[0]["document"] == "alpha_letter.pdf" and hits[0]["page"] == 2 and "[[" in hits[0]["snippet"]
+    # A query naming the fund still ranks the page that discusses the topic first, and the model gets that page.
+    top = tool_search_documents("Alpha Fund duration").data["results"][0]
+    assert top["page"] == 2 and "trimmed duration" in top["page_text"]
     assert search_text("spread")[0]["document"] == "beta_factsheet.pdf"  # stemmed: spread ~ spreads
     assert search_text("") == []
 
