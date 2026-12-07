@@ -414,7 +414,12 @@ def get_embedder() -> Embedder | None:
                     raise ValueError(f"no embedding provider '{provider}' (known: {sorted(_FACTORIES)})")
                 t0 = time.perf_counter()
                 _embedder = _FACTORIES[provider](model)
-                trace.current().event("llm.embed_load", "ok", int((time.perf_counter() - t0) * 1000), model=spec)
+                try:  # tracing the load must never be what stops the model being used
+                    from . import trace
+
+                    trace.current().event("llm.embed_load", "ok", int((time.perf_counter() - t0) * 1000), model=spec)
+                except Exception:
+                    pass
             except Exception as e:  # not installed, no network for the first download, bad name
                 _embedder_error = f"{type(e).__name__}: {e}"[:300]
     return _embedder

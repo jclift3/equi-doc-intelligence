@@ -156,3 +156,24 @@ def test_retrieval_eval_scoring_and_its_labels_point_at_real_text():
         for name in docs:
             p = next(Path(HERE / f).joinpath(name) for f in ("corpus", "corpus_narrative") if (HERE / f / name).exists())
             assert phrase.lower() in parse(p.read_bytes(), name).full_text.lower(), (q, name)
+
+
+def test_the_configured_embedder_loads_once_and_a_weak_keyword_match_stays_weak(db, monkeypatch):
+    from docintel.retrieve import _coverage, _terms, search
+
+    made = []
+    llm.register_embedder("fake", lambda model: made.append(model) or ConceptEmbedder())
+    monkeypatch.setattr(llm, "embed_model", lambda: "fake:concepts")
+    llm.set_embedder(None)
+    try:
+        _seed()
+        assert search("rates")["arms"] == ["keyword", "meaning"] and llm.embedding_status()["error"] is None
+        search("credit")
+        assert made == ["concepts"]
+        # One of the question's four content words matched: the keyword arm alone must not carry the passage to the top.
+        assert _coverage(_terms("which managers talk about people leaving"), "office [[manager]]") == 0.25
+        r = search("did a key person or portfolio manager depart")["results"]
+        assert r[0]["document"] == "alpha_letter_sep.pdf" and r[0]["page"] == 2
+    finally:
+        llm.set_embedder(None)
+        llm._embedder = None

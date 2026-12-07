@@ -32,7 +32,7 @@ from datetime import date
 import numpy as np
 from sqlalchemy import delete, select, text
 
-from .db import Chunk, Document, Fact, Fund, Signal, engine, session_scope
+from .db import Chunk, Document, Fact, Fund, Signal, engine, init_db, session_scope
 from .llm import Embedder, embedding_status, get_embedder
 
 # Passage size, the merge rule and the default model were chosen by evals/retrieval_tune.py (three sizes, two models,
@@ -115,7 +115,7 @@ def sync_index(embed: bool = True) -> dict:
     """Bring passages, the keyword index and the vectors up to date with the documents. Idempotent and incremental:
     only new or changed documents are re-chunked, only passages without a vector for the current model are embedded."""
     with _index_lock:
-        Chunk.__table__.create(engine, checkfirst=True)  # a database made before this table existed gains it here
+        init_db()  # a database made before a table existed gains it here
         changed = 0
         with session_scope() as s:
             docs = s.execute(select(Document.id, Document.name, Document.text).where(Document.status != "superseded")).all()
@@ -201,10 +201,22 @@ _STOP = {"the", "and", "for", "what", "which", "did", "does", "about", "with", "
          "says", "said", "any", "are", "was", "were", "has", "have", "how", "who", "why", "there", "they", "them"}
 
 
-def _fts_query(q: str) -> str:
+def _terms(q: str) -> list[str]:
     terms = [t for t in re.findall(r"\w+", q.lower()) if len(t) > 1]
-    terms = [t for t in terms if t not in _STOP] or terms
-    return " OR ".join(f'"{t}"*' for t in terms[:12])
+    return ([t for t in terms if t not in _STOP] or terms)[:12]
+
+
+def _fts_query(q: str) -> str:
+    return " OR ".join(f'"{t}"*' for t in _terms(q))
+
+
+def _coverage(terms: list[str], snippet: str) -> float:
+    """Share of the question's words the passage matched. One shared word out of five is a weak keyword match
+    however well BM25 scores it against the other passages, so the keyword score is scaled by this."""
+    if not terms:
+        return 0.0
+    hit = {m.lower() for m in re.findall(r"\[\[(.+?)\]\]", snippet)}
+    return sum(any(h.startswith(t[:4]) or t.startswith(h[:4]) for h in hit) for t in terms) / len(terms)
 
 
 def _period_bounds(start: str | None, end: str | None) -> tuple[date | None, date | None]:
@@ -259,20 +271,26 @@ def candidate_documents(funds: list[str] | None = None, doc_type: str | None = N
 
 
 def _keyword_arm(query: str, allowed: set[int] | None, depth: int) -> list[tuple[int, float, str]]:
-    """(chunk id, BM25 score, snippet), best first."""
+    """(chunk id, keyword score 0..1, snippet), best first."""
     expr = _fts_query(query)
     if not expr or engine.dialect.name != "sqlite":
         return []
     try:
         with engine.connect() as c:
             rows = c.execute(text(
-                "SELECT f.chunk_id, -bm25(chunks_fts, 2.0, 1.0), snippet(chunks_fts, 1, '[[', ']]', ' … ', 40), c.document_id "
+                "SELECT f.chunk_id, -bm25(chunks_fts, 2.0, 1.0), snippet(chunks_fts, 1, '[[', ']]', ' … ', 40), c.document_id, "
+                "highlight(chunks_fts, 0, '[[', ']]') || ' ' || highlight(chunks_fts, 1, '[[', ']]') "
                 "FROM chunks_fts f JOIN chunks c ON c.id = f.chunk_id "
                 "WHERE chunks_fts MATCH :q ORDER BY bm25(chunks_fts, 2.0, 1.0) LIMIT :n"),
                 {"q": expr, "n": depth * (6 if allowed is not None else 1)}).all()
     except Exception:
         return []
-    return [(int(cid), float(sc), snip) for cid, sc, snip, doc in rows if allowed is None or doc in allowed][:depth]
+    terms = _terms(query)
+    # Relative BM25 (0..1 against the best passage) x coverage (0..1, absolute), so a lone weak match stays weak.
+    rows = [r for r in rows if allowed is None or r[3] in allowed]
+    top = max((float(r[1]) for r in rows), default=0.0)
+    out = [(int(cid), (float(sc) / top if top > 0 else 0.0) * _coverage(terms, marked), snip) for cid, sc, snip, _doc, marked in rows]
+    return sorted((r for r in out if r[1] > 0), key=lambda r: -r[1])[:depth]
 
 
 def _meaning_arm(query: str, allowed_chunks: set[int] | None, depth: int) -> list[tuple[int, float, float]]:
@@ -321,10 +339,8 @@ def search(query: str, limit: int = 8, mode: str = "hybrid", funds: list[str] | 
     arms = []
     if mode in ("hybrid", "keyword"):
         arms.append("keyword")
-        kw = _keyword_arm(query, allowed_docs, ARM_DEPTH)
-        top = kw[0][1] if kw else 1.0
-        for cid, sc, snip in kw:
-            cands[cid] = [sc / top if top > 0 else 0.0, 0.0, None, snip]
+        for cid, sc, snip in _keyword_arm(query, allowed_docs, ARM_DEPTH):
+            cands[cid] = [sc, 0.0, None, snip]
     if mode in ("hybrid", "meaning") and get_embedder() is not None:
         arms.append("meaning")
         for cid, cos, rel in _meaning_arm(query, allowed_chunks, ARM_DEPTH):
