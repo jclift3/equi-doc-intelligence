@@ -77,3 +77,18 @@ def test_an_action_is_declared_validated_and_logged_with_before_and_after(seeded
     assert h["action"] == "accept_statement" and h["before"]["status"] == "needs_review" and h["after"] == {**h["before"], "status": "accepted", "settled_by": "person"}
     with session_scope() as s:
         assert [(l.action, l.actor) for l in s.scalars(select(ActionLog))] == [("accept_statement", "reviewer")]  # refused attempts change nothing
+
+
+def test_a_person_named_in_a_letter_that_covers_two_funds_is_linked_to_both(seeded):
+    from docintel.db import Document, Fund, session_scope
+    from docintel.signals import check_people, store_people
+
+    with session_scope() as s:
+        doc = s.scalars(select(Document)).first()
+        funds = {f.id: f for f in s.scalars(select(Fund)).all()[:2]}
+        people = check_people([{"name": "Daniel Okafor", "relation": "key_person", "event": "none", "page": 1,
+                                "quote": "Mr Okafor is a named key person under the partnership agreement."}], PAGES, True)
+        store_people(s, doc, people, None, funds, PAGES[0])
+    with session_scope() as s:
+        assert sorted(r["fund"] for r in ontology.key_person_exposure(s)) == sorted(f.name for f in s.scalars(select(Fund)).all()[:2])
+        assert len(ontology.list_objects(s, "Person")) == 1

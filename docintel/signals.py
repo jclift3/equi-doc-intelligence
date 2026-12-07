@@ -193,13 +193,15 @@ def store_people(s, doc, people: list[dict], manager: str | None, doc_funds: dic
             continue
         person = s.scalar(select(Person).where(Person.name_key == key)) or Person(name=p["name"], name_key=key)
         s.add(person)
-        fund_id = next(iter(doc_funds)) if len(doc_funds) == 1 else None
+        # A letter that covers several funds and names a person without saying which: the statement is about all of them.
+        fund_ids = list(doc_funds) or [None]
         if p.get("fund_name") and len(doc_funds) > 1:
             hits = [fid for fid, f in doc_funds.items() if names_match(alias_key(p["fund_name"]), alias_key(f.name))]
-            fund_id = hits[0] if len(hits) == 1 else None
-        s.add(PersonLink(person=person, document_id=doc.id, fund_id=fund_id, relation=p["relation"], event=p["event"], role=p.get("role"),
-                         quote=p["quote"], page=p.get("page"), period_end=doc.as_of_date, checks=p["checks"],
-                         status="accepted" if p["passed"] else "needs_review"))
+            fund_ids = hits if len(hits) == 1 else fund_ids
+        for fund_id in fund_ids:
+            s.add(PersonLink(person=person, document_id=doc.id, fund_id=fund_id, relation=p["relation"], event=p["event"], role=p.get("role"),
+                             quote=p["quote"], page=p.get("page"), period_end=doc.as_of_date, checks=p["checks"],
+                             status="accepted" if p["passed"] else "needs_review"))
 
 
 def read(parsed, raw: bytes, name: str, model: str, lessons: dict[str, list[str]] | None = None
