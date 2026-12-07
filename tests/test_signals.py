@@ -139,7 +139,7 @@ def test_the_judge_sees_the_question_the_answer_and_the_quote_and_nothing_else(m
     assert got["team_change"][0].passed
     assert not got["gross_exposure_change"][0].checks["judge"]["ok"]  # net is not gross: held for a person
     support = [i for i in fake.seen if i["type"] == "support"]
-    assert {frozenset(i) for i in support} == {frozenset({"id", "type", "question", "guide", "answer", "quote"})}
+    assert {frozenset(i) for i in support} == {frozenset({"id", "type", "question", "allowed_answers", "guide", "answer", "quote"})}
     assert all("Meridian" not in json.dumps(i) for i in support)  # no document, no fund, no file name
 
 
