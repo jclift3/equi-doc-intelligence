@@ -56,8 +56,12 @@ class Document(Base):
     error: Mapped[str | None] = mapped_column(Text)
     raw_bytes_path: Mapped[str | None] = mapped_column(String(1024))
     attempts: Mapped[int | None] = mapped_column(Integer)  # processing attempts, for bounded automatic retry
+    # The taxonomy layer: None (not run) | done | skipped | failed. Kept apart from status, because a reader
+    # failure must never cost the document its numbers.
+    signals_status: Mapped[str | None] = mapped_column(String(16))
 
     facts: Mapped[list["Fact"]] = relationship(back_populates="document", cascade="all, delete-orphan")
+    signals: Mapped[list["Signal"]] = relationship(back_populates="document", cascade="all, delete-orphan")
     runs: Mapped[list["ExtractionRun"]] = relationship(back_populates="document", cascade="all, delete-orphan")
 
 
@@ -151,6 +155,30 @@ class Fact(Base):
 
     document: Mapped[Document] = relationship(back_populates="facts")
     fund: Mapped[Fund] = relationship()
+
+
+class Signal(Base):
+    """One checked answer to one taxonomy question about one document (docintel/taxonomy.py).
+
+    Only answers other than "not_mentioned" are stored, plus any "not_mentioned" the checker doubted (held for a
+    person as a possible miss)."""
+
+    __tablename__ = "signals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    fund_id: Mapped[int | None] = mapped_column(ForeignKey("funds.id"), index=True)  # set when it applies to one fund only
+    key: Mapped[str] = mapped_column(String(64), index=True)
+    answer: Mapped[str] = mapped_column(String(64))
+    quote: Mapped[str | None] = mapped_column(Text)
+    page: Mapped[int | None] = mapped_column(Integer)
+    period_end: Mapped[date | None] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)  # accepted | needs_review | rejected
+    checks: Mapped[dict] = mapped_column(JSON, default=dict)
+    reviewed_by_human: Mapped[bool] = mapped_column(default=False)
+
+    document: Mapped[Document] = relationship(back_populates="signals")
+    fund: Mapped[Fund | None] = relationship()
 
 
 class SyncState(Base):

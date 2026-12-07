@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import extract as ex
-from . import trace
+from . import signals, trace
 from .config import DATA_DIR, settings
 from .db import Document, ExtractionRun, Fact, session_scope
 from .grids import find_grids
@@ -186,6 +186,9 @@ def process_document(doc_id: int, data: bytes) -> None:
             sp.set(accepted=sum(c.passed for c in cands), needs_review=sum(not c.passed for c in cands))
         with t.span("corroborate") as sp:
             sp.set(accepted_on_second_source=corroborate(s, {f.fund_id for f in doc.facts}))
+        if parsed.kind != "csv" and signals.enabled():
+            # The meaning layer. A reader or judge failure is recorded and leaves the numbers untouched.
+            signals.run_for_document(s, doc, parsed, data)
 
 
 def _check_summary(cands: list[Candidate]) -> dict:

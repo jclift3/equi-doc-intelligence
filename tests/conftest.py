@@ -7,6 +7,7 @@ import pytest
 
 _tmp = tempfile.mkdtemp(prefix="docintel-test-")
 os.environ["DOCINTEL_DATA_DIR"] = _tmp
+os.environ["DOCINTEL_SIGNALS"] = "0"  # the taxonomy layer is switched on by the tests that cover it
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))

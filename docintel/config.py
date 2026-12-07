@@ -27,6 +27,10 @@ class ModelRoutes:
     extract: str = os.getenv("DOCINTEL_MODEL_EXTRACT", "claude-sonnet-5-5")
     escalate: str = os.getenv("DOCINTEL_MODEL_ESCALATE", "claude-opus-5-5")
     answer: str = os.getenv("DOCINTEL_MODEL_ANSWER", "claude-sonnet-5-5")
+    # The taxonomy layer: the reader answers the narrow questions; the judge, a different model with a different
+    # prompt that never sees the document, decides whether each quote supports its answer.
+    read: str = os.getenv("DOCINTEL_MODEL_READ", "claude-sonnet-5-5")
+    judge: str = os.getenv("DOCINTEL_MODEL_JUDGE", "claude-haiku-5-5")
 
 
 @dataclass(frozen=True)

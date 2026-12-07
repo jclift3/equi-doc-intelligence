@@ -235,3 +235,39 @@ class CsvMapping(BaseModel):
     wide_unit: Unit | None = None
     ignored_columns: list[str] = Field(default_factory=list)
     currency: str | None = None
+
+
+# --------------------------------------------------------------------------- #
+# The taxonomy layer (docintel/taxonomy.py): narrow questions, checked answers
+# --------------------------------------------------------------------------- #
+
+
+class SignalAnswer(BaseModel):
+    key: str = Field(description="The question's key, exactly as listed")
+    answer: str = Field(description="One of the question's allowed answers, exactly as listed")
+    quote: str | None = Field(None, description="Verbatim excerpt that by itself supports the answer. Required unless the answer is not_mentioned")
+    page: int | None = Field(None, description="1-based page of the quote")
+    fund_name: str | None = Field(None, description="Only when the document covers several funds and this answer applies to just one of them")
+
+
+class DocumentSignals(BaseModel):
+    answers: list[SignalAnswer] = Field(description="One entry per question; for questions that allow several answers, one entry per answer that applies")
+
+
+class JudgeVerdict(BaseModel):
+    id: int
+    ok: bool = Field(description="For a 'support' item: the quote on its own supports the answer. For an 'absence' item: none of the passages answers the question")
+    reason: str = Field(description="One short sentence")
+
+
+class JudgeVerdicts(BaseModel):
+    verdicts: list[JudgeVerdict]
+
+
+class ReadoutSentence(BaseModel):
+    text: str = Field(description="One plain sentence, ending with the ids it rests on, e.g. [S12, S14]")
+    signal_ids: list[int] = Field(description="The ids of the answers this sentence rests on")
+
+
+class Readout(BaseModel):
+    sentences: list[ReadoutSentence]

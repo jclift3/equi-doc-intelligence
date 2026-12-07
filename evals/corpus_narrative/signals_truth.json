@@ -1,0 +1,395 @@
+{
+  "documents": {
+    "Halcyon_Investor_Letter_Nov2026.pdf": {
+      "set": "letters",
+      "truth": {
+        "contributors": [
+          "corporate_events",
+          "credit"
+        ],
+        "detractors": [
+          "hedges"
+        ],
+        "outlook_tone": [
+          "constructive"
+        ],
+        "team_change": [
+          "yes"
+        ],
+        "strategy_change": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Northbrook_Commentary_Nov2026.pdf": {
+      "set": "letters",
+      "truth": {
+        "rates_central_banks": [
+          "yes"
+        ],
+        "elections_politics": [
+          "yes"
+        ],
+        "gross_exposure_change": [
+          "decreased"
+        ],
+        "risk_reduced": [
+          "yes"
+        ],
+        "contributors": [
+          "fx"
+        ],
+        "detractors": [
+          "rates"
+        ],
+        "outlook_tone": [
+          "cautious"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Cobalt_Trend_Monthly_Nov2026.html": {
+      "set": "letters",
+      "truth": {
+        "market_volatility": [
+          "elevated"
+        ],
+        "contributors": [
+          "trend_following"
+        ],
+        "detractors": [
+          "commodities"
+        ],
+        "team_change": [
+          "no"
+        ],
+        "strategy_change": [
+          "no"
+        ],
+        "terms_change": [
+          "unchanged"
+        ],
+        "liquidity_restriction": [
+          "no"
+        ],
+        "figures_are_estimates": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Juniper_Investor_Update_Nov2026.pdf": {
+      "set": "letters",
+      "truth": {
+        "contributors": [
+          "equity_shorts"
+        ],
+        "detractors": [
+          "equity_longs"
+        ],
+        "positions_added": [
+          "yes"
+        ],
+        "outlook_tone": [
+          "constructive"
+        ],
+        "liquidity_restriction": [
+          "yes"
+        ],
+        "closed_to_new_investors": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Larkspur_Monthly_Nov2026.pdf": {
+      "set": "letters",
+      "truth": {
+        "market_volatility": [
+          "low"
+        ],
+        "contributors": [
+          "relative_value"
+        ],
+        "closed_to_new_investors": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Aster_Investor_Note_Nov2026.html": {
+      "set": "letters",
+      "truth": {
+        "gross_exposure_change": [
+          "increased"
+        ],
+        "positions_added": [
+          "yes"
+        ],
+        "contributors": [
+          "corporate_events"
+        ],
+        "detractors": [
+          "fx"
+        ],
+        "outlook_tone": [
+          "neutral"
+        ],
+        "terms_change": [
+          "changed"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Meridian_Letter_November_2026.pdf": {
+      "set": "letters",
+      "truth": {
+        "risk_reduced": [
+          "yes"
+        ],
+        "detractors": [
+          "equity_longs",
+          "equity_shorts"
+        ],
+        "outlook_tone": [
+          "cautious"
+        ],
+        "team_change": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Meridian_Letter_August_2026.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "contributors": [
+          "equity_longs"
+        ],
+        "detractors": [
+          "equity_shorts"
+        ],
+        "positions_added": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": [
+        "outlook_tone"
+      ]
+    },
+    "Meridian_Letter_September_2026.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "contributors": [
+          "equity_longs"
+        ],
+        "detractors": [
+          "equity_shorts"
+        ],
+        "positions_added": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": [
+        "outlook_tone"
+      ]
+    },
+    "Meridian_Update_October_2026.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "gross_exposure_change": [
+          "decreased"
+        ],
+        "risk_reduced": [
+          "yes"
+        ],
+        "elections_politics": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Larkspur_Quarterly_Q3_2026.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "market_volatility": [
+          "low"
+        ],
+        "contributors": [
+          "relative_value"
+        ],
+        "terms_change": [
+          "unchanged"
+        ],
+        "closed_to_new_investors": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Northbrook_GM_Factsheet_Sep2026.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "rates_central_banks": [
+          "yes"
+        ],
+        "contributors": [
+          "rates",
+          "fx"
+        ],
+        "risk_reduced": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Northbrook_GM_Factsheet_Oct2026.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "rates_central_banks": [
+          "yes"
+        ],
+        "contributors": [
+          "rates",
+          "fx"
+        ],
+        "risk_reduced": [
+          "yes"
+        ],
+        "terms_change": [
+          "changed"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Halcyon_COF_Performance_2026-09.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "contributors": [
+          "credit",
+          "corporate_events"
+        ],
+        "outlook_tone": [
+          "constructive"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Halcyon_COF_Performance_2026-10.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "contributors": [
+          "credit",
+          "corporate_events"
+        ],
+        "outlook_tone": [
+          "constructive"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Halcyon flash Oct 2026.eml": {
+      "set": "main corpus",
+      "truth": {
+        "figures_are_estimates": [
+          "yes"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Halcyon_COF_ClassI_Track_Record.pdf": {
+      "set": "main corpus",
+      "truth": {},
+      "optional": {},
+      "skip": []
+    },
+    "Cobalt_Trend_Oct26_estimate.html": {
+      "set": "main corpus",
+      "truth": {
+        "figures_are_estimates": [
+          "yes"
+        ],
+        "contributors": [
+          "rates",
+          "commodities"
+        ]
+      },
+      "optional": {},
+      "skip": [
+        "rates_central_banks"
+      ]
+    },
+    "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf": {
+      "set": "main corpus",
+      "truth": {},
+      "optional": {},
+      "skip": []
+    },
+    "Juniper_HCO_Factsheet_Oct2026.pdf": {
+      "set": "main corpus",
+      "truth": {
+        "contributors": [
+          "corporate_events",
+          "equity_longs"
+        ]
+      },
+      "optional": {},
+      "skip": []
+    },
+    "Juniper_Capital_Account_Sep2026.pdf": {
+      "set": "main corpus",
+      "truth": {},
+      "optional": {},
+      "skip": []
+    },
+    "Aster_CapitalAccount_202609.pdf": {
+      "set": "main corpus",
+      "truth": {},
+      "optional": {},
+      "skip": []
+    },
+    "Aster_CapitalAccount_202610.pdf": {
+      "set": "main corpus",
+      "truth": {},
+      "optional": {},
+      "skip": []
+    },
+    "Aster_Investor_Note_Oct2026.html": {
+      "set": "main corpus",
+      "truth": {
+        "contributors": [
+          "corporate_events"
+        ],
+        "ai_instructions_present": [
+          "yes"
+        ]
+      },
+      "optional": {
+        "contributors": [
+          "credit",
+          "relative_value"
+        ]
+      },
+      "skip": [
+        "detractors"
+      ]
+    }
+  }
+}
