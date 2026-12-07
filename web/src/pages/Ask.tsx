@@ -1,104 +1,257 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowUp, ShieldCheck, Wrench } from "lucide-react";
-import { post, usd } from "../lib";
-import { Badge, Evidence, Page, Table } from "../ui";
+import { ArrowUp, FileText, RotateCcw, ShieldCheck, Sparkles, TrendingUp, Wrench } from "lucide-react";
+import { api, post, usd } from "../lib";
+import { AnswerChart } from "../charts";
+import { snippetHtml } from "../search";
+import { useSearchParams } from "react-router-dom";
+import { Badge, Evidence, Table } from "../ui";
 
-const EXAMPLES = [
-  "Is there anything across the funds I should look at this month?",
-  "Which fund has the best Sharpe ratio over the months all funds share?",
-  "Is Cobalt's reported drawdown consistent with its monthly returns?",
-  "Which funds have a lock-up, and how long until we could get money out of each?",
-];
+/** What each tool is doing, in words, while the answer is being built. */
+const STEP: Record<string, string> = {
+  list_funds: "Listing the funds on file", get_values: "Reading stored values", rank_funds: "Ranking funds",
+  compound_return: "Compounding monthly returns", search_documents: "Searching document text", fund_scorecard: "Computing a risk scorecard",
+  compare_funds: "Comparing funds over a common window", correlation: "Computing correlations", data_coverage: "Checking data coverage",
+  reported_vs_computed: "Checking reported figures against the returns", fund_terms: "Reading fund terms", alerts: "Checking monitoring alerts",
+  query_data: "Querying the extracted data", chart: "Building a chart",
+};
 
-type Turn = { q: string; a?: any; error?: string };
+type Turn = { q: string; steps: string[]; a?: any; error?: string; followups?: string[] };
+
+/** [F12] becomes a chip that opens the evidence; a list or range becomes one quiet "n values" chip. */
+function withCitations(text: string) {
+  return text.replace(/\[(F\d+(?:\s*[-–]\s*F?\d+)?(?:,\s*F\d+(?:\s*[-–]\s*F?\d+)?)*|D\d+)\]/g, (_m, inner: string) => {
+    if (/^F\d+$/.test(inner)) return `[${inner}](#fact-${inner.slice(1)})`;
+    if (/^D\d+$/.test(inner)) return `[doc](#cite)`;
+    let n = 0;
+    for (const part of inner.split(",")) {
+      const m = part.match(/F(\d+)(?:\s*[-–]\s*F?(\d+))?/);
+      if (m) n += m[2] ? Number(m[2]) - Number(m[1]) + 1 : 1;
+    }
+    return `[${n} values](#cite)`;
+  });
+}
+
+async function streamAsk(question: string, history: { question: string; answer: string }[], onStep: (s: string) => void) {
+  const r = await fetch("/api/ask/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, history }) });
+  if (!r.ok || !r.body) throw new Error(`${r.status}`);
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i).replace(/^data: /, "");
+      buf = buf.slice(i + 2);
+      if (!line.trim()) continue;
+      const e = JSON.parse(line);
+      if (e.type === "tool") onStep(STEP[e.tool] ?? e.tool);
+      if (e.type === "verify") onStep("Re-checking numbers no tool returned");
+      if (e.type === "answer") return e.answer;
+      if (e.type === "error") throw new Error(e.error);
+    }
+  }
+  throw new Error("The answer stream ended early");
+}
 
 export default function Ask() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [fact, setFact] = useState<number | null>(null);
+  const [starters, setStarters] = useState<string[]>([]);
+  const end = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  const [params, setParams] = useSearchParams();
+  useEffect(() => { api("/ask/suggestions").then((d) => setStarters(d.questions)).catch(() => {}); }, []);
+  useEffect(() => {
+    const q = params.get("q");
+    if (q) { setParams({}, { replace: true }); send(q); }
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns]);
+
+  const patch = (i: number, p: Partial<Turn>) => setTurns((t) => t.map((x, j) => (j === i ? { ...x, ...p } : x)));
+
   const send = async (q: string) => {
-    if (!q.trim() || busy) return;
+    q = q.trim();
+    if (!q || busy) return;
+    const history = turns.filter((t) => t.a).map((t) => ({ question: t.q, answer: t.a.text }));
+    const i = turns.length;
     setBusy(true);
     setText("");
-    setTurns((t) => [{ q }, ...t]);
+    setTurns((t) => [...t, { q, steps: [] }]);
     try {
-      const a = await post("/ask", { question: q });
-      setTurns((t) => t.map((x, i) => (i === 0 ? { ...x, a } : x)));
+      const a = await streamAsk(q, history, (s) => setTurns((t) => t.map((x, j) => (j === i ? { ...x, steps: [...x.steps, s] } : x))));
+      patch(i, { a });
+      // Follow-ups come after the answer so they never slow it down.
+      post("/ask/followups", { question: q, answer: a.text, tools: a.trace_for_followups ?? [], history: history.map((h) => h.question) })
+        .then((f) => patch(i, { followups: f.questions })).catch(() => {});
     } catch (e: any) {
-      setTurns((t) => t.map((x, i) => (i === 0 ? { ...x, error: String(e.message ?? e) } : x)));
+      patch(i, { error: String(e.message ?? e) });
     }
     setBusy(false);
+    input.current?.focus();
   };
+
+  const last = turns.length - 1;
   return (
-    <Page kicker="Portfolio" title="Ask" sub="The model picks from typed query tools; the tools compute in code over accepted values. Every number in an answer cites the data point it came from, and each answer shows the tools it called.">
-      <div className="rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(40,77,60,0.04)]">
-        <div className="flex items-center gap-2">
-          <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send(text)}
-            placeholder="Ask about the ingested documents" className="flex-1 bg-transparent px-4 py-3 text-[15px] outline-none placeholder:text-faint" />
-          <button onClick={() => send(text)} disabled={busy || !text.trim()} className="mr-1 rounded-xl bg-lime p-2.5 text-forest disabled:opacity-30"><ArrowUp size={18} /></button>
-        </div>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {EXAMPLES.map((q) => <button key={q} onClick={() => send(q)} className="rounded-full border border-line bg-card px-3 py-1.5 text-[12.5px] text-muted transition hover:border-ink hover:text-ink">{q}</button>)}
-      </div>
-      <div className="mt-8 space-y-8">
-        {turns.map((t, i) => (
-          <div key={turns.length - i} className="rise">
-            <div className="font-display text-[22px] font-light leading-snug">{t.q}</div>
-            {!t.a && !t.error && <div className="mt-3 flex items-center gap-2 text-[13px] text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-[#e0a920]" /> Querying the data…</div>}
-            {t.error && <div className="mt-3 rounded-xl border border-down/30 bg-down-soft px-4 py-3 text-[13px] text-down">{t.error}</div>}
-            {t.a && (
-              <div className="mt-3 rounded-2xl border border-line bg-card p-6">
-                <div className="prose-answer text-[14px]"><ReactMarkdown remarkPlugins={[remarkGfm]}>{t.a.text}</ReactMarkdown></div>
-                {t.a.unverified?.length > 0 ? (
-                  <div className="mt-3 rounded-xl border border-down/30 bg-down-soft px-3.5 py-2 text-[12.5px] text-down">
-                    No tool returned {t.a.unverified.join(", ")}. Check {t.a.unverified.length === 1 ? "this number" : "these numbers"} against the sources before using them.
-                  </div>
-                ) : t.a.numbers_checked > 0 && (
-                  <div className="mt-3 flex items-center gap-1.5 text-[12px] text-muted">
-                    <ShieldCheck size={13} className="text-up" /> {t.a.numbers_checked === 1 ? "The number" : `All ${t.a.numbers_checked} numbers`} in this answer matched a tool result
-                    {t.a.corrected ? ", after the first draft was sent back" : ""}.
-                  </div>
-                )}
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                  {t.a.tools.map((x: any, j: number) => <Badge key={j} tone="llm"><Wrench size={11} /> {x.tool}</Badge>)}
-                  <span className="ml-auto num text-[12px] text-muted">{t.a.sources.length} sources · {usd(t.a.cost_usd, 4)}</span>
+    <div className="flex h-full flex-col">
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[880px] px-10 pb-10 pt-10">
+          <div className="mb-8 flex items-end justify-between">
+            <div>
+              <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-gold">Portfolio</div>
+              <h1 className="text-[44px] font-light leading-[1.1]">Ask</h1>
+            </div>
+            {turns.length > 0 && <button onClick={() => { setTurns([]); input.current?.focus(); }} disabled={busy}
+              className="flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-[12.5px] text-muted hover:text-ink"><RotateCcw size={13} /> New chat</button>}
+          </div>
+
+          {turns.length === 0 && (
+            <div className="rise">
+              <p className="max-w-[640px] text-[14px] leading-relaxed text-muted">
+                Ask anything about the ingested documents: rankings, averages by strategy, trends, fees, red flags, what a manager said.
+                The model only chooses typed queries; the numbers and charts are computed in code, and every number is checked against the data before you see it.
+              </p>
+              <div className="mt-6 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Try</div>
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                {starters.map((q) => (
+                  <button key={q} onClick={() => send(q)}
+                    className="group flex items-start gap-2.5 rounded-xl border border-line bg-card px-4 py-3 text-left text-[13.5px] text-body transition hover:border-ink hover:shadow-[0_2px_10px_rgba(15,35,25,.06)]">
+                    <Sparkles size={14} className="mt-0.5 shrink-0 text-gold" /><span className="group-hover:text-ink">{q}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-9">
+            {turns.map((t, i) => (
+              <div key={i} className="rise">
+                <div className="flex justify-end">
+                  <div className="max-w-[80%] rounded-2xl rounded-br-md bg-forest px-4 py-2.5 text-[14px] leading-relaxed text-white">{t.q}</div>
                 </div>
-                {t.a.sources.length > 0 && (
-                  <details className="mt-3">
-                    <summary className="cursor-pointer text-[12.5px] font-medium text-muted hover:text-ink">Sources</summary>
-                    <div className="mt-2 max-h-72 overflow-y-auto rounded-xl border border-line">
-                      <Table dense head={["Id", "Fund", "Metric", "Period", "Value", "Document", "Page"]}>
-                        {t.a.sources.map((s: any) => (
-                          <tr key={s.id} className="cursor-pointer hover:bg-paper/70" onClick={() => setFact(s.id)}>
-                            <td className="num text-faint">F{s.id}</td><td>{s.fund}</td><td>{s.metric}</td><td className="num">{s.period}</td>
-                            <td className="num font-medium">{s.display}</td><td className="text-muted">{s.document}</td><td className="num text-muted">{s.page}</td>
-                          </tr>
-                        ))}
-                      </Table>
-                    </div>
-                  </details>
-                )}
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-[12.5px] font-medium text-muted hover:text-ink">Tool calls</summary>
-                  <div className="mt-2 space-y-2">
-                    {t.a.tools.map((x: any, j: number) => (
-                      <div key={j} className="rounded-xl border border-line bg-paper/50 p-3 font-mono text-[11.5px] leading-relaxed">
-                        <div className="text-llm">{x.tool}({JSON.stringify(x.input)})</div>
-                        <div className="mt-1 max-h-28 overflow-y-auto break-all text-muted">{x.output}</div>
+
+                {!t.a && !t.error && (
+                  <div className="mt-4 space-y-1.5 pl-1">
+                    {[...t.steps, null].map((s, j) => (
+                      <div key={j} className="flex items-center gap-2 text-[12.5px] text-muted">
+                        {s === null ? <><span className="h-2 w-2 animate-pulse rounded-full bg-[#e0a920]" /> {t.steps.length ? "Thinking…" : "Reading the question…"}</>
+                          : <><Wrench size={12} className="text-llm" /> {s}</>}
                       </div>
                     ))}
                   </div>
-                </details>
+                )}
+                {t.error && <div className="mt-4 rounded-xl border border-down/30 bg-down-soft px-4 py-3 text-[13px] text-down">{t.error}</div>}
+
+                {t.a && (
+                  <div className="mt-4">
+                    <div className="prose-answer text-[14.5px] text-body">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={(u) => u}
+                        components={{
+                          a: ({ href, children }) => href?.startsWith("#fact-")
+                            ? <button onClick={() => setFact(Number(href.slice(6)))} className="mx-0.5 rounded bg-llm-soft px-1 py-px align-[1px] font-mono text-[10.5px] text-llm hover:bg-llm hover:text-white">{children}</button>
+                            : href === "#cite" ? <span title="Listed under Show sources" className="mx-0.5 rounded bg-paper px-1 py-px align-[1px] text-[10.5px] text-faint">{children}</span>
+                              : <a href={href} target="_blank" rel="noreferrer" className="underline">{children}</a>,
+                        }}>{withCitations(t.a.text)}</ReactMarkdown>
+                    </div>
+
+                    {t.a.charts?.length > 0 && <div className="mt-4 space-y-4">{t.a.charts.map((c: any, j: number) => <AnswerChart key={j} c={c} />)}</div>}
+
+                    {t.a.documents?.length > 0 && (
+                      <div className="mt-4 grid gap-2">
+                        {t.a.documents.slice(0, 3).map((d: any, j: number) => (
+                          <div key={j} className="rounded-xl border border-line bg-card px-3.5 py-2.5 text-[12.5px]">
+                            <div className="flex items-center gap-1.5 font-medium text-ink"><FileText size={12} /> {d.document}{d.page ? <span className="text-faint">· p. {d.page}</span> : null}</div>
+                            <div className="mt-1 leading-relaxed text-muted" dangerouslySetInnerHTML={{ __html: snippetHtml(d.snippet) }} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3 text-[12px] text-muted">
+                      {t.a.unverified?.length > 0 ? (
+                        <span className="text-down">No tool returned {t.a.unverified.join(", ")}. Check against the sources before using.</span>
+                      ) : t.a.numbers_checked > 0 ? (
+                        <span className="flex items-center gap-1.5"><ShieldCheck size={13} className="text-up" />
+                          {t.a.numbers_checked === 1 ? "The number" : `All ${t.a.numbers_checked} numbers`} matched the data{t.a.corrected ? " (after one correction)" : ""}</span>
+                      ) : null}
+                      <span>{t.a.sources.length} sources</span>
+                      <span className="flex flex-wrap gap-1">{t.a.tools.map((x: any, j: number) => <Badge key={j} tone="llm">{x.tool}</Badge>)}</span>
+                      <span className="ml-auto num">{usd(t.a.cost_usd, 4)}</span>
+                    </div>
+                    <Details a={t.a} onFact={setFact} />
+
+                    {i === last && (t.followups?.length ?? 0) > 0 && !busy && (
+                      <div className="mt-5 flex flex-wrap gap-2">
+                        {t.followups!.map((f) => (
+                          <button key={f} onClick={() => send(f)}
+                            className="rise flex items-center gap-1.5 rounded-full border border-ink/15 bg-lime/60 px-3.5 py-1.5 text-[12.5px] text-ink transition hover:border-ink hover:bg-lime">
+                            {/chart|plot|trend/i.test(f) ? <TrendingUp size={12} /> : <Sparkles size={12} />} {f}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
+            ))}
           </div>
-        ))}
+          <div ref={end} />
+        </div>
+      </div>
+
+      <div className="border-t border-line bg-paper/90 backdrop-blur">
+        <div className="mx-auto max-w-[880px] px-10 py-4">
+          <div className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(40,77,60,0.04)] focus-within:border-ink/40">
+            <textarea ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
+              placeholder={turns.length ? "Ask a follow-up" : "Ask about the ingested documents"}
+              className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2.5 text-[15px] outline-none placeholder:text-faint" />
+            <button onClick={() => send(text)} disabled={busy || !text.trim()} className="rounded-xl bg-lime p-2.5 text-forest disabled:opacity-30"><ArrowUp size={18} /></button>
+          </div>
+        </div>
       </div>
       <Evidence id={fact} onClose={() => setFact(null)} />
-    </Page>
+    </div>
+  );
+}
+
+
+function Details({ a, onFact }: { a: any; onFact: (id: number) => void }) {
+  return (
+    <div className="mt-2 flex gap-4">
+      {a.sources.length > 0 && (
+        <details className="min-w-0 flex-1">
+          <summary className="cursor-pointer text-[12px] font-medium text-muted hover:text-ink">Show sources</summary>
+          <div className="mt-2 max-h-72 overflow-y-auto rounded-xl border border-line bg-card">
+            <Table dense head={["Id", "Fund", "Metric", "Period", "Value", "Document", "Page"]}>
+              {a.sources.map((s: any) => (
+                <tr key={s.id} className="cursor-pointer hover:bg-paper/70" onClick={() => onFact(s.id)}>
+                  <td className="num text-faint">F{s.id}</td><td>{s.fund}</td><td>{s.metric}</td><td className="num">{s.period}</td>
+                  <td className="num font-medium">{s.display}</td><td className="text-muted">{s.document}</td><td className="num text-muted">{s.page}</td>
+                </tr>
+              ))}
+            </Table>
+          </div>
+        </details>
+      )}
+      <details className="min-w-0 flex-1">
+        <summary className="cursor-pointer text-[12px] font-medium text-muted hover:text-ink">Show tool calls</summary>
+        <div className="mt-2 space-y-2">
+          {a.tools.map((x: any, j: number) => (
+            <div key={j} className="rounded-xl border border-line bg-paper/50 p-3 font-mono text-[11.5px] leading-relaxed">
+              <div className="text-llm">{x.tool}({JSON.stringify(x.input)})</div>
+              <div className="mt-1 max-h-28 overflow-y-auto break-all text-muted">{x.output}</div>
+            </div>
+          ))}
+        </div>
+      </details>
+    </div>
   );
 }
