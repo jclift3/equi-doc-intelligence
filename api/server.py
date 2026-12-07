@@ -331,6 +331,9 @@ def _signals_payload() -> dict:
         rows = signals.signal_rows(s, include_unreviewed=True)
         docs_read = s.scalar(select(func.count()).select_from(Document).where(Document.status != "superseded",
                                                                               Document.signals_status == "done"))
+        from docintel.db import Lesson
+        lessons = [{"id": l.id, "key": l.key, "text": l.text, "document": l.document_name, "status": l.status}
+                   for l in s.scalars(select(Lesson).order_by(Lesson.id.desc()))]
     accepted = [r for r in rows if r["status"] == "accepted"]
     latest = signals.latest_by_fund(accepted)
     funds = []
@@ -339,14 +342,18 @@ def _signals_payload() -> dict:
         period = max((r["period_end"] or "" for rs in by_key.values() for r in rs), default="")
         funds.append({"fund": name, "period": period, "documents": sorted({r["document"] for rs in by_key.values() for r in rs}),
                       "answers": {k: [{"id": r["id"], "answer": r["answer"], "quote": r["quote"], "document": r["document"],
-                                       "page": r["page"]} for r in rs] for k, rs in by_key.items()}})
+                                       "page": r["page"], "passages": r["passages"], "related": r["related"],
+                                       "settled_by": r["settled_by"], "second_review": r["second_review"]}
+                                      for r in rs] for k, rs in by_key.items()}})
     return {
         "questions": [{"key": q.key, "group": q.group, "label": q.label, "question": q.question, "answers": list(q.answers),
                        "multi": q.multi, "alert_on": list(q.alert_on)} for q in SIGNALS],
         "groups": GROUP_LABELS, "funds": funds, "themes": signals.themes(accepted),
         "held": [r for r in rows if r["status"] == "needs_review"],
+        "lessons": lessons,
         "counts": {"accepted": len(accepted), "held": sum(r["status"] == "needs_review" for r in rows),
-                   "documents_read": docs_read},
+                   "documents_read": docs_read,
+                   "second_review": sum(r["settled_by"] == "second_review" for r in accepted)},
     }
 
 
@@ -373,6 +380,21 @@ class SignalDecision(BaseModel):
     text: str | None = None  # a corrected answer, from the question's list
 
 
+@app.post("/api/lessons/{lesson_id}")
+def decide_lesson(lesson_id: int, d: SignalDecision):
+    """A person approves or rejects a rule the second reviewer proposed. Approved rules reach the first reader."""
+    from docintel.db import Lesson
+
+    if d.action not in ("accept", "reject"):
+        raise HTTPException(422, "action must be accept or reject")
+    with session_scope() as s:
+        l = s.get(Lesson, lesson_id)
+        if l is None:
+            raise HTTPException(404)
+        l.status = "approved" if d.action == "accept" else "rejected"
+    return {"ok": True}
+
+
 @app.post("/api/signals/{signal_id}")
 def decide_signal(signal_id: int, d: SignalDecision):
     from docintel.db import Signal
@@ -389,6 +411,7 @@ def decide_signal(signal_id: int, d: SignalDecision):
                 g.answer = d.text
             # A confirmed "not mentioned" is no statement at all, so it is closed rather than shown.
             g.status = "rejected" if g.answer == NOT_MENTIONED else "accepted"
+            g.settled_by = "person"
         elif d.action == "reject":
             g.status = "rejected"
         else:

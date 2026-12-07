@@ -326,6 +326,7 @@ def tool_manager_statements(topics: list[str] | None = None, funds: list[str] | 
         rows = [r for r in rows if r["answer"] in answers]
     out = [{"cite": f"[S{r['id']}]", "funds": r["funds"], "period_end": r["period_end"], "topic": r["key"], "label": r["label"],
             "answer": r["answer"], "quote": r["quote"], "document": r["document"], "page": r["page"],
+            **({"other_passages": [e["quote"] for e in r["passages"][1:]]} if len(r["passages"]) > 1 else {}),
             **({"held_for_review": True} if r["status"] != "accepted" else {})} for r in rows]
     counts: dict[str, dict] = {}
     for r in rows:

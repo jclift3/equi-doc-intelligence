@@ -117,16 +117,19 @@ def plant(accepted: list[dict], pages_by_doc: dict[str, list[str]]) -> list[dict
                     "candidate": SignalCandidate(answer="probably", quote=r["quote"], **base)})
         out.append({"kind": "true answer deleted (reader says not mentioned)", "document": r["document"],
                     "candidate": SignalCandidate(answer=NOT_MENTIONED, quote=None, key=r["key"], page=None)})
+    for it in out:
+        it["planted_answer"] = it["candidate"].answer
     return out
 
 
-def run_planted(items: list[dict], pages_by_doc: dict[str, list[str]], judge_model: str) -> dict:
+def run_planted(items: list[dict], pages_by_doc: dict[str, list[str]], judge_model: str,
+                review: dict | None = None) -> dict:
     """Put each planted answer through the real checks, one document's batch at a time."""
     from docintel import signals as sg
     from docintel.taxonomy import BY_KEY, NOT_MENTIONED
 
     by_kind: dict[str, Counter] = {}
-    cost = 0.0
+    cost = review_cost = 0.0
     by_doc: dict[str, list[dict]] = {}
     for it in items:
         by_doc.setdefault(it["document"], []).append(it)
@@ -149,17 +152,46 @@ def run_planted(items: list[dict], pages_by_doc: dict[str, list[str]], judge_mod
             k = by_kind.setdefault(it["kind"], Counter())
             k["planted"] += 1
             failed = [n for n, v in c.checks.items() if not v["ok"]]
+            it["stopped"] = bool(failed)
             k["stopped"] += bool(failed)
             for n in failed:
                 k[f"by:{n}"] += 1
+        # Second review of what was stopped. The risk to measure: does it let a planted wrong answer back in?
+        if review and doc in review["docs"]:
+            parsed, raw = review["docs"][doc]
+            fine = review["fine"][doc]
+            rstats, _ = sg.resolve([it["candidate"] for it in its if it["stopped"]], parsed, raw, doc, review["model"])
+            review_cost += rstats.cost_usd if rstats else 0.0
+            for it in its:
+                if not it["stopped"]:
+                    continue
+                c, k = it["candidate"], by_kind[it["kind"]]
+                ok_answers = fine.get(c.key, set())
+                if not c.passed:
+                    k["rv_person"] += 1
+                elif c.answer in ok_answers or (c.answer == NOT_MENTIONED and not ok_answers):
+                    k["rv_repaired"] += 1
+                elif c.answer == NOT_MENTIONED:
+                    k["rv_withdrawn"] += 1  # a true answer dropped: a miss, not a wrong answer
+                else:
+                    k["rv_released_wrong"] += 1
     rows = []
     for kind, k in by_kind.items():
         rows.append({"kind": kind, "planted": k["planted"], "stopped": k["stopped"],
-                     "checks": {n[3:]: v for n, v in k.items() if n.startswith("by:")}})
+                     "checks": {n[3:]: v for n, v in k.items() if n.startswith("by:")},
+                     "second_review": {n[3:]: v for n, v in k.items() if n.startswith("rv_")}})
     total = sum(r["planted"] for r in rows)
     stopped = sum(r["stopped"] for r in rows)
-    return {"rows": rows, "planted": total, "stopped": stopped, "share": round(stopped / total, 4) if total else None,
-            "cost_usd": round(cost, 4)}
+    out = {"rows": rows, "planted": total, "stopped": stopped, "share": round(stopped / total, 4) if total else None,
+           "cost_usd": round(cost, 4)}
+    if review:
+        rv = Counter()
+        for r in rows:
+            rv.update(r["second_review"])
+        out["second_review"] = {"reviewed": stopped, "repaired": rv["repaired"], "left_for_a_person": rv["person"],
+                                "withdrawn": rv["withdrawn"], "released_wrong": rv["released_wrong"],
+                                "cost_usd": round(review_cost, 4), "model": review["model"]}
+    return out
 
 
 def main() -> None:
@@ -168,6 +200,7 @@ def main() -> None:
     ap.add_argument("--judge-model")
     ap.add_argument("--label", default="signals")
     ap.add_argument("--no-planted", action="store_true")
+    ap.add_argument("--no-second-review", action="store_true", help="hold everything the checks stop, as before")
     args = ap.parse_args()
 
     tmp = Path(tempfile.mkdtemp(prefix="docintel-signals-"))
@@ -178,6 +211,8 @@ def main() -> None:
         os.environ["DOCINTEL_MODEL_READ"] = args.read_model
     if args.judge_model:
         os.environ["DOCINTEL_MODEL_JUDGE"] = args.judge_model
+    if args.no_second_review:
+        os.environ["DOCINTEL_SECOND_REVIEW"] = "0"
     sys.path.insert(0, str(HERE.parent))
 
     from sqlalchemy import select
@@ -185,7 +220,7 @@ def main() -> None:
     from docintel import signals as sg
     from docintel.config import settings
     from docintel.connectors.local import LocalFolder
-    from docintel.db import Document, ExtractionRun, init_db, session_scope
+    from docintel.db import Document, ExtractionRun, Lesson, init_db, session_scope
     from docintel.parsing import parse
     from docintel.sync import sync_once
     from docintel.taxonomy import SIGNALS
@@ -210,10 +245,13 @@ def main() -> None:
         rows_by_doc = {d.name: [] for d in docs if d.signals_status == "done"}
         for r in rows:
             rows_by_doc[r["document"]].append(r)
-        pages_by_doc = {}
+        pages_by_doc, parsed_by_doc = {}, {}
         for d in docs:
             if d.raw_bytes_path and d.name in truth:
-                pages_by_doc[d.name] = parse(open(d.raw_bytes_path, "rb").read(), d.name, d.mime_type).pages
+                raw = open(d.raw_bytes_path, "rb").read()
+                parsed_by_doc[d.name] = (parse(raw, d.name, d.mime_type), raw)
+                pages_by_doc[d.name] = parsed_by_doc[d.name][0].pages
+        lessons = [{"key": l.key, "text": l.text, "document": l.document_name} for l in s.scalars(select(Lesson))]
         runs = [r for r in s.scalars(select(ExtractionRun)) if r.step.startswith("signals")]
         cost = sum(r.cost_usd or 0 for r in runs)
         failed_docs = [d.name for d in docs if d.signals_status == "failed"]
@@ -225,10 +263,34 @@ def main() -> None:
     result = score(truth, rows_by_doc)
     correct_accepted = [r for r in accepted_rows if r["document"] in truth and r["answer"] in
                         set(truth[r["document"]]["truth"].get(r["key"], []))]
-    planted = None if args.no_planted else run_planted(plant(correct_accepted, pages_by_doc), pages_by_doc, settings.models.judge)
+    fine = {name: {k: set(v) | set(d.get("optional", {}).get(k, [])) for k, v in d["truth"].items()} for name, d in truth.items()}
+    review = None if args.no_second_review else {"docs": parsed_by_doc, "fine": fine, "model": settings.models.resolve}
+    planted = None if args.no_planted else run_planted(plant(correct_accepted, pages_by_doc), pages_by_doc,
+                                                       settings.models.judge, review)
+
+    # Second review in the main run: what it settled, and whether it was right.
+    settled = [r for r in accepted_rows if r.get("settled_by") == "second_review" and r["document"] in truth
+               and r["key"] not in truth[r["document"]].get("skip", [])]
+    settled_right = [r for r in settled if r["answer"] in fine[r["document"]].get(r["key"], set())]
+    result["second_review"] = {
+        "settled": len(settled), "settled_right": len(settled_right),
+        "settled_wrong": [{"document": r["document"], "key": r["key"], "answer": r["answer"]} for r in settled if r not in settled_right],
+        "lessons_proposed": lessons}
+    # Passages: where the labels say an answer rests on several places, were they all kept?
+    want_passages = [(name, k, n) for name, d in truth.items() for k, n in d.get("passages", {}).items()]
+    got = []
+    for name, k, n in want_passages:
+        have = max((len(r["passages"]) for r in accepted_rows if r["document"] == name and r["key"] == k), default=0)
+        got.append({"document": name, "key": k, "labelled": n, "found": have})
+    with_ev = [len(r["passages"]) for r in accepted_rows if r["passages"]]
+    result["passages"] = {"labelled": got, "all_found": sum(g["found"] >= g["labelled"] for g in got),
+                          "answers_with_more_than_one": sum(n > 1 for n in with_ev),
+                          "per_answer": round(sum(with_ev) / len(with_ev), 2) if with_ev else None}
 
     run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{args.label}"
-    run = {"run_id": run_id, "models": {"read": settings.models.read, "judge": settings.models.judge, "readout": settings.models.answer},
+    run = {"run_id": run_id, "models": {"read": settings.models.read, "judge": settings.models.judge,
+                                        "second_review": None if args.no_second_review else settings.models.resolve,
+                                        "readout": settings.models.answer},
            "questions_in_taxonomy": len(SIGNALS), "seconds": round(elapsed, 1), "cost_usd": round(cost, 4),
            "reader_failed_on": failed_docs, "scans": scans, **result, "planted": planted, "themes": theme_rows, "readout": readout}
     out = HERE / "results"
@@ -277,6 +339,33 @@ def render(run: dict) -> str:
               "| how the answer is wrong | planted | stopped | by which check |", "|---|---|---|---|"]
         L += [f"| {r['kind']} | {r['planted']} | {r['stopped']} | {', '.join(f'{k} {v}' for k, v in r['checks'].items())} |"
               for r in p["rows"]] + [""]
+        rv = p.get("second_review")
+        if rv:
+            L += ["### What the second reviewer did with the stopped ones", "",
+                  f"{rv['reviewed']} stopped answers went to the second reviewer ({rv['model']}, cost ${rv['cost_usd']}). "
+                  f"Repaired to the right answer: {rv['repaired']}. Left for a person: {rv['left_for_a_person']}. "
+                  f"Withdrawn (a true answer dropped): {rv['withdrawn']}. "
+                  f"**Wrong answers it let back in: {rv['released_wrong']}.**", "",
+                  "| how the answer was wrong | repaired | left for a person | withdrawn | let back in wrong |", "|---|---|---|---|---|"]
+            L += [f"| {r['kind']} | {r['second_review'].get('repaired', 0)} | {r['second_review'].get('person', 0)} | "
+                  f"{r['second_review'].get('withdrawn', 0)} | {r['second_review'].get('released_wrong', 0)} |" for r in p["rows"]] + [""]
+    sr = run.get("second_review")
+    if sr:
+        L += ["## Second review in the main run", "",
+              f"Answers the checks held that the second reviewer settled: {sr['settled']} "
+              f"({sr['settled_right']} right, {len(sr['settled_wrong'])} wrong).", ""]
+        L += [f"- wrong: {w['document']} / {w['key']} = {w['answer']}" for w in sr["settled_wrong"]]
+        if sr["lessons_proposed"]:
+            L += ["", "Lessons it proposed for the first reader (none is used until a person approves it):", ""]
+            L += [f"- `{l['key']}` ({l['document']}): {l['text']}" for l in sr["lessons_proposed"]]
+        L += [""]
+    ps = run.get("passages")
+    if ps:
+        L += ["## Passages behind each answer", "",
+              f"Average passages kept per accepted answer: {ps['per_answer']}. Answers resting on more than one: "
+              f"{ps['answers_with_more_than_one']}. Where the labels expect several passages, all were found for "
+              f"{ps['all_found']} of {len(ps['labelled'])}.", ""]
+        L += [f"- {g['document']} / {g['key']}: {g['found']} kept, {g['labelled']} labelled" for g in ps["labelled"]] + [""]
     L += ["## What managers are saying (counted in code from accepted answers)", "", "| question | answer | funds |", "|---|---|---|"]
     L += [f"| {th['label']} | {th['answer']} | {', '.join(th['funds']) or '(no fund resolved)'} |" for th in run["themes"]] + [""]
     r = run["readout"]

@@ -101,7 +101,7 @@ def test_the_api_serves_the_grid_the_themes_and_a_person_can_decide_a_held_answe
 
     c = TestClient(app)
     d = c.get("/api/signals").json()
-    assert len(d["questions"]) == len(SIGNALS) and d["counts"] == {"accepted": 6, "held": 1, "documents_read": 4}
+    assert len(d["questions"]) == len(SIGNALS) and d["counts"] == {"accepted": 6, "held": 1, "documents_read": 4, "second_review": 0}
     north = next(f for f in d["funds"] if f["fund"].startswith("Northbrook"))
     assert north["period"] == "2026-11-30" and north["answers"]["outlook_tone"][0]["answer"] == "cautious"
     assert any(t["key"] == "team_change" and t["answer"] == "yes" and len(t["funds"]) == 1 for t in d["themes"])
@@ -115,3 +115,22 @@ def test_the_api_serves_the_grid_the_themes_and_a_person_can_decide_a_held_answe
     assert after[0]["detail"]["signal"] in ("liquidity_restriction", "team_change") and after[0]["severity"] == "high"
     assert any(a["detail"].get("signal") == "liquidity_restriction" for a in after if a["rule"] == "manager_statement")
     assert c.get("/api/signals").json()["counts"]["held"] == 0
+
+
+def test_a_person_approves_or_rejects_a_proposed_rule(seeded):
+    from fastapi.testclient import TestClient
+
+    from api.server import app
+    from docintel import signals
+    from docintel.db import Lesson, session_scope
+
+    with session_scope() as s:
+        s.add(Lesson(key="risk_reduced", text="Trimming a hedge is not cutting risk.", document_name="Northbrook_Nov.pdf"))
+    c = TestClient(app)
+    l = c.get("/api/signals").json()["lessons"][0]
+    assert l["status"] == "proposed"
+    with session_scope() as s:
+        assert signals.approved_lessons(s) == {}
+    assert c.post(f"/api/lessons/{l['id']}", json={"action": "accept"}).status_code == 200
+    with session_scope() as s:
+        assert signals.approved_lessons(s) == {"risk_reduced": ["Trimming a hedge is not cutting risk."]}
