@@ -289,11 +289,8 @@ def tool_chart(kind: str, metric: str = "monthly_return", title: str | None = No
 
 
 # --------------------------------------------------------------------------- #
-# Full-text search over documents (SQLite FTS5, BM25 ranking)
+# What managers say (taxonomy answers) and passage search (docintel/retrieve.py)
 # --------------------------------------------------------------------------- #
-
-_PAGE = re.compile(r"=== Page (\d+) ===")
-
 
 def tool_manager_statements(topics: list[str] | None = None, funds: list[str] | None = None, answers: list[str] | None = None,
                             since: str | None = None, latest_only: bool = True, include_unreviewed: bool = False):
@@ -343,93 +340,11 @@ def tool_manager_statements(topics: list[str] | None = None, funds: list[str] | 
                 + ("" if latest_only else " (all periods shown)") + "."}, [])
 
 
-def _fts_ok() -> bool:
-    return engine.dialect.name == "sqlite"
+def search_text(query: str, limit: int = 8, **kw) -> list[dict]:
+    """Ranked passage hits (docintel/retrieve.py: metadata filter, keyword and meaning arms, merged)."""
+    from .retrieve import search
 
-
-def _pages(body: str) -> list[tuple[int, str]]:
-    parts = _PAGE.split(body or "")
-    if len(parts) < 3:
-        return [(1, body or "")]
-    return [(int(parts[i]), parts[i + 1]) for i in range(1, len(parts) - 1, 2)]
-
-
-def _ensure_index() -> bool:
-    """(Re)build the page-level FTS index when the set of documents changed. Cheap at folder scale.
-
-    Each page is its own row, so BM25 ranks the page that discusses a topic, not just the document that names it."""
-    if not _fts_ok():
-        return False
-    try:
-        with engine.begin() as c:
-            c.execute(text("CREATE TABLE IF NOT EXISTS documents_fts_meta (k TEXT PRIMARY KEY, v TEXT)"))
-            want = c.execute(text("SELECT count(*), coalesce(sum(id), 0), coalesce(max(id), 0), coalesce(sum(length(text)), 0) "
-                                  "FROM documents WHERE status != 'superseded'")).one()
-            sig = "pages-v1:" + ":".join(str(x) for x in want)
-            have = c.execute(text("SELECT v FROM documents_fts_meta WHERE k='sig'")).scalar()
-            if have != sig:
-                c.execute(text("DROP TABLE IF EXISTS documents_fts"))
-                c.execute(text("CREATE VIRTUAL TABLE documents_fts USING fts5("
-                               "name, body, doc_id UNINDEXED, page UNINDEXED, tokenize='porter unicode61')"))
-                docs = c.execute(text("SELECT id, name, coalesce(text, '') FROM documents WHERE status != 'superseded'")).all()
-                rows = [{"n": name, "b": body, "d": doc_id, "p": page}
-                        for doc_id, name, full in docs for page, body in _pages(full)]
-                if rows:
-                    c.execute(text("INSERT INTO documents_fts(name, body, doc_id, page) VALUES (:n, :b, :d, :p)"), rows)
-                c.execute(text("INSERT OR REPLACE INTO documents_fts_meta VALUES ('sig', :s)"), {"s": sig})
-        return True
-    except Exception:  # an SQLite build without FTS5: fall back to keyword counting
-        return False
-
-
-def _fts_query(q: str) -> str:
-    terms = [t for t in re.findall(r"\w+", q.lower()) if len(t) > 1]
-    stop = {"the", "and", "for", "what", "which", "did", "does", "about", "with", "from", "their", "this", "that", "say", "says"}
-    terms = [t for t in terms if t not in stop] or terms
-    # Any term may match; BM25 ranks pages that match more (and rarer) terms first. Prefix match each term.
-    return " OR ".join(f'"{t}"*' for t in terms[:12])
-
-
-def search_text(query: str, limit: int = 8, page_chars: int = 0) -> list[dict]:
-    """Ranked page hits: document, page, a snippet around the match ([[ ]] marks matched words) and, when
-    page_chars > 0, that much of the page's text so a reader can quote the passage itself."""
-    if not query.strip():
-        return []
-    if _ensure_index():
-        expr = _fts_query(query)
-        if not expr:
-            return []
-        try:
-            with engine.connect() as c:
-                rows = c.execute(text(
-                    "SELECT doc_id, name, page, bm25(documents_fts, 2.0, 1.0) AS score, "
-                    "snippet(documents_fts, 1, '[[', ']]', ' … ', 48) AS snip, body "
-                    "FROM documents_fts WHERE documents_fts MATCH :q ORDER BY score LIMIT :n"),
-                    {"q": expr, "n": limit}).all()
-        except Exception:
-            rows = []
-        out = []
-        for doc_id, name, page, score, snip, body in rows:
-            hit = {"document_id": int(doc_id), "document": name, "score": round(-float(score), 3),
-                   "page": int(page) if page is not None else None, "snippet": snip.strip()}
-            if page_chars:
-                hit["page_text"] = body.strip()[:page_chars]
-            out.append(hit)
-        return out
-    # Fallback: keyword counting.
-    terms = [t for t in re.findall(r"\w+", query.lower()) if len(t) > 2]
-    with session_scope() as s:
-        docs = s.execute(select(Document.id, Document.name, Document.text).where(Document.status != "superseded")).all()
-    hits = []
-    for doc_id, name, body in docs:
-        low = (body or "").lower()
-        score = sum(low.count(t) for t in terms)
-        if score:
-            i = min((low.find(t) for t in terms if t in low), default=0)
-            hits.append({"document_id": doc_id, "document": name, "score": float(score), "page": None,
-                         "snippet": (body or "")[max(0, i - 160): i + 240]})
-    hits.sort(key=lambda h: -h["score"])
-    return hits[:limit]
+    return search(query, limit=limit, **kw)["results"]
 
 
 # --------------------------------------------------------------------------- #

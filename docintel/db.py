@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 from typing import Iterator
 
 from sqlalchemy import (
+    LargeBinary,
     JSON,
     Date,
     DateTime,
@@ -238,6 +239,23 @@ class Signal(Base):
 
     document: Mapped[Document] = relationship(back_populates="signals")
     fund: Mapped[Fund | None] = relationship()
+
+
+class Chunk(Base):
+    """One passage of a document's text, the unit search retrieves (docintel/retrieve.py).
+
+    Derived data: rebuilt from Document.text whenever that changes (doc_sig), so it can always be dropped."""
+
+    __tablename__ = "chunks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    doc_sig: Mapped[str] = mapped_column(String(16))  # hash of the text this was cut from
+    page: Mapped[int | None] = mapped_column(Integer)
+    seq: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)  # float32, unit length
+    embed_model: Mapped[str | None] = mapped_column(String(128))
 
 
 class SyncState(Base):

@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 import { ArrowUp, FileText, RotateCcw, ShieldCheck, Sparkles, TrendingUp, Wrench } from "lucide-react";
 import { api, post, usd } from "../lib";
 import { AnswerChart } from "../charts";
-import { snippetHtml } from "../search";
+import { MatchTag, snippetHtml } from "../search";
 import { useSearchParams } from "react-router-dom";
 import { Badge, Evidence, Table } from "../ui";
 
@@ -181,7 +181,7 @@ export default function Ask() {
                       <div className="mt-4 grid gap-2">
                         {t.a.documents.slice(0, 3).map((d: any, j: number) => (
                           <div key={j} className="rounded-xl border border-line bg-card px-3.5 py-2.5 text-[12.5px]">
-                            <div className="flex items-center gap-1.5 font-medium text-ink"><FileText size={12} /> {d.document}{d.page ? <span className="text-faint">· p. {d.page}</span> : null}</div>
+                            <div className="flex items-center gap-1.5 font-medium text-ink"><FileText size={12} /> {d.document}{d.page ? <span className="text-faint">· p. {d.page}</span> : null} <MatchTag by={d.matched_by} /></div>
                             <div className="mt-1 leading-relaxed text-muted" dangerouslySetInnerHTML={{ __html: snippetHtml(d.snippet) }} />
                           </div>
                         ))}

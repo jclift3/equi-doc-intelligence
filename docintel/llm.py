@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import time
 import os
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol, TypeVar
 
+import numpy as np
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
@@ -336,3 +338,88 @@ def set_client(client: LLMClient | None) -> None:
     """Inject a fake for every provider (tests) or go back to the real ones (None)."""
     global _override
     _override = client
+
+
+# --------------------------------------------------------------------------- #
+# Embeddings: the same idea as the chat providers. Local by default, swappable, optional
+# --------------------------------------------------------------------------- #
+
+
+class Embedder(Protocol):
+    name: str
+
+    def embed_documents(self, texts: list[str]) -> np.ndarray: ...   # (n, d) float32, unit length
+    def embed_query(self, text: str) -> np.ndarray: ...              # (d,) float32, unit length
+
+
+def _unit(m: np.ndarray) -> np.ndarray:
+    m = np.asarray(m, dtype=np.float32)
+    n = np.linalg.norm(m, axis=-1, keepdims=True)
+    return m / np.where(n == 0, 1, n)
+
+
+class LocalEmbedder:
+    """A small open model run on this machine (ONNX, CPU). No key, nothing leaves the machine."""
+
+    def __init__(self, model: str) -> None:
+        from fastembed import TextEmbedding  # optional dependency; downloaded model is cached after first use
+
+        self.name = f"local:{model}"
+        self._m = TextEmbedding(model)
+
+    def embed_documents(self, texts: list[str]) -> np.ndarray:
+        return _unit(np.array(list(self._m.passage_embed(texts))))
+
+    def embed_query(self, text: str) -> np.ndarray:
+        return _unit(np.array(list(self._m.query_embed([text]))[0]))
+
+
+_FACTORIES: dict[str, Callable[[str], Embedder]] = {"local": LocalEmbedder}
+_embedder: Embedder | None = None
+_embedder_error: str | None = None
+_forced = False
+_embed_lock = threading.Lock()
+
+
+def register_embedder(provider: str, factory: Callable[[str], Embedder]) -> None:
+    """Add a hosted embedding provider: ``DOCINTEL_EMBED_MODEL=<provider>:<model>`` then selects it."""
+    _FACTORIES[provider] = factory
+
+
+def set_embedder(e: Embedder | None) -> None:
+    """Inject an embedder (tests), or None to go back to the configured one."""
+    global _embedder, _embedder_error, _forced
+    _embedder, _embedder_error, _forced = e, None, e is not None
+
+
+def embed_model() -> str:
+    from .config import settings
+
+    return settings.models.embed
+
+
+def get_embedder() -> Embedder | None:
+    """The configured embedder, or None when embeddings are off or cannot load (search then uses keywords only)."""
+    global _embedder, _embedder_error
+    if _embedder is not None or _forced:
+        return _embedder
+    spec = embed_model()
+    if spec.lower() in ("", "none", "off") or _embedder_error:
+        return None
+    with _embed_lock:
+        if _embedder is None and not _embedder_error:
+            provider, _, model = spec.partition(":")
+            try:
+                if provider not in _FACTORIES:
+                    raise ValueError(f"no embedding provider '{provider}' (known: {sorted(_FACTORIES)})")
+                t0 = time.perf_counter()
+                _embedder = _FACTORIES[provider](model)
+                trace.current().event("llm.embed_load", "ok", int((time.perf_counter() - t0) * 1000), model=spec)
+            except Exception as e:  # not installed, no network for the first download, bad name
+                _embedder_error = f"{type(e).__name__}: {e}"[:300]
+    return _embedder
+
+
+def embedding_status() -> dict:
+    e = get_embedder()
+    return {"model": e.name if e else None, "configured": embed_model(), "error": _embedder_error}
