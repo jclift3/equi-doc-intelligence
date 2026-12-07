@@ -15,8 +15,9 @@ sentence it came from.
 - **The idea.** A model reads; code and a second, separate check decide what to trust. Every
   number and every statement comes with the line it rests on. Anything that fails a check goes
   to a person. Which model does the reading is configuration, not design.
-- **Meaning, not just tables.** Every document is asked the same 16 narrow questions (did they
-  cut risk? did anyone leave the team? is there a gate?), so what managers *say* becomes rows
+- **Meaning, not just tables.** Every document is asked the same set of narrow questions (did they
+  cut risk? has a key person left? is there a gate?), so what managers *say* becomes a profile of
+  traits per manager, in rows
   you can filter, count and alert on. See [Meaning, not just tables](#meaning-not-just-tables).
 - **The results.** 369 of 370 numbers found in 23 deliberately messy documents, none wrong,
   32 of 32 questions answered, about 5 cents a document. 17 of 17 on three real public factsheets.
@@ -58,25 +59,42 @@ model to "summarise the letter" and you get prose nobody can check or compare ac
 
 So the work is split, and nobody marks their own work:
 
-1. **A reader answers narrow questions.** Every document gets the same 16 questions in six
-   groups (the market, what they did, why it made or lost money, what they expect, the
-   business, the document itself). Each has a closed list of answers: `yes / not mentioned`,
-   `increased / decreased`, `constructive / neutral / cautious`. Every answer must quote its line.
-   The questions live in one file, [`docintel/taxonomy.py`](docintel/taxonomy.py); adding one is
-   adding an entry and a label.
-2. **Code checks each answer.** The answer is on the list, the quote is in the document, and the
-   quote is not text written to steer an AI reader. If the document contains words that make a
+1. **A reader answers narrow questions.** Every document gets the same set of questions, grouped
+   into categories (the market, what they did, why it made or lost money, what they expect, the
+   business, the document itself). Together the answers are a profile of the manager: the same
+   traits for every fund, so funds can be compared trait by trait. Each question has a closed list
+   of answers: `yes / not mentioned`, `increased / decreased`, `constructive / neutral / cautious`.
+   The questions live in one file, [`docintel/taxonomy.py`](docintel/taxonomy.py). There are 19
+   today, including three on key-person risk (reliance on a named person, a key-person event, a
+   succession plan). Adding one is adding an entry and a label, and the design is meant to carry
+   hundreds: the reader would then be called once per category instead of once per document.
+2. **Every answer carries every passage behind it.** A letter may discuss rates in four places.
+   The reader gives its best line and every other supporting passage. Each passage is checked on
+   its own; one that fails is dropped without sinking the answer. For topic questions, code also
+   lists other sentences on the topic that the reader did not cite, shown as related mentions and
+   never counted as support.
+3. **Code checks each answer.** The answer is on the list, each passage is in the document, and no
+   passage is text written to steer an AI reader. If the document contains words that make a
    "not mentioned" doubtful, that answer is held as a possible miss.
-3. **A judge gives a second opinion.** A different model with a different prompt sees only the
-   question, the answer and the quote, never the document, and says whether the line supports the
-   answer. If the judge is unavailable, nothing is accepted.
-4. **Only then is meaning built.** Accepted answers are rows. "Which managers cut risk this
+4. **A judge gives a second opinion.** A different model with a different prompt sees only the
+   question, the answer and one passage, never the document, and says whether the passage supports
+   the answer. If the judge is unavailable, nothing is accepted.
+5. **A second reviewer tries before a person is asked.** When code or the judge holds an answer, a
+   stronger model gets what the first two did not have together: the whole document, the reason
+   the answer was held, and what the same manager's earlier documents said. It can confirm,
+   correct, withdraw, or say it is unsure. Its passages go through the same code checks, so it
+   cannot settle anything on a line that is not in the document. What it cannot settle goes to a
+   person. The numbers have had the same step since the start: a failed check triggers one
+   re-extraction by a stronger model before anything reaches the review queue.
+6. **What it learns is proposed, not applied.** When the second reviewer settles an answer it may
+   write one general sentence that would have let the first reader get it right. That lesson is
+   shown on the Manager letters page. Only after a person approves it is it added to that
+   question's guide for the first reader, and the eval is the test of whether it helped.
+7. **Only then is meaning built.** Accepted answers are rows. "Which managers cut risk this
    month?" is a query with the count done in code. The **Manager letters** page shows every
-   manager against the same questions, alerts fire on the answers that matter (a team change, a
-   gate, a strategy change), and Ask quotes the manager's own line. A written readout may only
+   manager against the same traits, alerts fire on the answers that matter (a key-person event, a
+   gate, a strategy change), and Ask quotes the manager's own lines. A written readout may only
    use accepted answers: a sentence that cites none, or contains a number its quotes don't, is dropped.
-
-Anything that fails a step waits for a person on the same page.
 
 It is tested the same way as the numbers. Seven November 2026 letters were written with traps
 (a "team" that did not change, "at any rate", net exposure cut when the question asks about

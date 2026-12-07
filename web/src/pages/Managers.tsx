@@ -27,7 +27,7 @@ export default function Managers() {
 
   return (
     <Page kicker="Portfolio" title="What managers are saying"
-      sub="Every letter and commentary is asked the same 16 questions. An answer only counts with the line it rests on, and only after a second, separate check of that line. Click any answer to read it."
+      sub="Every letter and commentary is asked the same set of questions, so each manager gets the same profile of traits. An answer only counts with the lines it rests on, and only after those lines are checked separately. Click any answer to read them."
       actions={funds.length > 0 && <Button onClick={write} disabled={busy}>{busy ? "Writing…" : "Write a readout"}</Button>}>
       {funds.length === 0 && d.held.length === 0 ? (
         <Empty>No letters have been read yet. Load the sample documents from Connect, or drop a manager letter into the Drive folder.</Empty>
@@ -35,7 +35,7 @@ export default function Managers() {
         <div className="space-y-6">
           <div className="grid grid-cols-3 gap-4">
             <Stat label="Checked answers" value={d.counts.accepted} note={`from ${d.counts.documents_read} documents`} />
-            <Stat label="Managers" value={funds.length} note="latest letter from each" />
+            <Stat label="Settled on second review" value={d.counts.second_review} note="held by a check, then resolved with the whole document" />
             <Stat label="Waiting for a person" value={d.counts.held} note={d.counts.held ? "an answer the checks doubted" : "nothing held"} tone={d.counts.held ? "warn" : undefined} />
           </div>
 
@@ -73,7 +73,7 @@ export default function Managers() {
             </Card>
           )}
 
-          <Card pad={false} title="Every manager, the same questions" right="Blank means the letter did not say">
+          <Card pad={false} title="Manager profiles: the same traits for everyone" right="Blank means the letter did not say">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-[12.5px]">
                 <thead>
@@ -103,7 +103,7 @@ export default function Managers() {
                                     className={cls("flex flex-wrap gap-1 rounded-md p-0.5 text-left transition hover:bg-paper", on && "bg-paper ring-1 ring-tan")}>
                                     {items.map((x) => (
                                       <span key={x.id} className={cls("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                                        alertOn(q, x.answer) ? "bg-down-soft text-down" : x.answer === "no" || x.answer === "unchanged" ? "bg-[#eeece6] text-muted" : "bg-up-soft text-up")}>{say(x.answer)}</span>
+                                        alertOn(q, x.answer) ? "bg-down-soft text-down" : x.answer === "no" || x.answer === "unchanged" ? "bg-[#eeece6] text-muted" : "bg-up-soft text-up")}>{say(x.answer)}{x.passages?.length > 1 ? <span className="ml-1 font-normal opacity-70">×{x.passages.length}</span> : null}</span>
                                     ))}
                                   </button>
                                 )}
@@ -127,9 +127,20 @@ export default function Managers() {
                   {pick.items.map((x) => (
                     <div key={x.id} className="flex gap-3">
                       <Badge tone="info">{say(x.answer)}</Badge>
-                      <div className="min-w-0 flex-1">
-                        <blockquote className="rounded-xl border-l-[3px] border-tan bg-card px-4 py-2.5 text-[13.5px] leading-relaxed">“{x.quote}”</blockquote>
-                        <div className="mt-1 text-[11.5px] text-muted">{x.document}{x.page ? `, page ${x.page}` : ""}</div>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        {(x.passages?.length ? x.passages : [{ quote: x.quote, page: x.page }]).map((e: any, i: number) => (
+                          <blockquote key={i} className="rounded-xl border-l-[3px] border-tan bg-card px-4 py-2.5 text-[13.5px] leading-relaxed">“{e.quote}”{e.page ? <span className="ml-2 text-[11.5px] text-muted">page {e.page}</span> : null}</blockquote>
+                        ))}
+                        <div className="text-[11.5px] text-muted">{x.document} · {x.passages?.length > 1 ? `${x.passages.length} passages, each checked` : "1 passage, checked"}
+                          {x.settled_by === "second_review" && <span className="ml-2 rounded bg-gold-soft px-1.5 py-px font-medium text-gold" title={x.second_review ?? ""}>settled on second review</span>}
+                          {x.settled_by === "person" && <span className="ml-2 rounded bg-gold-soft px-1.5 py-px font-medium text-gold">accepted by a person</span>}
+                        </div>
+                        {x.related?.length > 0 && (
+                          <details className="text-[12.5px] text-muted">
+                            <summary className="cursor-pointer hover:text-ink">{x.related.length} more mention{x.related.length > 1 ? "s" : ""} found by keyword (not counted as support)</summary>
+                            <ul className="mt-1 space-y-1 pl-4">{x.related.map((e: any, i: number) => <li key={i} className="list-disc">{e.quote}</li>)}</ul>
+                          </details>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -138,8 +149,27 @@ export default function Managers() {
             )}
           </Card>
 
+          {d.lessons?.some((l: any) => l.status === "proposed") && (
+            <Card pad={false} title="Rules proposed by the second reviewer" right="Nothing changes until you approve one. Approved rules are given to the first reader.">
+              <div className="divide-y divide-line/70">
+                {d.lessons.filter((l: any) => l.status === "proposed").map((l: any) => (
+                  <div key={l.id} className="flex items-start gap-4 px-5 py-3.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13.5px] leading-relaxed">{l.text}</div>
+                      <div className="mt-1 text-[11.5px] text-muted">{d.questions.find((q: any) => q.key === l.key)?.label ?? l.key} · learned from {l.document}</div>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <Button small onClick={async () => { await post(`/lessons/${l.id}`, { action: "accept" }); reload(); }}>Approve</Button>
+                      <Button small kind="danger" onClick={async () => { await post(`/lessons/${l.id}`, { action: "reject" }); reload(); }}>Reject</Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
           {d.held.length > 0 && (
-            <Card pad={false} title="Waiting for a person" right="The checks doubted these, so nothing downstream uses them yet">
+            <Card pad={false} title="Waiting for a person" right="The checks held these and a second review could not settle them">
               <div className="divide-y divide-line/70">
                 {d.held.map((h: any) => (
                   <div key={h.id} className="flex items-start gap-4 px-5 py-4">
