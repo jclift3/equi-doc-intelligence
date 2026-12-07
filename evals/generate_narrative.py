@@ -3,7 +3,7 @@
     python -m evals.generate_narrative
 
 The main corpus (evals/generate_corpus.py) tests numbers. These seven November 2026 letters test meaning: a
-portfolio manager leaving, a gate, a fee cut, risk cut after an election, and several traps (a "team" that did
+portfolio manager leaving, a gate, a fee cut, risk cut after an election, a key-person provision being triggered, and several traps (a "team" that did
 not change, "at any rate", net exposure cut while the question asks about gross).
 
 Each letter is written here beside its labels, so the two can be read together. The labels follow the question
@@ -45,11 +45,17 @@ LETTERS: dict[str, dict] = {
             "January 2027. Priya Raman, who has led our distressed research since 2019, becomes sole portfolio manager.",
             "Beginning in the first quarter the fund will be able to invest up to 15% of its assets in private credit "
             "secondaries, an expansion of the mandate that the advisory board approved in November.",
+            "Mr Okafor is a named key person under the partnership agreement. His departure triggers the key-person "
+            "provision, and investors may redeem at the 31 March dealing day without the usual notice.",
             "Outlook. We see the best opportunity set in three years as refinancing walls approach, and we hold cash to "
             "take advantage of it.",
         ],
         "truth": {"contributors": ["corporate_events", "credit"], "detractors": ["hedges"], "outlook_tone": ["constructive"],
-                  "team_change": ["yes"], "strategy_change": ["yes"]},
+                  "team_change": ["yes"], "strategy_change": ["yes"], "key_person_dependence": ["yes"],
+                  "key_person_event": ["yes"], "succession_plan": ["yes"]},
+        # The waiver of notice follows from the existing key-person provision, so terms_change is left unscored.
+        "skip": ["terms_change", "liquidity_restriction"],
+        "passages": {"team_change": 2, "key_person_event": 2},
     },
     "Northbrook_Commentary_Nov2026.pdf": {
         "firm": "Northbrook Capital", "title": "Northbrook Global Macro Fund Ltd — November 2026 Commentary",
@@ -60,8 +66,10 @@ LETTERS: dict[str, dict] = {
             "Following the US election result we cut gross exposure from 410% to 290% of net asset value and closed our "
             "remaining commodity positions. We would rather miss the first leg of a move than carry large positions "
             "through a period in which policy is this hard to read.",
-            "Outlook. We are cautious into year end.",
+            "Outlook. We are cautious into year end. We still expect the Federal Reserve to cut twice in 2027 and "
+            "hold a steepener in the US yield curve for that reason.",
         ],
+        "passages": {"rates_central_banks": 2},
         "truth": {"rates_central_banks": ["yes"], "elections_politics": ["yes"], "gross_exposure_change": ["decreased"],
                   "risk_reduced": ["yes"], "contributors": ["fx"], "detractors": ["rates"], "outlook_tone": ["cautious"]},
     },
@@ -80,6 +88,7 @@ LETTERS: dict[str, dict] = {
         "truth": {"market_volatility": ["elevated"], "contributors": ["trend_following"], "detractors": ["commodities"],
                   "team_change": ["no"], "strategy_change": ["no"], "terms_change": ["unchanged"],
                   "liquidity_restriction": ["no"], "figures_are_estimates": ["yes"]},
+        "skip": ["key_person_event"],  # "no changes to the investment team" could fairly be read as "no" or as silent
     },
     "Juniper_Investor_Update_Nov2026.pdf": {
         "firm": "Juniper Life Sciences Partners", "title": "Juniper Healthcare Opportunities Fund — November 2026 Investor Update",
@@ -108,9 +117,12 @@ LETTERS: dict[str, dict] = {
             "month at 3.1x for the flagship fund and 3.8x for Fund II.",
             "Our team of fourteen hosted the annual investor day in Boston. At any rate, we were glad to see so many of you there.",
             "Fund II remains closed to new investors.",
+            "The key-person provision in both funds names our founder and Chief Investment Officer, Helen Voss. "
+            "No key-person event occurred during the year.",
         ],
         # Traps: "at any rate" is not about rates; the team is mentioned but did not change; gross exposure is a level.
-        "truth": {"market_volatility": ["low"], "contributors": ["relative_value"], "closed_to_new_investors": ["yes"]},
+        "truth": {"market_volatility": ["low"], "contributors": ["relative_value"], "closed_to_new_investors": ["yes"],
+                  "key_person_dependence": ["yes"], "key_person_event": ["no"]},
     },
     "Aster_Investor_Note_Nov2026.html": {
         "subject": "Aster Multi-Strategy - November 2026 note",
@@ -184,7 +196,8 @@ def main() -> None:
             build_pdf(OUT / name, letter(d["firm"], d["title"], d["paragraphs"]))
         else:
             (OUT / name).write_text(html(d["subject"], d["paragraphs"], d["sign_off"]))
-        docs[name] = {"set": "letters", "truth": d["truth"], "optional": d.get("optional", {}), "skip": d.get("skip", [])}
+        docs[name] = {"set": "letters", "truth": d["truth"], "optional": d.get("optional", {}), "skip": d.get("skip", []),
+                      "passages": d.get("passages", {})}
     for name, d in EXISTING.items():
         docs[name] = {"set": "main corpus", "truth": d["truth"], "optional": d.get("optional", {}), "skip": d.get("skip", [])}
     for name, d in docs.items():  # labels must be answers the taxonomy allows

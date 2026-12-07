@@ -176,6 +176,10 @@ class Signal(Base):
     status: Mapped[str] = mapped_column(String(16), index=True)  # accepted | needs_review | rejected
     checks: Mapped[dict] = mapped_column(JSON, default=dict)
     reviewed_by_human: Mapped[bool] = mapped_column(default=False)
+    # Every passage behind the answer: [{"quote", "page", "source": "reader" | "second_review" | "keyword", "checked"}].
+    # "keyword" passages were found by code and are shown as related mentions, not as support.
+    evidence: Mapped[list | None] = mapped_column(JSON)
+    settled_by: Mapped[str | None] = mapped_column(String(16))  # checks | second_review | person
 
     document: Mapped[Document] = relationship(back_populates="signals")
     fund: Mapped[Fund | None] = relationship()
@@ -201,6 +205,22 @@ if engine.dialect.name == "sqlite":
 
 
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+
+class Lesson(Base):
+    """Guidance the second reviewer proposed after settling an answer the first pass got stuck on.
+
+    A proposed lesson changes nothing. Once a person approves it, it is added to that question's guide for the
+    first reader, and the eval is the test of whether it helped."""
+
+    __tablename__ = "lessons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    document_name: Mapped[str | None] = mapped_column(String(512))
+    status: Mapped[str] = mapped_column(String(16), default="proposed", index=True)  # proposed | approved | rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 def init_db() -> None:

@@ -18,10 +18,26 @@
         ],
         "strategy_change": [
           "yes"
+        ],
+        "key_person_dependence": [
+          "yes"
+        ],
+        "key_person_event": [
+          "yes"
+        ],
+        "succession_plan": [
+          "yes"
         ]
       },
       "optional": {},
-      "skip": []
+      "skip": [
+        "terms_change",
+        "liquidity_restriction"
+      ],
+      "passages": {
+        "team_change": 2,
+        "key_person_event": 2
+      }
     },
     "Northbrook_Commentary_Nov2026.pdf": {
       "set": "letters",
@@ -49,7 +65,10 @@
         ]
       },
       "optional": {},
-      "skip": []
+      "skip": [],
+      "passages": {
+        "rates_central_banks": 2
+      }
     },
     "Cobalt_Trend_Monthly_Nov2026.html": {
       "set": "letters",
@@ -80,7 +99,8 @@
         ]
       },
       "optional": {},
-      "skip": []
+      "skip": [],
+      "passages": {}
     },
     "Juniper_Investor_Update_Nov2026.pdf": {
       "set": "letters",
@@ -105,7 +125,8 @@
         ]
       },
       "optional": {},
-      "skip": []
+      "skip": [],
+      "passages": {}
     },
     "Larkspur_Monthly_Nov2026.pdf": {
       "set": "letters",
@@ -118,10 +139,17 @@
         ],
         "closed_to_new_investors": [
           "yes"
+        ],
+        "key_person_dependence": [
+          "yes"
+        ],
+        "key_person_event": [
+          "no"
         ]
       },
       "optional": {},
-      "skip": []
+      "skip": [],
+      "passages": {}
     },
     "Aster_Investor_Note_Nov2026.html": {
       "set": "letters",
@@ -146,7 +174,8 @@
         ]
       },
       "optional": {},
-      "skip": []
+      "skip": [],
+      "passages": {}
     },
     "Meridian_Letter_November_2026.pdf": {
       "set": "letters",
@@ -166,7 +195,8 @@
         ]
       },
       "optional": {},
-      "skip": []
+      "skip": [],
+      "passages": {}
     },
     "Meridian_Letter_August_2026.pdf": {
       "set": "main corpus",

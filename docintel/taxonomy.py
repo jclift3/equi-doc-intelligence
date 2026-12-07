@@ -100,6 +100,26 @@ SIGNALS: list[SignalSpec] = [
                ("yes", "no"), cues=("join", "depart", "left the", "leave", "resign", "hire", "appoint", "retire",
                                      "portfolio manager", "chief investment", "cio", "team"),
                alert_on=("yes",), guide="no: the document explicitly says the team is unchanged."),
+    SignalSpec("key_person_dependence", "business", "Key-person reliance",
+               "Does the document say the fund relies on a named individual, or describe a key-person provision?",
+               ("yes",), cues=("key person", "key-person", "key man", "key-man", "keyman", "sole portfolio manager",
+                               "founder", "relies on", "dependent on", "depends on"),
+               guide="yes: a key-person (key-man) clause is described, or the document says one named person is "
+                     "solely responsible for investment decisions. A name on a signature line is not_mentioned."),
+    SignalSpec("key_person_event", "business", "Key-person event",
+               "Has a key-person event happened: a named key person leaving, stepping back or unable to work, or a "
+               "key-person provision being triggered?",
+               ("yes", "no"), cues=("key person", "key-person", "key man", "key-man", "keyman", "step down",
+                                     "stepping down", "stepping back", "medical leave", "leave of absence", "triggered",
+                                     "resign", "depart", "retire", "will leave"),
+               alert_on=("yes",),
+               guide="yes: the document says a key-person provision is triggered, or that the person who runs the "
+                     "portfolio is leaving, stepping back or absent. no: it says explicitly that no key-person event "
+                     "occurred. A new hire, or a junior departure, is not_mentioned here (see team_change)."),
+    SignalSpec("succession_plan", "business", "Succession",
+               "Does the document name a successor or describe a succession plan for the person who runs the portfolio?",
+               ("yes",), cues=("succession", "successor", "succeed", "becomes sole", "take over", "takes over",
+                               "transition plan", "will assume")),
     SignalSpec("strategy_change", "business", "Strategy change",
                "Does the document describe a change to the fund's strategy, mandate or investment universe?",
                ("yes", "no"), cues=("strateg", "mandate", "universe", "allocat", "private", "pivot", "expand"),
@@ -134,8 +154,8 @@ GROUP_LABELS = {"macro": "The market", "positioning": "What they did", "attribut
                 "outlook": "What they expect", "business": "The business", "document": "The document"}
 
 
-def reader_guide() -> str:
-    """The taxonomy as the reader sees it."""
+def reader_guide(lessons: dict[str, list[str]] | None = None) -> str:
+    """The taxonomy as the reader sees it. ``lessons`` are approved notes per question, learned from second review."""
     lines = []
     for g in GROUPS:
         lines.append(f"\n## {GROUP_LABELS[g]}")
@@ -144,4 +164,6 @@ def reader_guide() -> str:
                 continue
             kind = "pick every answer that applies" if s.multi else "pick one"
             lines.append(f"- {s.key}: {s.question} Answers ({kind}): {', '.join(s.allowed)}." + (f" {s.guide}" if s.guide else ""))
+            for note in (lessons or {}).get(s.key, []):
+                lines.append(f"  Note from review: {note}")
     return "\n".join(lines)

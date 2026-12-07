@@ -31,6 +31,9 @@ class ModelRoutes:
     # prompt that never sees the document, decides whether each quote supports its answer.
     read: str = os.getenv("DOCINTEL_MODEL_READ", "claude-sonnet-5-5")
     judge: str = os.getenv("DOCINTEL_MODEL_JUDGE", "claude-haiku-5-5")
+    # Second review: when the checks or the judge hold an answer, a stronger model with the whole document tries to
+    # settle it before a person is asked.
+    resolve: str = os.getenv("DOCINTEL_MODEL_RESOLVE", os.getenv("DOCINTEL_MODEL_ESCALATE", "claude-opus-5-5"))
 
 
 @dataclass(frozen=True)

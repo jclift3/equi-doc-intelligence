@@ -9,8 +9,8 @@ from docintel import llm
 from docintel import signals as sg
 from docintel.llm import CallStats, TransientLLMError
 from docintel.parsing import parse
-from docintel.schemas import (DocumentClassification, DocumentSignals, JudgeVerdict, JudgeVerdicts, Readout,
-                              ReadoutSentence, SignalAnswer)
+from docintel.schemas import (DocumentClassification, DocumentSignals, JudgeVerdict, JudgeVerdicts, Passage, Readout,
+                              ReadoutSentence, Resolution, Resolutions, SignalAnswer)
 from docintel.signals import SignalCandidate
 from docintel.taxonomy import BY_KEY, NOT_MENTIONED, SIGNALS
 from tests.conftest import ROOT
@@ -172,16 +172,24 @@ def test_without_a_second_opinion_nothing_is_accepted(monkeypatch):
 
 
 class Pipeline(Judge):
-    def __init__(self, answers, reader_error=None, **kw):
+    def __init__(self, answers, reader_error=None, review=None, **kw):
         super().__init__(**kw)
         self.answers, self.reader_error, self.calls = answers, reader_error, []
+        self.review, self.review_saw, self.reader_prompt = review or {}, [], ""
 
     def parse(self, *, model, system, content, output, effort="medium"):
         self.calls.append((model, output.__name__))
         stats = CallStats(model, 5, 1000, 200)
         if output is DocumentClassification:
             return DocumentClassification(doc_type="investor_letter", is_financial=True, reason="letter"), stats
+        if output is Resolutions:  # the second reviewer: scripted per question, "unsure" otherwise
+            items = json.loads(content[-1]["text"].split("Held answers:\n", 1)[1])
+            self.review_saw = items
+            unsure = Resolution(id=0, reason="can't tell", decision="unsure")
+            return Resolutions(resolutions=[self.review.get(it["key"], unsure).model_copy(update={"id": it["id"]})
+                                            for it in items]), stats
         if output is DocumentSignals:
+            self.reader_prompt = system
             if self.reader_error:
                 raise self.reader_error
             return DocumentSignals(answers=self.answers), stats
@@ -215,8 +223,8 @@ def test_answers_are_stored_with_their_quotes_and_only_checked_ones_are_accepted
 
     fake = Pipeline(ANSWERS)
     doc_id = ingest(corpus, fake, monkeypatch)
-    assert [c[1] for c in fake.calls][-2:] == ["DocumentSignals", "JudgeVerdicts"]
-    assert fake.calls[-2][0] != fake.calls[-1][0]  # the judge is not the reader
+    assert [c[1] for c in fake.calls][-3:] == ["DocumentSignals", "JudgeVerdicts", "Resolutions"]
+    assert fake.calls[-3][0] != fake.calls[-2][0]  # the judge is not the reader
     with session_scope() as s:
         doc = s.get(Document, doc_id)
         sigs = {g.key: g for g in s.scalars(select(Signal))}
@@ -328,3 +336,116 @@ def test_a_verdict_of_the_wrong_kind_is_never_an_acceptance():
         llm.set_client(None)
     c = by_key(cands)["liquidity_restriction"][0]
     assert not c.passed and not c.checks["judge"]["ok"]
+
+
+# --- several passages behind one answer ---------------------------------------------------------------------- #
+
+
+def norm(x):
+    from docintel.validate import norm_text
+    return norm_text(x)
+
+
+def test_every_passage_behind_an_answer_is_kept_and_each_is_checked_on_its_own():
+    pg = pages("Northbrook_Commentary_Nov2026.pdf")
+    first = "The Federal Reserve's decision to hold rates, against market expectations of a cut, hurt our front-end rates positions"
+    second = "We still expect the Federal Reserve to cut twice in 2027"
+    cand = SignalCandidate("rates_central_banks", "yes", first, 1, also=[
+        {"quote": second, "page": 1},
+        {"quote": "The ECB surprised us with a 50 basis point hike.", "page": 1},  # invented
+        {"quote": "closed our remaining commodity positions", "page": 1},  # real, but not about rates
+        {"quote": first, "page": 1}])  # a repeat of the quote
+    cands = sg.check([cand], pg, True)
+    c = by_key(cands)["rates_central_banks"][0]
+    assert [e["quote"] for e in c.evidence] == [first, second, "closed our remaining commodity positions"]
+    assert [d["quote"] for d in c.dropped] == ["The ECB surprised us with a 50 basis point hike."]
+    llm.set_client(Judge(refuse=["commodity positions"]))
+    try:
+        sg.judge(cands, "judge-model")
+    finally:
+        llm.set_client(None)
+    assert c.passed and [e["quote"] for e in c.evidence] == [first, second]  # a bad extra never sinks the answer
+    assert len(c.dropped) == 2
+    assert all(norm(first) not in norm(r["quote"]) for r in sg._related(c, pg))  # keyword finds are extra mentions only
+
+
+# --- second review ------------------------------------------------------------------------------------------- #
+
+REVIEW_DOC = "Halcyon_Investor_Letter_Nov2026.pdf"
+KEY_QUOTE = "His departure triggers the key-person provision"
+
+
+def ingest_letter(fake, monkeypatch, name=REVIEW_DOC):
+    from docintel.pipeline import ingest_bytes
+
+    monkeypatch.setenv("DOCINTEL_SIGNALS", "1")
+    monkeypatch.setattr(llm, "_sleep", lambda s: None)
+    llm.set_client(fake)
+    try:
+        return ingest_bytes(source="letters", source_id=name, name=name, data=(LETTERS / name).read_bytes(), mime_type="application/pdf")
+    finally:
+        llm.set_client(None)
+
+
+def test_a_second_reviewer_with_the_whole_document_settles_what_the_checker_held(db, monkeypatch):
+    from docintel.db import ExtractionRun, Lesson, Signal, session_scope
+
+    answers = [SignalAnswer(key="key_person_event", answer="yes", quote=KEY_QUOTE, page=1)]
+    review = {"key_person_event": Resolution(
+        id=0, reason="The letter says the provision is triggered.", decision="confirm", answer="yes",
+        passages=[Passage(quote=KEY_QUOTE, page=1), Passage(quote="Mr Okafor is a named key person under the partnership agreement.", page=1)],
+        lesson="A sentence saying a key-person provision is triggered supports yes even when it names nobody.")}
+    fake = Pipeline(answers, review=review, refuse=["key-person provision"])  # the blind judge refuses it
+    ingest_letter(fake, monkeypatch)
+    assert [c[1] for c in fake.calls][-3:] == ["DocumentSignals", "JudgeVerdicts", "Resolutions"]
+    assert len({c[0] for c in fake.calls[-3:]}) == 3  # reader, judge and second reviewer are three different models
+    held = next(i for i in fake.review_saw if i["key"] == "key_person_event")
+    assert held["first_answer"] == "yes" and "judge" in held["held_because"]
+    with session_scope() as s:
+        g = next(g for g in s.scalars(select(Signal)) if g.key == "key_person_event")
+        assert g.status == "accepted" and g.settled_by == "second_review" and len(g.evidence) == 2
+        assert g.checks["second_review"]["ok"] and "judge" in g.checks["first_pass"]["detail"]
+        lesson = s.scalars(select(Lesson)).one()
+        assert lesson.status == "proposed" and lesson.key == "key_person_event"
+        assert any(r.step == "signals_review" for r in s.scalars(select(ExtractionRun)))
+        row = next(r for r in sg.signal_rows(s) if r["key"] == "key_person_event")
+        assert row["settled_by"] == "second_review" and len(row["passages"]) == 2
+
+
+def test_a_reviewer_who_invents_a_passage_or_is_unsure_leaves_the_answer_for_a_person(db, monkeypatch):
+    from docintel.db import Lesson, Signal, session_scope
+
+    answers = [SignalAnswer(key="key_person_event", answer="yes", quote=KEY_QUOTE, page=1),
+               SignalAnswer(key="succession_plan", answer="yes", quote="becomes sole portfolio manager", page=1)]
+    review = {"key_person_event": Resolution(
+        id=0, reason="Clear.", decision="confirm", answer="yes",
+        passages=[Passage(quote="The key person has resigned with immediate effect.", page=1)], lesson="Trust the reader.")}
+    ingest_letter(Pipeline(answers, review=review, refuse=["key-person provision", "sole portfolio manager"]), monkeypatch)
+    with session_scope() as s:
+        sigs = {g.key: g for g in s.scalars(select(Signal))}
+        assert sigs["key_person_event"].status == "needs_review"
+        assert "not in the document" in sigs["key_person_event"].checks["second_review"]["detail"]
+        assert sigs["succession_plan"].status == "needs_review"
+        assert "not settled" in sigs["succession_plan"].checks["second_review"]["detail"]
+        assert s.scalars(select(Lesson)).all() == []  # a voided decision teaches nothing
+
+
+def test_a_lesson_changes_nothing_until_a_person_approves_it_and_then_the_first_reader_sees_it(db, monkeypatch):
+    from docintel.db import Document, Lesson, session_scope
+    from docintel.pipeline import reprocess
+
+    with session_scope() as s:
+        s.add(Lesson(key="key_person_event", text="A triggered provision supports yes.", status="proposed"))
+    fake = Pipeline([])
+    ingest_letter(fake, monkeypatch)
+    assert "A triggered provision supports yes." not in fake.reader_prompt
+    with session_scope() as s:
+        s.scalars(select(Lesson)).one().status = "approved"
+        doc_id = s.scalars(select(Document.id)).first()
+    fake = Pipeline([])
+    llm.set_client(fake)
+    try:
+        reprocess(doc_id)
+    finally:
+        llm.set_client(None)
+    assert "Note from review: A triggered provision supports yes." in fake.reader_prompt

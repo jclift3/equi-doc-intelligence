@@ -3,6 +3,8 @@
 import os
 from datetime import date
 
+from docintel.taxonomy import SIGNALS
+
 import pytest
 
 os.environ["DOCINTEL_NO_SYNC"] = "1"
@@ -99,7 +101,7 @@ def test_the_api_serves_the_grid_the_themes_and_a_person_can_decide_a_held_answe
 
     c = TestClient(app)
     d = c.get("/api/signals").json()
-    assert len(d["questions"]) == 16 and d["counts"] == {"accepted": 6, "held": 1, "documents_read": 4}
+    assert len(d["questions"]) == len(SIGNALS) and d["counts"] == {"accepted": 6, "held": 1, "documents_read": 4}
     north = next(f for f in d["funds"] if f["fund"].startswith("Northbrook"))
     assert north["period"] == "2026-11-30" and north["answers"]["outlook_tone"][0]["answer"] == "cautious"
     assert any(t["key"] == "team_change" and t["answer"] == "yes" and len(t["funds"]) == 1 for t in d["themes"])

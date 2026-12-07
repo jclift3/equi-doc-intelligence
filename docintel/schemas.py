@@ -242,11 +242,17 @@ class CsvMapping(BaseModel):
 # --------------------------------------------------------------------------- #
 
 
+class Passage(BaseModel):
+    quote: str = Field(description="Verbatim excerpt, at most one sentence")
+    page: int | None = Field(None, description="1-based page of the quote")
+
+
 class SignalAnswer(BaseModel):
     key: str = Field(description="The question's key, exactly as listed")
     answer: str = Field(description="One of the question's allowed answers, exactly as listed")
-    quote: str | None = Field(None, description="Verbatim excerpt that by itself supports the answer. Required unless the answer is not_mentioned")
+    quote: str | None = Field(None, description="The single best verbatim excerpt that by itself supports the answer. Required unless the answer is not_mentioned")
     page: int | None = Field(None, description="1-based page of the quote")
+    also: list[Passage] = Field(default_factory=list, description="Every OTHER place in the document that supports the same answer, one entry per passage. Empty if the quote is the only one")
     fund_name: str | None = Field(None, description="Only when the document covers several funds and this answer applies to just one of them")
 
 
@@ -276,3 +282,18 @@ class ReadoutSentence(BaseModel):
 
 class Readout(BaseModel):
     sentences: list[ReadoutSentence]
+
+
+class Resolution(BaseModel):
+    id: int
+    reason: str = Field(description="One or two sentences: what in the document settles it, or why it cannot be settled")
+    decision: Literal["confirm", "correct", "withdraw", "unsure"] = Field(
+        description="confirm: the first reader's answer is right. correct: a different allowed answer is right. "
+                    "withdraw: the document does not say (not_mentioned). unsure: a person should decide")
+    answer: str | None = Field(None, description="For confirm or correct: the answer, exactly as in allowed_answers")
+    passages: list[Passage] = Field(default_factory=list, description="For confirm or correct: every verbatim passage that supports the answer")
+    lesson: str | None = Field(None, description="Optional. One sentence of guidance for this question that would have let the first reader or the checker get this right. General, with no fund or person names")
+
+
+class Resolutions(BaseModel):
+    resolutions: list[Resolution]
