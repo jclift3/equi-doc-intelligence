@@ -7,10 +7,13 @@ A question about what a document *says* goes through three stages, each cheaper 
 2. **Retrieve** passages two ways over the documents that are left:
    - keyword: SQLite FTS5, BM25 ranking, stemmed. Exact names, tickers, figures.
    - meaning: embeddings, cosine similarity. "rate risk" finds "trimmed duration ahead of the central bank".
-3. **Merge** the two rankings with reciprocal rank fusion, so a passage both arms like comes first and
-   either arm alone can still surface one. Every hit says which arm found it.
+3. **Merge** the two: each arm's score is scaled 0..1 for the question and they are added, weighted toward
+   meaning. A strong exact match still wins outright; a passage both arms like comes first. Every hit says
+   which arm found it. (Rank fusion was tried first and measured worse: weak matches in both arms outvoted
+   one strong match in one.)
 
-Passages (chunks), not pages or documents, are the unit: about a paragraph or two, with the page they sit on.
+Passages (chunks), not pages or documents, are the unit: two or three sentences, with the page they sit on.
+The reader gets the passage plus its neighbours.
 
 The embedding model is a setting (``DOCINTEL_MODEL_EMBED``, see llm.py), not a dependency of the design: the default runs
 locally with no key; ``llm.register_embedder`` adds a hosted one. With no embedder available, search degrades to
@@ -24,7 +27,6 @@ import hashlib
 import os
 import re
 import threading
-from dataclasses import dataclass
 from datetime import date
 
 import numpy as np
@@ -33,11 +35,14 @@ from sqlalchemy import delete, select, text
 from .db import Chunk, Document, Fact, Fund, Signal, engine, session_scope
 from .llm import Embedder, embedding_status, get_embedder
 
-CHUNK_CHARS = 900      # target passage size; a paragraph or two
-CHUNK_MIN = 200        # a short trailing paragraph is folded into the passage before it
-RRF_K = 60             # reciprocal rank fusion constant (the usual value; flattens differences between top ranks)
+# Passage size, the merge rule and the default model were chosen by evals/retrieval_tune.py (three sizes, two models,
+# nine merge rules, scored on 24 questions and checked on 12 held out). See evals/results/*-retrieval*.md.
+CHUNK_CHARS = 250      # target passage size: two or three sentences. Smaller passages embed one idea each
+CHUNK_MIN = 80         # a short trailing piece is folded into the passage before it
+KEYWORD_WEIGHT = 0.3   # hybrid score = 0.3 x keyword + 0.7 x meaning, each scaled 0..1 for the question
+MEANING_TAG = 0.6      # a hit is labelled "meaning" when it is this far from the average passage toward the best
 ARM_DEPTH = 40         # how many candidates each arm contributes before the merge
-MIN_COSINE = float(os.getenv("DOCINTEL_MIN_COSINE", "0.45"))  # below this a "meaning" match is noise, not a hit
+MIN_COSINE = float(os.getenv("DOCINTEL_MIN_COSINE", "0.3"))  # an absolute floor under any "meaning" candidate
 _PAGE = re.compile(r"=== Page (\d+) ===")
 
 # --------------------------------------------------------------------------- #
@@ -128,7 +133,7 @@ def sync_index(embed: bool = True) -> dict:
                 for seq, (page, passage) in enumerate(chunk_text(body or "")):
                     s.add(Chunk(document_id=doc_id, doc_sig=sig, page=page, seq=seq, text=passage))
                 changed += 1
-        if changed or not _fts_ready():
+        if changed or not _fts_ready():  # noqa: SIM102
             _rebuild_fts()
             _vectors.clear()
         embedded = 0
@@ -253,36 +258,28 @@ def candidate_documents(funds: list[str] | None = None, doc_type: str | None = N
     return ids, note
 
 
-@dataclass
-class _Cand:
-    chunk_id: int
-    keyword_rank: int | None = None
-    meaning_rank: int | None = None
-    cosine: float | None = None
-    snippet: str | None = None
-
-    @property
-    def score(self) -> float:
-        return sum(1.0 / (RRF_K + r) for r in (self.keyword_rank, self.meaning_rank) if r is not None)
-
-
-def _keyword_arm(query: str, allowed: set[int] | None, depth: int) -> list[tuple[int, str]]:
+def _keyword_arm(query: str, allowed: set[int] | None, depth: int) -> list[tuple[int, float, str]]:
+    """(chunk id, BM25 score, snippet), best first."""
     expr = _fts_query(query)
     if not expr or engine.dialect.name != "sqlite":
         return []
     try:
         with engine.connect() as c:
             rows = c.execute(text(
-                "SELECT f.chunk_id, snippet(chunks_fts, 1, '[[', ']]', ' … ', 40), c.document_id "
+                "SELECT f.chunk_id, -bm25(chunks_fts, 2.0, 1.0), snippet(chunks_fts, 1, '[[', ']]', ' … ', 40), c.document_id "
                 "FROM chunks_fts f JOIN chunks c ON c.id = f.chunk_id "
                 "WHERE chunks_fts MATCH :q ORDER BY bm25(chunks_fts, 2.0, 1.0) LIMIT :n"),
-                {"q": expr, "n": depth * (4 if allowed is not None else 1)}).all()
+                {"q": expr, "n": depth * (6 if allowed is not None else 1)}).all()
     except Exception:
         return []
-    return [(int(cid), snip) for cid, snip, doc in rows if allowed is None or doc in allowed][:depth]
+    return [(int(cid), float(sc), snip) for cid, sc, snip, doc in rows if allowed is None or doc in allowed][:depth]
 
 
-def _meaning_arm(query: str, allowed_chunks: set[int] | None, depth: int) -> list[tuple[int, float]]:
+def _meaning_arm(query: str, allowed_chunks: set[int] | None, depth: int) -> list[tuple[int, float, float]]:
+    """(chunk id, cosine, relative score 0..1), best first.
+
+    The relative score runs from the average passage (0) to the best passage (1) for this question. Raw cosines from
+    an embedding model sit in a narrow band, so the average is the useful zero, not 0."""
     e = get_embedder()
     if e is None:
         return []
@@ -292,9 +289,13 @@ def _meaning_arm(query: str, allowed_chunks: set[int] | None, depth: int) -> lis
     sims = mat @ e.embed_query(query)
     if allowed_chunks is not None:
         mask = np.isin(ids, np.fromiter(allowed_chunks, dtype=np.int64, count=len(allowed_chunks)))
-        sims = np.where(mask, sims, -1.0)
+        if not mask.any():
+            return []
+        ids, sims = ids[mask], sims[mask]
+    floor, best = float(sims.mean()), float(sims.max())
+    rel = np.clip((sims - floor) / max(best - floor, 1e-6), 0, 1)
     top = np.argsort(-sims)[:depth]
-    return [(int(ids[i]), float(sims[i])) for i in top if sims[i] >= MIN_COSINE]
+    return [(int(ids[i]), float(sims[i]), float(rel[i])) for i in top if sims[i] >= MIN_COSINE]
 
 
 def search(query: str, limit: int = 8, mode: str = "hybrid", funds: list[str] | None = None, doc_type: str | None = None,
@@ -302,7 +303,8 @@ def search(query: str, limit: int = 8, mode: str = "hybrid", funds: list[str] | 
     """Filter, retrieve two ways, merge. Returns {"results": [...], "mode", "arms", "filter"}.
 
     mode: "hybrid" (default), "keyword" or "meaning". Each result has the document, page, a snippet, which arms
-    matched it (``matched_by``) and, when passage_chars > 0, that much of the passage's own text."""
+    matched it (``matched_by``) and, when passage_chars > 0, ``text`` (the passage that matched) and ``passage``
+    (the same with the passages before and after it, so the reader has the surrounding sentences)."""
     query = (query or "").strip()
     if not query:
         return {"results": [], "mode": mode, "arms": [], "filter": {}}
@@ -314,45 +316,53 @@ def search(query: str, limit: int = 8, mode: str = "hybrid", funds: list[str] | 
             allowed_chunks = set(s.scalars(select(Chunk.id).where(Chunk.document_id.in_(allowed_docs)))) if allowed_docs else set()
         note["documents_searched"] = len(allowed_docs)
 
-    cands: dict[int, _Cand] = {}
+    # chunk id -> [keyword score 0..1, meaning score 0..1, cosine, snippet]
+    cands: dict[int, list] = {}
     arms = []
     if mode in ("hybrid", "keyword"):
         arms.append("keyword")
-        for rank, (cid, snip) in enumerate(_keyword_arm(query, allowed_docs, ARM_DEPTH), 1):
-            cands[cid] = _Cand(cid, keyword_rank=rank, snippet=snip)
-    if mode in ("hybrid", "meaning"):
-        hits = _meaning_arm(query, allowed_chunks, ARM_DEPTH)
-        if get_embedder() is not None:
-            arms.append("meaning")
-        for rank, (cid, cos) in enumerate(hits, 1):
-            c = cands.setdefault(cid, _Cand(cid))
-            c.meaning_rank, c.cosine = rank, cos
+        kw = _keyword_arm(query, allowed_docs, ARM_DEPTH)
+        top = kw[0][1] if kw else 1.0
+        for cid, sc, snip in kw:
+            cands[cid] = [sc / top if top > 0 else 0.0, 0.0, None, snip]
+    if mode in ("hybrid", "meaning") and get_embedder() is not None:
+        arms.append("meaning")
+        for cid, cos, rel in _meaning_arm(query, allowed_chunks, ARM_DEPTH):
+            c = cands.setdefault(cid, [0.0, 0.0, None, None])
+            c[1], c[2] = rel, cos
+    w = {"keyword": 1.0, "meaning": 0.0}.get(mode, KEYWORD_WEIGHT) if "meaning" in arms else 1.0
+    ranked = sorted(((w * c[0] + (1 - w) * c[1], cid) for cid, c in cands.items()), reverse=True)
+    ranked = [(sc, cid) for sc, cid in ranked if sc > 0]
 
-    ranked = sorted(cands.values(), key=lambda c: -c.score)
     out, per_doc = [], {}
     if ranked:
         with session_scope() as s:
             meta = {r.id: r for r in s.execute(
-                select(Chunk.id, Chunk.document_id, Chunk.page, Chunk.text, Document.name, Document.doc_type, Document.as_of_date)
-                .join(Document, Chunk.document_id == Document.id).where(Chunk.id.in_([c.chunk_id for c in ranked]))).all()}
-        for c in ranked:
-            m = meta.get(c.chunk_id)
-            if m is None or per_doc.get(m.document_id, 0) >= per_document:
-                continue
-            per_doc[m.document_id] = per_doc.get(m.document_id, 0) + 1
-            flat = re.sub(r"\s+", " ", m.text).strip()
-            hit = {"document_id": int(m.document_id), "document": m.name, "page": m.page,
-                   "doc_type": m.doc_type, "as_of": m.as_of_date.isoformat() if m.as_of_date else None,
-                   "snippet": c.snippet.strip() if c.snippet else flat[:260] + (" …" if len(flat) > 260 else ""),
-                   "matched_by": [a for a, r in (("keyword", c.keyword_rank), ("meaning", c.meaning_rank)) if r is not None],
-                   "score": round(c.score, 5)}
-            if c.cosine is not None:
-                hit["similarity"] = round(c.cosine, 3)
-            if passage_chars:
-                hit["passage"] = m.text.strip()[:passage_chars]
-            out.append(hit)
-            if len(out) >= limit:
-                break
+                select(Chunk.id, Chunk.document_id, Chunk.page, Chunk.seq, Chunk.text, Document.name, Document.doc_type,
+                       Document.as_of_date)
+                .join(Document, Chunk.document_id == Document.id).where(Chunk.id.in_([cid for _, cid in ranked]))).all()}
+            for sc, cid in ranked:
+                m = meta.get(cid)
+                if m is None or per_doc.get(m.document_id, 0) >= per_document:
+                    continue
+                per_doc[m.document_id] = per_doc.get(m.document_id, 0) + 1
+                k, rel, cos, snip = cands[cid]
+                flat = re.sub(r"\s+", " ", m.text).strip()
+                by = (["keyword"] if k > 0 else []) + (["meaning"] if rel >= MEANING_TAG else [])
+                hit = {"document_id": int(m.document_id), "document": m.name, "page": m.page,
+                       "doc_type": m.doc_type, "as_of": m.as_of_date.isoformat() if m.as_of_date else None,
+                       "snippet": snip.strip() if snip else flat[:260] + (" …" if len(flat) > 260 else ""),
+                       "matched_by": by or ["meaning"], "score": round(sc, 4)}
+                if cos is not None:
+                    hit["similarity"] = round(cos, 3)
+                if passage_chars:
+                    near = s.execute(select(Chunk.seq, Chunk.text).where(
+                        Chunk.document_id == m.document_id, Chunk.seq.between(m.seq - 1, m.seq + 1)).order_by(Chunk.seq)).all()
+                    hit["text"] = m.text.strip()
+                    hit["passage"] = "\n\n".join(t.strip() for _, t in near)[:passage_chars]
+                out.append(hit)
+                if len(out) >= limit:
+                    break
     res = {"results": out, "mode": mode if "meaning" in arms or mode == "keyword" else "keyword", "arms": arms, "filter": note}
     if mode != "keyword" and "meaning" not in arms:
         err = embedding_status()["error"]

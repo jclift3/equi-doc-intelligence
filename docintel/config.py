@@ -35,7 +35,7 @@ class ModelRoutes:
     # settle it before a person is asked.
     # Embeddings for passage search (docintel/retrieve.py). "local:<model>" runs on this machine with no key;
     # "none" turns the meaning arm off and search uses keywords only.
-    embed: str = os.getenv("DOCINTEL_MODEL_EMBED", "local:BAAI/bge-small-en-v1.5")
+    embed: str = os.getenv("DOCINTEL_MODEL_EMBED", "local:BAAI/bge-base-en-v1.5")
     resolve: str = os.getenv("DOCINTEL_MODEL_RESOLVE", os.getenv("DOCINTEL_MODEL_ESCALATE", "claude-opus-5-5"))
 
 

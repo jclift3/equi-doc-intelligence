@@ -4,7 +4,7 @@
 # make test     unit + pipeline tests (no API key needed)
 # make eval     full eval against the real API (~$1.30)
 # make inject   error-injection eval of the checks (no API key)
-# make retrieval  search eval: keyword vs meaning vs hybrid (no API key; downloads a small embedding model once)
+# make retrieval  search eval: keyword vs meaning vs hybrid (no API key; downloads an open embedding model once)
 # make sync FOLDER=<drive folder id or url>   one Drive sync pass
 
 PY  := $(shell command -v python3.12 || command -v python3)

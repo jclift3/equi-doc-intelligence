@@ -76,7 +76,7 @@ MODES = ("keyword", "meaning", "hybrid")
 def rank_of(results: list[dict], docs: tuple[str, ...], phrase: str) -> int | None:
     """1-based rank of the first right result, or None. Pure, so the tests cover it."""
     for i, h in enumerate(results, 1):
-        if h["document"] in docs and phrase.lower() in (h.get("passage") or h.get("snippet") or "").lower():
+        if h["document"] in docs and phrase.lower() in (h.get("text") or h.get("passage") or h.get("snippet") or "").lower():
             return i
     return None
 
@@ -122,8 +122,8 @@ def run() -> dict:
     if not embedding_status()["model"]:
         raise SystemExit(f"No embedding model loaded ({embedding_status()['error']}). Set DOCINTEL_MODEL_EMBED.")
     rows, lat = [], {m: [] for m in MODES}
-    for kind, q, want, phrase in CASES:
-        r = {"kind": kind, "question": q}
+    for held, (kind, q, want, phrase) in [(False, c) for c in CASES] + [(True, c) for c in HOLDOUT]:
+        r = {"kind": kind, "question": q, "held_out": held}
         for m in MODES:
             t = time.perf_counter()
             res = search(q, limit=5, mode=m, passage_chars=4000)["results"]
@@ -133,6 +133,7 @@ def run() -> dict:
     out = {"documents": docs, "passages": passages, "model": idx["model"], "index_seconds": round(index_s, 1), "rows": rows,
            "summary": {m: {k: summarize([r[m] for r in rows if k in ("all", r["kind"])]) for k in ("all", "exact", "paraphrase")}
                        for m in MODES},
+           "held_out": {m: summarize([r[m] for r in rows if r["held_out"]]) for m in MODES},
            "median_ms": {m: round(sorted(v)[len(v) // 2], 1) for m, v in lat.items()}}
     return out
 
@@ -149,10 +150,13 @@ def report(o: dict) -> str:
         a, e, p = s[m]["all"], s[m]["exact"], s[m]["paraphrase"]
         L.append(f"| {m} | {a['n']} | {a['first']} | {a['top3']} | {a['mrr']} | {e['first']} of {e['n']} | "
                  f"{p['first']} of {p['n']} | {o['median_ms'][m]} |")
+    L += ["", f"The {o['held_out']['hybrid']['n']} held-out questions alone (never used to choose a setting):", "",
+          "| Mode | Found first | In top 3 | MRR |", "|---|---|---|---|"]
+    L += [f"| {m} | {o['held_out'][m]['first']} | {o['held_out'][m]['top3']} | {o['held_out'][m]['mrr']} |" for m in MODES]
     L += ["", "## Every question", "", "Rank of the right passage (blank = not in the top 5).", "",
           "| Kind | Question | keyword | meaning | hybrid |", "|---|---|---|---|---|"]
     for r in o["rows"]:
-        L.append(f"| {r['kind']} | {r['question']} | {r['keyword'] or ''} | {r['meaning'] or ''} | {r['hybrid'] or ''} |")
+        L.append(f"| {r['kind']}{' (held out)' if r['held_out'] else ''} | {r['question']} | {r['keyword'] or ''} | {r['meaning'] or ''} | {r['hybrid'] or ''} |")
     return "\n".join(L) + "\n"
 
 
