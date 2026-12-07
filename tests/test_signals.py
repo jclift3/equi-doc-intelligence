@@ -119,7 +119,9 @@ class Judge:
         out = []
         for it in items:
             text = it.get("quote") or " ".join(it.get("passages", []))
-            out.append(JudgeVerdict(id=it["id"], ok=not any(r in text for r in self.refuse), reason="scripted"))
+            ok = not any(r in text for r in self.refuse)
+            word = ("supported" if ok else "not_supported") if it["type"] == "support" else ("nothing_answers_it" if ok else "passages_answer_it")
+            out.append(JudgeVerdict(id=it["id"], reason="scripted", verdict=word))
         return JudgeVerdicts(verdicts=out), CallStats(model, 5, 300, 60)
 
 
@@ -307,3 +309,22 @@ def test_scoring_counts_wrong_missed_and_held_answers():
     assert (t["accepted"], t["accepted_wrong"], t["found"], t["labelled"]) == (4, 1, 2, 3)
     assert (t["missed"], t["missed_but_held"], t["held_wrong"], t["held_right"]) == (1, 1, 1, 1)
     assert (t["reader_wrong_answers"], t["reader_wrong_stopped"], t["not_scored"]) == (2, 1, 1)
+
+
+def test_a_verdict_of_the_wrong_kind_is_never_an_acceptance():
+    """First live run: a small judge wrote "this supports the answer" and then set a true/false flag the wrong way."""
+    class Confused:
+        def parse(self, *, model, system, content, output, effort="medium"):
+            items = json.loads(content[0]["text"])
+            return JudgeVerdicts(verdicts=[JudgeVerdict(id=it["id"], reason="fine", verdict="nothing_answers_it") for it in items]), CallStats(model, 5, 1, 1)
+
+    pg = pages("Juniper_Investor_Update_Nov2026.pdf")
+    quote = "the General Partner has applied the fund-level gate"
+    cands = sg.check([SignalCandidate("liquidity_restriction", "yes", quote, 1)], pg, True)
+    llm.set_client(Confused())
+    try:
+        sg.judge(cands, "judge-model")
+    finally:
+        llm.set_client(None)
+    c = by_key(cands)["liquidity_restriction"][0]
+    assert not c.passed and not c.checks["judge"]["ok"]

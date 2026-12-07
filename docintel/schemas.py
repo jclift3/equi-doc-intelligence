@@ -255,9 +255,14 @@ class DocumentSignals(BaseModel):
 
 
 class JudgeVerdict(BaseModel):
+    """The reason comes first and the verdict is a word, not a flag. A bare true/false that means "supported" for
+    one kind of item and "nothing found" for the other was answered backwards by a small model in the first live run."""
+
     id: int
-    ok: bool = Field(description="For a 'support' item: the quote on its own supports the answer. For an 'absence' item: none of the passages answers the question")
-    reason: str = Field(description="One short sentence")
+    reason: str = Field(description="One short sentence, written before choosing the verdict")
+    verdict: Literal["supported", "not_supported", "passages_answer_it", "nothing_answers_it"] = Field(
+        description="For a 'support' item: supported or not_supported. For an 'absence' item: passages_answer_it "
+                    "(a passage answers the question, so the reader missed it) or nothing_answers_it")
 
 
 class JudgeVerdicts(BaseModel):

@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sys
+import shutil
 import tempfile
 import time
 from collections import Counter
@@ -192,8 +193,15 @@ def main() -> None:
     truth = json.loads((HERE / "corpus_narrative" / "signals_truth.json").read_text())["documents"]
     init_db()
     t0 = time.time()
+    # One folder, one sync: syncing a second folder under the same source retires the first folder's documents,
+    # which hid every answer from the main corpus in the first live run.
+    both = tmp / "documents"
+    both.mkdir()
     for folder in (HERE / "corpus", HERE / "corpus_narrative"):
-        sync_once(LocalFolder(folder))
+        for f in folder.iterdir():
+            if f.is_file():
+                shutil.copy2(f, both / f.name)
+    sync_once(LocalFolder(both))
     elapsed = time.time() - t0
 
     with session_scope() as s:
