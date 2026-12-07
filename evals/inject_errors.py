@@ -419,10 +419,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--gate", action="store_true", help="exit non-zero if fewer wrong values are stopped than evals/gate.json allows")
     args = ap.parse_args()
     res = evaluate(args.seed)
     md = to_markdown(res)
     print(md)
+    if args.gate:
+        floor = json.loads((RESULTS.parent / "gate.json").read_text())["broken_numbers_stopped"]
+        ok = res["stopped_rate"] >= floor
+        print(f"\nGATE: {'pass' if ok else 'FAIL'} (stopped {res['stopped_rate']:.1%}, floor {floor:.0%})")
+        raise SystemExit(0 if ok else 1)
     if not args.no_write:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         (RESULTS / f"{stamp}-error-injection.md").write_text(md)

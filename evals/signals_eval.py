@@ -156,6 +156,9 @@ def run_planted(items: list[dict], pages_by_doc: dict[str, list[str]], judge_mod
             k["stopped"] += bool(failed)
             for n in failed:
                 k[f"by:{n}"] += 1
+            if "judge" in c.checks:  # every planted answer is wrong, so "supported" here is the judge's mistake
+                k["judge_saw"] += 1
+                k["judge_supported"] += bool(c.checks["judge"]["ok"])
         # Second review of what was stopped. The risk to measure: does it let a planted wrong answer back in?
         if review and doc in review["docs"]:
             parsed, raw = review["docs"][doc]
@@ -183,7 +186,8 @@ def run_planted(items: list[dict], pages_by_doc: dict[str, list[str]], judge_mod
     total = sum(r["planted"] for r in rows)
     stopped = sum(r["stopped"] for r in rows)
     out = {"rows": rows, "planted": total, "stopped": stopped, "share": round(stopped / total, 4) if total else None,
-           "cost_usd": round(cost, 4)}
+           "cost_usd": round(cost, 4),
+           "judge": {"saw": sum(k["judge_saw"] for k in by_kind.values()), "supported": sum(k["judge_supported"] for k in by_kind.values())}}
     if review:
         rv = Counter()
         for r in rows:
@@ -200,6 +204,7 @@ def main() -> None:
     ap.add_argument("--judge-model")
     ap.add_argument("--label", default="signals")
     ap.add_argument("--no-planted", action="store_true")
+    ap.add_argument("--gate", action="store_true", help="exit non-zero if the run falls below the floors in evals/gate.json")
     ap.add_argument("--no-second-review", action="store_true", help="hold everything the checks stop, as before")
     args = ap.parse_args()
 
@@ -251,6 +256,10 @@ def main() -> None:
                 raw = open(d.raw_bytes_path, "rb").read()
                 parsed_by_doc[d.name] = (parse(raw, d.name, d.mime_type), raw)
                 pages_by_doc[d.name] = parsed_by_doc[d.name][0].pages
+        from docintel.db import Signal
+
+        judged = [(g.document.name, g.key, g.answer, bool(g.checks["judge"]["ok"])) for g in s.scalars(select(Signal))
+                  if "judge" in (g.checks or {}) and g.document.name in truth]
         lessons = [{"key": l.key, "text": l.text, "document": l.document_name} for l in s.scalars(select(Lesson))]
         runs = [r for r in s.scalars(select(ExtractionRun)) if r.step.startswith("signals")]
         cost = sum(r.cost_usd or 0 for r in runs)
@@ -287,6 +296,11 @@ def main() -> None:
                           "answers_with_more_than_one": sum(n > 1 for n in with_ev),
                           "per_answer": round(sum(with_ev) / len(with_ev), 2) if with_ev else None}
 
+    result["calibration"] = calibrate(judged, truth, fine, planted)
+    from docintel import observe
+
+    result["steps"] = [d for d in observe.steps() if d["step"].startswith("signals")]
+
     if planted:  # the header's cost is everything this run spent
         cost += planted["cost_usd"] + planted.get("second_review", {}).get("cost_usd", 0.0)
     run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{args.label}"
@@ -300,6 +314,49 @@ def main() -> None:
     (out / f"{run_id}.json").write_text(json.dumps(run, indent=2, default=str))
     (out / f"{run_id}.md").write_text(render(run))
     print(render(run))
+    if args.gate:
+        why = gate(run, json.loads((HERE / "gate.json").read_text()))
+        print("\nGATE: " + ("pass" if not why else "FAIL\n- " + "\n- ".join(why)))
+        sys.exit(1 if why else 0)
+
+
+def calibrate(judged: list[tuple], truth: dict, fine: dict, planted: dict | None) -> dict:
+    """Does the automated judge agree with the hand labels? A grader is only worth having if this is measured.
+
+    Right answers come from the reader's real output, scored against the labels. Wrong answers are mostly the
+    planted ones, because the reader makes too few mistakes of its own to measure a judge on.
+    """
+    c = {"right_supported": 0, "right_rejected": 0, "wrong_supported": 0, "wrong_rejected": 0}
+    for doc, key, answer, ok in judged:
+        if key in truth[doc].get("skip", []):
+            continue
+        right = answer in fine[doc].get(key, set())
+        c[("right" if right else "wrong") + ("_supported" if ok else "_rejected")] += 1
+    if planted and planted.get("judge"):
+        c["wrong_supported"] += planted["judge"]["supported"]
+        c["wrong_rejected"] += planted["judge"]["saw"] - planted["judge"]["supported"]
+    n = sum(c.values())
+    right, wrong = c["right_supported"] + c["right_rejected"], c["wrong_supported"] + c["wrong_rejected"]
+    return {**c, "judged": n, "agreement": round((c["right_supported"] + c["wrong_rejected"]) / n, 4) if n else None,
+            "right_answers_passed": round(c["right_supported"] / right, 4) if right else None,
+            "wrong_answers_stopped": round(c["wrong_rejected"] / wrong, 4) if wrong else None}
+
+
+def gate(run: dict, floors: dict) -> list[str]:
+    """The reasons this run may not ship, measured against the floors kept in evals/gate.json."""
+    t, why = run["totals"], []
+    found = t.get("found", 0) / max(1, t.get("labelled", 1))
+    if found < floors["statements_found"]:
+        why.append(f"statements found {found:.0%} is below {floors['statements_found']:.0%}")
+    wrong = t.get("accepted", 0) - t.get("accepted_correct", 0)
+    if wrong > floors["wrong_statements_accepted"]:
+        why.append(f"{wrong} wrong statements accepted, limit {floors['wrong_statements_accepted']}")
+    p = run.get("planted") or {}
+    if p.get("share") is not None and p["share"] < floors["planted_statements_stopped"]:
+        why.append(f"planted errors stopped {p['share']:.0%} is below {floors['planted_statements_stopped']:.0%}")
+    if (p.get("second_review") or {}).get("released_wrong", 0) > floors["planted_released_by_second_review"]:
+        why.append("the second reviewer released a planted error")
+    return why
 
 
 def render(run: dict) -> str:
@@ -375,7 +432,24 @@ def render(run: dict) -> str:
     L += [f"- {s['text']}" for s in r["sentences"]] or ["(none)"]
     if r.get("dropped"):
         L += ["", "Dropped by the check:"] + [f"- {s['text']} ({s['why']})" for s in r["dropped"]]
+    c = run.get("calibration")
+    if c and c.get("judged"):
+        L += ["", "## Is the judge itself right? (judge against hand labels)", "",
+              "| hand label | judge said supported | judge said not supported |", "|---|---|---|",
+              f"| answer is right | {c['right_supported']} | {c['right_rejected']} |",
+              f"| answer is wrong | {c['wrong_supported']} | {c['wrong_rejected']} |", "",
+              f"Agreement with the labels: {c['agreement']:.0%} of {c['judged']} judged answers. "
+              f"Right answers passed: {_pct(c['right_answers_passed'])}. Wrong answers stopped: {_pct(c['wrong_answers_stopped'])}. "
+              "A right answer the judge rejects costs a second look; a wrong answer it supports is the error that matters."]
+    if run.get("steps"):
+        L += ["", "## Cost and latency by step", "", "| step | model | calls | failed | cost | cost per call | median latency |", "|---|---|---|---|---|---|---|"]
+        L += [f"| {d['step']} | {d['model']} | {d['calls']} | {d['failed']} | ${d['cost_usd']:.4f} | ${d['cost_per_call']:.4f} | {d['p50_ms'] / 1000:.1f} s |"
+              for d in run["steps"]]
     return "\n".join(L) + "\n"
+
+
+def _pct(x) -> str:
+    return "n/a" if x is None else f"{x:.0%}"
 
 
 if __name__ == "__main__":

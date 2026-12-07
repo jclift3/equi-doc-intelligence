@@ -120,3 +120,26 @@ def test_cost_is_reported_per_workflow_and_per_step(harness):
     st = {d["step"]: d for d in observe.steps()}
     assert set(st) == {"classify", "extract"} and st["extract"]["cost_usd"] > st["classify"]["cost_usd"]
     assert sum(d["cost_usd"] for d in st.values()) == pytest.approx(w[0]["cost_usd"], abs=1e-4)
+
+
+def test_the_judge_is_scored_against_hand_labels_and_a_weak_run_fails_the_gate():
+    import json
+    from pathlib import Path
+
+    from evals.signals_eval import calibrate, gate
+
+    truth = {"a.pdf": {"truth": {"risk_reduced": ["yes"]}, "skip": ["terms_change"]}}
+    fine = {"a.pdf": {"risk_reduced": {"yes"}}}
+    judged = [("a.pdf", "risk_reduced", "yes", True), ("a.pdf", "outlook_tone", "cautious", True),
+              ("a.pdf", "terms_change", "changed", False)]  # the last one is not scored
+    c = calibrate(judged, truth, fine, {"judge": {"saw": 8, "supported": 1}})
+    assert (c["right_supported"], c["wrong_supported"], c["wrong_rejected"], c["judged"]) == (1, 2, 7, 10)
+    assert c["agreement"] == 0.8 and c["wrong_answers_stopped"] == pytest.approx(7 / 9, abs=1e-3)
+
+    floors = json.loads((Path(__file__).parent.parent / "evals" / "gate.json").read_text())
+    good = {"totals": {"found": 82, "labelled": 82, "accepted": 84, "accepted_correct": 83},
+            "planted": {"share": 0.95, "second_review": {"released_wrong": 0}}}
+    assert gate(good, floors) == []
+    bad = {"totals": {"found": 70, "labelled": 82, "accepted": 84, "accepted_correct": 80},
+           "planted": {"share": 0.80, "second_review": {"released_wrong": 1}}}
+    assert len(gate(bad, floors)) == 4

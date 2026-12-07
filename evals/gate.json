@@ -1,0 +1,8 @@
+{
+  "_": "Floors a change must clear before it ships. Raise a floor when a run beats it; never lower one without writing down why.",
+  "broken_numbers_stopped": 0.85,
+  "statements_found": 0.95,
+  "wrong_statements_accepted": 1,
+  "planted_statements_stopped": 0.93,
+  "planted_released_by_second_review": 0
+}
