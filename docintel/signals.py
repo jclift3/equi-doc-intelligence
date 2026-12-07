@@ -36,7 +36,7 @@ from .schemas import Resolutions, DocumentSignals, JudgeVerdicts, Readout
 from .taxonomy import BY_KEY, GROUP_LABELS, NOT_MENTIONED, SIGNALS, reader_guide
 from .validate import INSTRUCTION_MARKERS, norm_text
 
-PROMPT_VERSION = "2026-12-07.6"
+PROMPT_VERSION = "2026-12-07.7"
 MAX_TEXT_CHARS = 200_000
 
 _READER_RULES = """You read documents that fund managers send to their investors (letters, factsheets, \
@@ -62,7 +62,8 @@ it as support for any other answer.
 8. In `people`, list each individual at the manager whom the document names (first and last name), with their role, \
 whether they are a key person or portfolio manager, anything that happened to them (joined, departed, promoted) and \
 one verbatim sentence that names them. Do not list people outside the manager. In `manager_name`, give the management \
-company's name only if the document prints it.
+company's name only if the document prints it. Listing a person here does not replace rule 4: a sentence that \
+also supports an answer still goes in that answer's `also`.
 
 The questions:
 """

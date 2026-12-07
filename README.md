@@ -77,6 +77,10 @@ schema can be served (`GET /api/ontology`), any object can be opened with its li
 actions and history (`GET /api/objects/Fund/1`), and an agent can be told exactly what exists and
 what it is allowed to do. Adding a type, a link or an action is adding an entry.
 
+First live test: all 4 labelled people in the test letters were found with a checked line, with the
+right relation and event, and nothing wrong was accepted. Four is a small sample, and the run also
+showed a side effect I have since addressed but not yet re-run ([notes](evals/results/20261207-taxonomy-notes.md)).
+
 ## How an item earns its place
 
 The work is split so that nobody marks their own work.
