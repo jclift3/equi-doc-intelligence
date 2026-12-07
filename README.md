@@ -166,8 +166,18 @@ and a model id may carry its provider (`provider:model`). All calls go through o
 every provider, and adding a vendor is one small adapter class. The reader and the judge are meant
 to sit on different models. One adapter ships today.
 
-Choosing a model for a job is an eval, not an opinion: run the suite with `--read-model` or
-`--judge-model`, and compare found, wrong, cost and latency per step in the two reports.
+Choosing a model for a job is an eval, not an opinion. The same suite, three sizes of reader,
+nothing else changed ([write-up](evals/results/20261207-model-comparison.md)):
+
+| Reader | Labelled answers found | Accepted and wrong | Cost per document | Median latency |
+|---|---|---|---|---|
+| Small | 76 of 82 | 0 | $0.001 | 6.0 s |
+| Mid (the default) | 79 of 82 | 0 | $0.014 | 3.5 s |
+| Large | 77 of 82 | 0 | $0.032 | 6.0 s |
+
+The largest model was not the best reader, at more than twice the cost. Every miss on every model
+was in one question, which says the question needs work, not the reader. (These runs had the second
+reviewer switched off to isolate the reader; with it on, 82 of 82 were found.)
 
 ## How this maps to how Equi builds
 
