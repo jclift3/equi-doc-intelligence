@@ -24,6 +24,7 @@ hundred thousand passages; past that the same interface sits on pgvector or a ve
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import threading
@@ -45,6 +46,7 @@ ARM_DEPTH = 40         # how many candidates each arm contributes before the mer
 # An absolute floor under any "meaning" candidate, so a question nothing in the corpus answers returns nothing
 # instead of its nearest noise. Model-specific: for the default model unrelated passages score about 0.45 to 0.51
 # and related ones 0.59 and up (evals/retrieval_eval.py prints the similarities of the right passages).
+MIN_COVERAGE = float(os.getenv("DOCINTEL_MIN_COVERAGE", "0.15"))  # rarity-weighted share of the question's words a keyword hit must contain
 MIN_COSINE = float(os.getenv("DOCINTEL_MIN_COSINE", "0.55"))
 _PAGE = re.compile(r"=== Page (\d+) ===")
 
@@ -216,13 +218,29 @@ def _fts_query(q: str) -> str:
     return " OR ".join(f'"{t}"*' for t in _terms(q))
 
 
-def _coverage(terms: list[str], snippet: str) -> float:
-    """Share of the question's words the passage matched. One shared word out of five is a weak keyword match
-    however well BM25 scores it against the other passages, so the keyword score is scaled by this."""
+def _coverage(terms: list[str], snippet: str, weight: dict[str, float] | None = None) -> float:
+    """Share of the question's words the passage matched, each word weighted by how rare it is in the index. One
+    shared word out of five is a weak keyword match however well BM25 scores it against the other passages, and
+    weaker still when the word is one every document uses ("manager"), so the keyword score is scaled by this."""
     if not terms:
         return 0.0
     hit = {m.lower() for m in re.findall(r"\[\[(.+?)\]\]", snippet)}
-    return sum(any(h.startswith(t[:4]) or t.startswith(h[:4]) for h in hit) for t in terms) / len(terms)
+    w = weight or {}
+    got = sum(w.get(t, 1.0) for t in terms if any(h.startswith(t[:4]) or t.startswith(h[:4]) for h in hit))
+    return got / (sum(w.get(t, 1.0) for t in terms) or 1.0)
+
+
+def _rarity(c, terms: list[str]) -> dict[str, float]:
+    """Weight per question word: high when few passages contain it. A word no passage contains is the rarest of all."""
+    n = c.execute(text("SELECT count(*) FROM chunks_fts")).scalar() or 1
+    out = {}
+    for t in terms:
+        try:
+            df = c.execute(text("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH :q"), {"q": f'"{t}"*'}).scalar() or 0
+        except Exception:
+            df = 0
+        out[t] = math.log(1 + n / (df + 1))
+    return out
 
 
 def _period_bounds(start: str | None, end: str | None) -> tuple[date | None, date | None]:
@@ -289,14 +307,19 @@ def _keyword_arm(query: str, allowed: set[int] | None, depth: int) -> list[tuple
                 "FROM chunks_fts f JOIN chunks c ON c.id = f.chunk_id "
                 "WHERE chunks_fts MATCH :q ORDER BY bm25(chunks_fts, 2.0, 1.0) LIMIT :n"),
                 {"q": expr, "n": depth * (6 if allowed is not None else 1)}).all()
+            terms = _terms(query)
+            rarity = _rarity(c, terms)
     except Exception:
         return []
-    terms = _terms(query)
     # Relative BM25 (0..1 against the best passage) x coverage (0..1, absolute), so a lone weak match stays weak.
     rows = [r for r in rows if allowed is None or r[3] in allowed]
     top = max((float(r[1]) for r in rows), default=0.0)
-    out = [(int(cid), (float(sc) / top if top > 0 else 0.0) * _coverage(terms, marked), snip) for cid, sc, snip, _doc, marked in rows]
-    return sorted((r for r in out if r[1] > 0), key=lambda r: -r[1])[:depth]
+    out = []
+    for cid, sc, snip, _doc, marked in rows:
+        cov = _coverage(terms, marked, rarity)
+        if cov >= MIN_COVERAGE:  # one generic word out of four ("manager") is not a match worth showing
+            out.append((int(cid), (float(sc) / top if top > 0 else 0.0) * cov, snip))
+    return sorted(out, key=lambda r: -r[1])[:depth]
 
 
 def _meaning_arm(query: str, allowed_chunks: set[int] | None, depth: int) -> list[tuple[int, float, float]]:

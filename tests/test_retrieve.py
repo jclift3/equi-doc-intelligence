@@ -1,5 +1,6 @@
 """Passage retrieval: chunking, the metadata filter, the keyword and meaning arms, and how their rankings merge."""
 
+import hashlib
 from datetime import date
 
 import numpy as np
@@ -20,7 +21,10 @@ class ConceptEmbedder:
 
     def _v(self, t: str) -> np.ndarray:
         t = t.lower()
-        v = np.array([float(any(w in t for w in ws)) for ws in CONCEPTS.values()] + [0.01], dtype=np.float32)
+        v = np.zeros(len(CONCEPTS) + 64, dtype=np.float32)
+        v[:len(CONCEPTS)] = [float(any(w in t for w in ws)) for ws in CONCEPTS.values()]
+        # A text about none of the concepts gets its own direction, so two unrelated texts are not "similar".
+        v[len(CONCEPTS) + int(hashlib.md5(t.encode()).hexdigest(), 16) % 64] = 0.01
         return v / np.linalg.norm(v)
 
     def embed_documents(self, texts):
@@ -185,3 +189,12 @@ def test_a_question_nothing_answers_returns_nothing_not_its_nearest_noise(db, em
     _seed()
     assert search("Okafor")["results"] == []  # no such word, and no passage close in meaning
     assert search("what is on the menu")["results"] == []  # only stopwords would have matched
+
+
+def test_one_common_word_is_not_a_keyword_match(db):
+    from docintel.retrieve import search
+
+    _seed()
+    # "fund" is in most passages here and nothing mentions a picnic or sandwiches: no result beats a noisy one.
+    assert search("fund picnic sandwiches umbrella", mode="keyword")["results"] == []
+    assert search("central bank meeting", mode="keyword")["results"]

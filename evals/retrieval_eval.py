@@ -119,8 +119,10 @@ def run() -> dict:
     index_s = time.perf_counter() - t0
     with session_scope() as s:
         passages = s.scalar(select(func.count(Chunk.id)))
-    if not embedding_status()["model"]:
-        raise SystemExit(f"No embedding model loaded ({embedding_status()['error']}). Set DOCINTEL_MODEL_EMBED.")
+    global MODES
+    if not embedding_status()["model"]:  # no model here (CI, a sandbox): the keyword arm can still be measured
+        print(f"No embedding model loaded ({embedding_status()['error']}); measuring the keyword arm only.", file=sys.stderr)
+        MODES = ("keyword",)
     rows, lat = [], {m: [] for m in MODES}
     for held, (kind, q, want, phrase) in [(False, c) for c in CASES] + [(True, c) for c in HOLDOUT]:
         r = {"kind": kind, "question": q, "held_out": held}
@@ -157,13 +159,14 @@ def report(o: dict) -> str:
         L += ["", f"Similarity of the right passage where the meaning arm found it: lowest {sims[0]}, median "
                   f"{sims[len(sims) // 2]}, highest {sims[-1]} ({len(sims)} questions). The floor under a meaning match "
                   "(MIN_COSINE in docintel/retrieve.py) has to sit below these and above unrelated passages."]
-    L += ["", f"The {o['held_out']['hybrid']['n']} held-out questions alone (never used to choose a setting):", "",
+    L += ["", f"The {o['held_out'][MODES[-1]]['n']} held-out questions alone (never used to choose a setting):", "",
           "| Mode | Found first | In top 3 | MRR |", "|---|---|---|---|"]
     L += [f"| {m} | {o['held_out'][m]['first']} | {o['held_out'][m]['top3']} | {o['held_out'][m]['mrr']} |" for m in MODES]
     L += ["", "## Every question", "", "Rank of the right passage (blank = not in the top 5).", "",
-          "| Kind | Question | keyword | meaning | hybrid |", "|---|---|---|---|---|"]
+          "| Kind | Question | " + " | ".join(MODES) + " |", "|---|---|" + "---|" * len(MODES)]
     for r in o["rows"]:
-        L.append(f"| {r['kind']}{' (held out)' if r['held_out'] else ''} | {r['question']} | {r['keyword'] or ''} | {r['meaning'] or ''} | {r['hybrid'] or ''} |")
+        L.append(f"| {r['kind']}{' (held out)' if r['held_out'] else ''} | {r['question']} | "
+                 + " | ".join(str(r[m] or "") for m in MODES) + " |")
     return "\n".join(L) + "\n"
 
 
