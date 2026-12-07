@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FolderSync, HardDriveUpload, Sparkles } from "lucide-react";
+import { FolderSync, Globe, HardDriveUpload, Sparkles } from "lucide-react";
 import { post, useApi } from "../lib";
 import { Badge, Button, Card, Loading, Page, pollJob } from "../ui";
 
@@ -61,6 +61,12 @@ export default function Connect() {
               <div>
                 <Button onClick={() => job("demo", () => post("/demo"))} disabled={busy === "demo"}><Sparkles size={14} /> {busy === "demo" ? "Processing the demo corpus (about a minute)…" : "Load the demo corpus"}</Button>
                 <p className="mt-2 text-[12px] text-muted">Synthetic manager documents with known answers: factsheets, letters, statements, CSV exports, scans and a decoy or two.</p>
+              </div>
+            )}
+            {d.public_available > 0 && (
+              <div>
+                <Button onClick={() => job("public", () => post("/public"))} disabled={busy === "public"}><Globe size={14} /> {busy === "public" ? "Downloading and reading the public documents (a few minutes)…" : `Add ${d.public_available} real public fund documents`}</Button>
+                <p className="mt-2 text-[12px] text-muted">Factsheets, monthly reports, a manager letter and an SEC filing that managers have published themselves. They are labelled "Real public" everywhere and link back to the original.</p>
               </div>
             )}
           </div>

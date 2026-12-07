@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { cls, pct, useApi, usd, when } from "../lib";
-import { Badge, Card, Empty, Loading, Page, Spark, Stat, statusTone, Table } from "../ui";
+import { Badge, Card, Empty, Loading, Page, PublicTag, Spark, Stat, statusTone, Table } from "../ui";
 
 export default function Overview() {
   const { data: d, error } = useApi<any>("/overview", 10000);
@@ -61,7 +61,7 @@ export default function Overview() {
             <Table head={["Fund", "Strategy", "Latest", "Return", "YTD", "Last 12 months", "Fund AUM"]}>
               {d.funds.map((f: any) => (
                 <tr key={f.fund} className="hover:bg-paper/60">
-                  <td className="font-medium">{f.fund}</td>
+                  <td className="font-medium"><span className="inline-flex items-center gap-2">{f.fund}{f.public && <PublicTag />}</span></td>
                   <td className="capitalize text-muted">{f.strategy}</td>
                   <td className="num text-muted">{f.latest_month}</td>
                   <td className={cls("num font-medium", f.return_pct >= 0 ? "text-up" : "text-down")}>{pct(f.return_pct)}</td>
@@ -77,7 +77,7 @@ export default function Overview() {
             <Table head={["Document", "Type", "Status", "Values", "Cost", "Ingested"]}>
               {d.documents.map((x: any) => (
                 <tr key={x.id}>
-                  <td className="font-medium">{x.name}</td>
+                  <td className="font-medium"><span className="inline-flex items-center gap-2">{x.name}{x.public && <PublicTag title={x.public.url} />}</span></td>
                   <td className="text-muted">{(x.doc_type ?? "").replace(/_/g, " ")}</td>
                   <td><Badge tone={statusTone(x.status)}>{x.status.replace("_", " ")}</Badge></td>
                   <td className="num">{x.values}</td>

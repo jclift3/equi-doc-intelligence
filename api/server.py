@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from docintel import monitor, observe
+from docintel import public as public_docs
 from docintel.config import ROOT, settings
 from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
 from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
@@ -96,12 +97,22 @@ def documents() -> list[dict]:
     with session_scope() as s:
         rows = s.execute(
             select(Document.id, Document.name, Document.source, Document.status, Document.doc_type, Document.as_of_date,
-                   Document.ingested_at, Document.error, Document.attempts,
+                   Document.ingested_at, Document.source_id, Document.error, Document.attempts,
                    select(func.count()).where(Fact.document_id == Document.id).scalar_subquery(),
                    select(func.coalesce(func.sum(ExtractionRun.cost_usd), 0.0)).where(ExtractionRun.document_id == Document.id).scalar_subquery())
             .where(Document.status != "superseded").order_by(Document.ingested_at.desc())).all()
-    keys = ["id", "name", "source", "status", "doc_type", "as_of", "ingested_at", "error", "attempts", "values", "cost_usd"]
-    return [dict(zip(keys, r)) for r in rows]
+    keys = ["id", "name", "source", "status", "doc_type", "as_of", "ingested_at", "source_id", "error", "attempts", "values", "cost_usd"]
+    out = [dict(zip(keys, r)) for r in rows]
+    for d in out:  # a real, publicly available document: where it came from, so anyone can check it
+        d["public"] = public_docs.info(d["source"], d.pop("source_id"))
+    return out
+
+
+def public_funds() -> set[str]:
+    """Funds whose values come from a real public document (the rest of the demo is synthetic)."""
+    with session_scope() as s:
+        return set(s.scalars(select(Fund.name).join(Fact, Fact.fund_id == Fund.id).join(Document, Fact.document_id == Document.id)
+                             .where(Document.source == public_docs.SOURCE, Document.status != "superseded").distinct()))
 
 
 def alert_dicts() -> list[dict]:
@@ -123,7 +134,8 @@ def overview():
         "latest_month": latest.strftime("%B %Y") if latest is not None else None,
         "funds": [] if glance.empty else glance.rename(columns={
             "Fund": "fund", "Strategy": "strategy", "Latest month": "latest_month", "Return %": "return_pct", "YTD %": "ytd_pct",
-            "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).to_dict("records"),
+            "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).assign(
+            public=lambda x: x["fund"].isin(public_funds())).to_dict("records"),
         "documents": documents()[:6],
         "sync": {"folder": folder, "last": last, "interval": settings.sync_interval_seconds, "error": getattr(_sync, "last_error", None)},
         "runs": observe.summary(rs),
@@ -573,6 +585,7 @@ def document(doc_id: int):
         out = {
             "id": d.id, "name": d.name, "status": d.status, "doc_type": d.doc_type, "error": d.error, "pages": d.page_count,
             "text_layer": d.has_text_layer, "as_of": d.as_of_date, "attempts": d.attempts,
+            "public": public_docs.info(d.source, d.source_id),
             "calls": [{"step": r.step, "model": r.model, "prompt": r.prompt_version, "input_tokens": r.input_tokens,
                        "output_tokens": r.output_tokens, "cost_usd": r.cost_usd, "latency_ms": r.latency_ms, "error": r.error} for r in d.runs],
             "values": [{"id": f.id, "fund": f.fund.name, "share_class": f.share_class or "", "metric": LABELS[f.metric], "period": f.period_end,
@@ -681,7 +694,7 @@ def connect():
     from docintel.connectors import gdrive
 
     out = {"connected": False, "has_client_file": settings.google_client_secrets.exists(), "folder": None, "folders": [],
-           "token_error": None, "last_report": None, "demo_available": (ROOT / "evals" / "corpus").exists(),
+           "token_error": None, "last_report": None, "demo_available": (ROOT / "evals" / "corpus").exists(), "public_available": len(public_docs.manifest()),
            "jobs": {k: v for k, v in _jobs.items() if k in ("demo", "oauth")}}
     try:
         creds = gdrive.load_credentials()
@@ -760,6 +773,19 @@ def demo():
         return f"Ingested {n} documents"
 
     return _job("demo", run)
+
+
+@app.post("/api/public")
+def public_endpoint():
+    """Download the real public fund documents listed in evals/public_funds/sources.json and ingest them."""
+    def run():
+        lines = public_docs.fetch()
+        r = public_docs.ingest()
+        failed = [x for x in lines if x.startswith("FAILED")]
+        return (f"{r.seen} public documents on file, {len(r.ingested)} newly ingested"
+                + (f"; {len(failed)} could not be downloaded" if failed else ""))
+
+    return _job("public", run)
 
 
 @app.post("/api/upload")

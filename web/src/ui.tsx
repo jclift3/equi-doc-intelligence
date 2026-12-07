@@ -51,6 +51,11 @@ export function Badge({ tone = "info", children }: { tone?: string; children: Re
   return <span className={cls("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold", TONES[tone] ?? TONES.info)}>{children}</span>;
 }
 
+/** A real, publicly available document (or a fund read from one), as opposed to the synthetic demo. */
+export function PublicTag({ title }: { title?: string }) {
+  return <span title={title ?? "From a real, publicly available document"} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-forest px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-lime">Real public</span>;
+}
+
 export const statusTone = (s: string) =>
   s === "processed" || s === "accepted" ? "ok" : s === "needs_review" ? "warn" : s === "failed" || s === "rejected" ? "error" : "info";
 
