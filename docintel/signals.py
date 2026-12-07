@@ -36,7 +36,7 @@ from .schemas import Resolutions, DocumentSignals, JudgeVerdicts, Readout
 from .taxonomy import BY_KEY, GROUP_LABELS, NOT_MENTIONED, SIGNALS, reader_guide
 from .validate import INSTRUCTION_MARKERS, norm_text
 
-PROMPT_VERSION = "2026-12-07.4"
+PROMPT_VERSION = "2026-12-07.5"
 MAX_TEXT_CHARS = 200_000
 
 _READER_RULES = """You read documents that fund managers send to their investors (letters, factsheets, \

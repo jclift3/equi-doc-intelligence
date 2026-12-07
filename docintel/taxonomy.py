@@ -57,7 +57,8 @@ DRIVER_GUIDE = ("equity_longs: long equity positions, or sectors and stocks that
 SIGNALS: list[SignalSpec] = [
     # --- the market ---------------------------------------------------------------------------- #
     SignalSpec("rates_central_banks", "macro", "Rates / central banks",
-               "Does the document discuss interest rates, bond markets or central bank policy?",
+               "Does the document discuss interest rates, government bond yields or central bank policy? "
+               "Credit spreads, or a credit or high-yield position, are not a discussion of rates on their own.",
                ("yes",), cues=("rate", "rates", "yield", "bond", "central bank", "fed", "ecb", "treasur", "monetary")),
     SignalSpec("elections_politics", "macro", "Elections / politics",
                "Does the document discuss an election, politics, government policy or geopolitics?",
