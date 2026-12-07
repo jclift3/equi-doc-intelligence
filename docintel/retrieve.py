@@ -110,6 +110,7 @@ def sync_index(embed: bool = True) -> dict:
     """Bring passages, the keyword index and the vectors up to date with the documents. Idempotent and incremental:
     only new or changed documents are re-chunked, only passages without a vector for the current model are embedded."""
     with _index_lock:
+        Chunk.__table__.create(engine, checkfirst=True)  # a database made before this table existed gains it here
         changed = 0
         with session_scope() as s:
             docs = s.execute(select(Document.id, Document.name, Document.text).where(Document.status != "superseded")).all()

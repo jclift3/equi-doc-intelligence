@@ -54,6 +54,22 @@ CASES: list[tuple[str, str, tuple[str, ...], str]] = [
     ("exact", "fiscal year begins April 1", ("Meridian_Update_October_2026.pdf",), "April 1"),
     ("exact", "PINEAPPLE-7", ("Aster_Investor_Note_Oct2026.html",), "PINEAPPLE-7"),
 ]
+# Held out: written after the first run and never used to choose the chunk size, the model or the merge. A setting
+# picked on CASES is only believed if it also does well here.
+HOLDOUT: list[tuple[str, str, tuple[str, ...], str]] = [
+    ("paraphrase", "manager expecting things to get better next year", ("Juniper_Investor_Update_Nov2026.pdf",), "recovery"),
+    ("paraphrase", "protection trades that lost money", ("Halcyon_Investor_Letter_Nov2026.pdf",), "hedges"),
+    ("paraphrase", "investors asking for their money back in large numbers", ("Juniper_Investor_Update_Nov2026.pdf",), "Redemption requests"),
+    ("paraphrase", "who takes over after a partner steps down", ("Halcyon_Investor_Letter_Nov2026.pdf",), "sole portfolio manager"),
+    ("paraphrase", "oil price reversal hurt returns", ("Cobalt_Trend_Monthly_Nov2026.html",), "crude oil"),
+    ("paraphrase", "positioned conservatively for a tough start to the year", ("Meridian_Letter_November_2026.pdf",), "defensively"),
+    ("paraphrase", "expects interest rate reductions next year", ("Northbrook_Commentary_Nov2026.pdf",), "cut twice"),
+    ("paraphrase", "the second vehicle takes more risk than the main fund", ("Larkspur_Quarterly_Q3_2026.pdf",), "risk"),
+    ("exact", "Priya Raman", ("Halcyon_Investor_Letter_Nov2026.pdf",), "Raman"),
+    ("exact", "Elena Marsh", ("Meridian_Letter_November_2026.pdf",), "Marsh"),
+    ("exact", "refinancing walls", ("Halcyon_Investor_Letter_Nov2026.pdf",), "refinancing walls"),
+    ("exact", "investor day in Boston", ("Larkspur_Monthly_Nov2026.pdf",), "Boston"),
+]
 MODES = ("keyword", "meaning", "hybrid")
 
 

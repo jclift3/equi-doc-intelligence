@@ -146,13 +146,13 @@ def test_retrieval_eval_scoring_and_its_labels_point_at_real_text():
     from pathlib import Path
 
     from docintel.parsing import parse
-    from evals.retrieval_eval import CASES, HERE, rank_of, summarize
+    from evals.retrieval_eval import CASES, HERE, HOLDOUT, rank_of, summarize
 
     res = [{"document": "a.pdf", "passage": "nothing"}, {"document": "b.pdf", "passage": "The Gate was applied"}]
     assert rank_of(res, ("b.pdf",), "gate") == 2 and rank_of(res, ("a.pdf",), "gate") is None
     assert summarize([1, 2, None, 4]) == {"n": 4, "first": 1, "top3": 2, "mrr": round((1 + 0.5 + 0.25) / 4, 3)}
     # Every label names a real file whose text contains the phrase, so a miss is the search's fault, not the label's.
-    for _kind, q, docs, phrase in CASES:
+    for _kind, q, docs, phrase in CASES + HOLDOUT:
         for name in docs:
             p = next(Path(HERE / f).joinpath(name) for f in ("corpus", "corpus_narrative") if (HERE / f / name).exists())
             assert phrase.lower() in parse(p.read_bytes(), name).full_text.lower(), (q, name)
