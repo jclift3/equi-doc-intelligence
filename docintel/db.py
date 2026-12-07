@@ -326,7 +326,9 @@ class SyncState(Base):
     value: Mapped[str | None] = mapped_column(Text)
 
 
-engine = create_engine(settings.database_url, future=True)
+engine = create_engine(settings.database_url, future=True,
+                       # a document is written in one transaction; other writers wait for it instead of failing
+                       connect_args={"timeout": 60} if settings.database_url.startswith("sqlite") else {})
 
 if engine.dialect.name == "sqlite":
 

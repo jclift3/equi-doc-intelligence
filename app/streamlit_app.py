@@ -131,7 +131,7 @@ def page_overview() -> None:
             folder = get_state(s, "drive_folder_id") or settings.drive_folder_id
             last = get_state(s, "last_sync:gdrive")
         if folder:
-            st.caption(f"Watching Drive folder `{folder}` · last sync {last or 'never'} · every {settings.sync_interval_seconds}s"
+            st.caption(f"Watching Drive folder `{folder}` · last sync {last or 'never'} · checks every {settings.watch_poll_seconds:g}s"
                        + (f" · ⚠️ {SYNC.last_error}" if SYNC.last_error else ""))
         elif not c["docs"]:
             st.info("No Drive folder connected yet. Go to **Connect** to link Google Drive, or load the demo corpus.")

@@ -39,8 +39,11 @@ def ingest_bytes(
     data: bytes,
     mime_type: str = "",
     modified_at: datetime | None = None,
+    on_start=None,
 ) -> int | None:
-    """Ingest one file. Returns the document id, or None if this exact version was already ingested."""
+    """Ingest one file. Returns the document id, or None if this exact version was already ingested.
+
+    ``on_start(doc_id)`` is called once the document row exists, before it is read (the live feed uses it)."""
     content_hash = hashlib.sha256(data).hexdigest()
     with session_scope() as s:
         existing = s.scalar(
@@ -74,6 +77,8 @@ def ingest_bytes(
         s.flush()
         doc_id = doc.id
 
+    if on_start is not None:
+        on_start(doc_id)
     _run(doc_id, name, data)
     return doc_id
 
