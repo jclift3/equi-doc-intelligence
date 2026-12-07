@@ -100,16 +100,17 @@ def test_charts_are_built_in_code(db):
     assert "error" in tool_chart("line", "strategy").data
 
 
-def test_full_text_search_ranks_pages_and_returns_the_passage(db):
+def test_keyword_search_ranks_passages_and_returns_the_passage(db):
     from docintel.explore import search_text
     from docintel.query import tool_search_documents
 
     _seed()
     hits = search_text("japanese equities")
     assert hits[0]["document"] == "alpha_letter.pdf" and hits[0]["page"] == 2 and "[[" in hits[0]["snippet"]
-    # A query naming the fund still ranks the page that discusses the topic first, and the model gets that page.
-    top = tool_search_documents("Alpha Fund duration").data["results"][0]
-    assert top["page"] == 2 and "trimmed duration" in top["page_text"]
+    assert hits[0]["matched_by"] == ["keyword"]
+    r = tool_search_documents("Alpha Fund duration").data
+    assert r["results"][0]["page"] == 2 and "trimmed duration" in r["results"][0]["passage"]
+    assert r["searched_by"] == ["keyword"] and "keyword search" in r["warning"]  # no embedder in tests: says so
     assert search_text("spread")[0]["document"] == "beta_factsheet.pdf"  # stemmed: spread ~ spreads
     assert search_text("") == []
 

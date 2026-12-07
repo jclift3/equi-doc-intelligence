@@ -24,6 +24,7 @@ This file is read by coding agents before they change anything. It is short on p
 |---|---|---|
 | `make test` | no | 180 or so unit and fault-injection tests |
 | `python -m evals.inject_errors --no-write --gate` | no | the checks still stop the required share of broken numbers |
+| `python -m evals.retrieval_eval` | no (open embedding model; keyword arm only without it) | search: the right passage ranked first, words vs meaning vs both |
 | `python -m evals.signals_eval --gate` | yes | statements against hand labels, planted errors, judge calibration |
 | `python -m evals.run_evals` | yes | numbers, questions and alerts against ground truth |
 
@@ -42,5 +43,5 @@ one without saying why in the pull request.
 ## Where things are
 
 `docintel/pipeline.py` ingestion steps · `extract.py` and `validate.py` numbers · `taxonomy.py` and `signals.py`
-statements · `query.py` and `explore.py` Ask and its tools · `monitor.py` alerts · `llm.py`, `trace.py`, `observe.py`,
+statements · `query.py` and `explore.py` Ask and its tools · `retrieve.py` search · `monitor.py` alerts · `llm.py`, `trace.py`, `observe.py`,
 `replay.py` the harness · `api/server.py` the API · `web/src` the app · `evals/` everything that measures it.

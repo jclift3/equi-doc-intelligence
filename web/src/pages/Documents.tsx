@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { RotateCw, Search } from "lucide-react";
 import { api, cls, post, secs, useApi, usd, when } from "../lib";
-import { snippetHtml } from "../search";
+import { MatchTag, snippetHtml } from "../search";
 import { Badge, Button, Card, Empty, Evidence, Loading, Page, pollJob, statusTone, Table } from "../ui";
 
 function Detail({ id, onChange }: { id: number; onChange: () => void }) {
@@ -86,14 +86,14 @@ export default function Documents() {
             <div className="border-b border-line px-4 py-3">
               <div className="flex items-center gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2 focus-within:border-ink/40">
                 <Search size={14} className="text-faint" />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the text of every document"
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search every document by words or meaning"
                   className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint" />
               </div>
             </div>
             <div className="max-h-[700px] divide-y divide-line/70 overflow-y-auto">
               {hits ? hits.map((h) => (
                 <button key={h.document_id} onClick={() => setSel(h.document_id)} className={cls("block w-full px-5 py-3 text-left", h.document_id === active ? "bg-lime/50" : "hover:bg-paper/70")}>
-                  <div className="flex items-baseline gap-2"><span className="truncate text-[13px] font-medium">{h.document}</span>{h.page && <span className="shrink-0 text-[11px] text-faint">p. {h.page}</span>}</div>
+                  <div className="flex items-baseline gap-2"><span className="truncate text-[13px] font-medium">{h.document}</span>{h.page && <span className="shrink-0 text-[11px] text-faint">p. {h.page}</span>}<MatchTag by={h.matched_by} /></div>
                   <div className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-muted" dangerouslySetInnerHTML={{ __html: snippetHtml(h.snippet) }} />
                   {byId.get(h.document_id) && <div className="mt-1 text-[11px] text-faint">{byId.get(h.document_id).values} values</div>}
                 </button>

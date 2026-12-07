@@ -65,6 +65,13 @@ def sync_once(connector) -> SyncReport:
         corroborate(s, set(s.scalars(select(Fund.id))))
     with session_scope() as s:
         set_state(s, f"last_sync:{connector.source}", time.strftime("%Y-%m-%dT%H:%M:%S%z"))
+    if report.ingested or report.removed:
+        try:  # new text becomes searchable as part of the same sync; search also catches up by itself
+            from .retrieve import sync_index
+
+            sync_index()
+        except Exception as e:
+            log.warning("search index not updated: %s", e)
     return report
 
 

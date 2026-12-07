@@ -9,7 +9,15 @@ export function snippetHtml(s: string) {
   return esc.replace(/\[\[(.+?)\]\]/g, '<mark class="rounded bg-lime px-0.5 text-ink">$1</mark>');
 }
 
-type Item = { kind: "ask" | "fund" | "doc"; label: string; sub?: string; html?: string; go: () => void };
+type Item = { kind: "ask" | "fund" | "doc"; label: string; sub?: string; html?: string; by?: string[]; go: () => void };
+
+/** How a passage was found: its words, its meaning, or both. */
+export function MatchTag({ by }: { by?: string[] }) {
+  if (!by?.length) return null;
+  const both = by.length > 1;
+  return <span className={cls("shrink-0 rounded px-1.5 py-px text-[10px] font-medium", both ? "bg-lime text-ink" : by[0] === "meaning" ? "bg-llm-soft text-llm" : "bg-paper text-muted")}
+    title={both ? "Matched on the words and on the meaning" : by[0] === "meaning" ? "Matched on meaning; the words differ" : "Matched on the words"}>{both ? "words + meaning" : by[0] === "meaning" ? "meaning" : "words"}</span>;
+}
 
 /** One search box for everything: funds by name, documents by their text, or ask the question. ⌘K / Ctrl-K. */
 export function SearchPalette() {
@@ -42,7 +50,7 @@ export function SearchPalette() {
     ...(res?.funds ?? []).map((f: any) => ({ kind: "fund" as const, label: f.fund, sub: `${f.values} values · latest ${f.last_period}`,
       go: close(() => nav(`/data?fund=${encodeURIComponent(f.fund)}`)) })),
     ...(res?.documents ?? []).map((d: any) => ({ kind: "doc" as const, label: d.document, sub: d.page ? `page ${d.page}` : undefined,
-      html: snippetHtml(d.snippet), go: close(() => nav(`/documents?doc=${d.document_id}&q=${encodeURIComponent(q.trim())}`)) })),
+      html: snippetHtml(d.snippet), by: d.matched_by, go: close(() => nav(`/documents?doc=${d.document_id}&q=${encodeURIComponent(q.trim())}`)) })),
   ] : [];
 
   const icon = { ask: MessageSquareText, fund: Landmark, doc: FileText };
@@ -78,13 +86,14 @@ export function SearchPalette() {
                       className={cls("flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left", j === i ? "bg-lime/50" : "")}>
                       <Icon size={15} className={cls("mt-0.5 shrink-0", it.kind === "ask" ? "text-gold" : "text-ink")} />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline gap-2"><span className="truncate text-[13.5px] font-medium text-ink">{it.label}</span>{it.sub && <span className="shrink-0 text-[11.5px] text-faint">{it.sub}</span>}</div>
+                        <div className="flex items-baseline gap-2"><span className="truncate text-[13.5px] font-medium text-ink">{it.label}</span>{it.sub && <span className="shrink-0 text-[11.5px] text-faint">{it.sub}</span>}<MatchTag by={it.by} /></div>
                         {it.html && <div className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-muted" dangerouslySetInnerHTML={{ __html: it.html }} />}
                       </div>
                     </button>
                   </div>
                 );
               })}
+              {res?.note && <div className="px-3 pt-2 text-[11.5px] text-warn">Keyword search only: no embedding model is loaded.</div>}
               {res && items.length === 1 && <div className="px-3 py-3 text-[12.5px] text-muted">No fund or document matches. Ask it instead.</div>}
             </div>
           </div>

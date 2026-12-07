@@ -33,6 +33,9 @@ class ModelRoutes:
     judge: str = os.getenv("DOCINTEL_MODEL_JUDGE", "claude-haiku-5-5")
     # Second review: when the checks or the judge hold an answer, a stronger model with the whole document tries to
     # settle it before a person is asked.
+    # Embeddings for passage search (docintel/retrieve.py). "local:<model>" runs on this machine with no key;
+    # "none" turns the meaning arm off and search uses keywords only.
+    embed: str = os.getenv("DOCINTEL_MODEL_EMBED", "local:BAAI/bge-base-en-v1.5")
     resolve: str = os.getenv("DOCINTEL_MODEL_RESOLVE", os.getenv("DOCINTEL_MODEL_ESCALATE", "claude-opus-5-5"))
 
 

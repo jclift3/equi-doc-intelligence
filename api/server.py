@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 
 from docintel import monitor, observe
 from docintel.config import ROOT, settings
-from docintel.explore import DEFAULT_QUESTIONS, popular_questions, search_text, suggest_followups
+from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
 from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
 from docintel.normalize import format_value, merge_funds
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
@@ -38,6 +38,16 @@ init_db()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     sync()  # start watching the Drive folder
+
+    def index():  # passages and vectors for search, off the request path
+        try:
+            from docintel.retrieve import sync_index
+
+            sync_index()
+        except Exception:
+            pass
+
+    threading.Thread(target=index, daemon=True).start()
     yield
 
 
@@ -226,7 +236,7 @@ def _answer_payload(a) -> dict:
                for r in src.itertuples()]
     charts = [t["output"]["chart"] for t in a.trace if t["tool"] == "chart" and isinstance(t["output"], dict)
               and "chart" in t["output"]][:3]
-    docs = [{k: v for k, v in h.items() if k != "page_text"}
+    docs = [{k: v for k, v in h.items() if k != "passage"}
             for t in a.trace if t["tool"] == "search_documents" for h in t["output"].get("results", [])][:5]
     said = {}
     for tr in a.trace:
@@ -299,11 +309,13 @@ def suggestions():
 
 
 @app.get("/api/search")
-def search(q: str, limit: int = 8):
-    """Global search: funds by name, documents by full text (ranked, with page and snippet)."""
+def search(q: str, limit: int = 8, mode: str = "hybrid"):
+    """Global search: funds by name; passages by keyword and by meaning, merged (docintel/retrieve.py)."""
+    from docintel.retrieve import search as passages
+
     q = q.strip()
     if not q:
-        return {"funds": [], "documents": []}
+        return {"funds": [], "documents": [], "searched_by": []}
     df = current_facts(facts_frame(False))
     funds = []
     if not df.empty:
@@ -316,7 +328,20 @@ def search(q: str, limit: int = 8):
                 g = df[df["fund_id"] == fid]
                 funds.append({"fund": name, "score": round(score), "values": int(len(g)),
                               "last_period": max(g["period_end"]).isoformat()})
-    return clean({"funds": funds, "documents": search_text(q, limit)})
+    r = passages(q, limit=limit, mode=mode if mode in ("hybrid", "keyword", "meaning") else "hybrid", per_document=1)
+    return clean({"funds": funds, "documents": r["results"], "searched_by": r["arms"], "note": r.get("note")})
+
+
+@app.get("/api/search/status")
+def search_status():
+    """What the passage index holds and which embedding model, if any, is in use."""
+    from docintel.db import Chunk
+    from docintel.llm import embedding_status
+
+    with session_scope() as s:
+        n = s.scalar(select(func.count(Chunk.id))) or 0
+        e = s.scalar(select(func.count(Chunk.id)).where(Chunk.embedding.is_not(None))) or 0
+    return {"passages": n, "embedded": e, **embedding_status()}
 
 
 # --------------------------------------------------------------------------- #

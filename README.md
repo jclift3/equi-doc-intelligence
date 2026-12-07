@@ -19,6 +19,7 @@ in both opens the page and line it rests on. Nothing is trusted because a model 
 - [What you get](#what-you-get)
 - [The ontology](#the-ontology)
 - [How an item earns its place](#how-an-item-earns-its-place)
+- [How search works](#how-search-works)
 - [How I know it works](#how-i-know-it-works)
 - [Tracing: inspect, replay and cost every call](#tracing-inspect-replay-and-cost-every-call)
 - [Models are configuration](#models-are-configuration)
@@ -105,6 +106,39 @@ Failure is handled the same deliberate way. A timeout or rate limit is retried w
 the job moves to a stand-in model. A refusal or unusable output is *not* retried on another model,
 because that is a quality decision and not a recovery. A document that fails mid-run writes
 nothing half-done, keeps its trace, and is picked up on the next sync.
+
+## How search works
+
+Search is staged, so the expensive step only ever looks at a short list.
+
+1. **Narrow by what is already known.** A question about one fund, one kind of document or one
+   period is cut down to those documents with a plain database filter before any text is searched.
+   Questions about numbers do not search text at all: they go to the tables.
+2. **Two searches over small passages.** One matches the words (good for a name, a ticker, an
+   exact phrase). One matches the meaning, using embeddings from an open model that runs locally
+   (good for "people leaving" when the letter says "our senior analyst departed").
+3. **Blend, with floors.** The two scores are combined, and each hit is labelled *words*,
+   *meaning* or both. A hit that shares one common word, or sits no closer in meaning than
+   unrelated text, is dropped: a question nothing answers returns nothing.
+
+The agent behind Ask can call this with any of the filters, alongside its query tools and the
+profile, so a cross-fund question ("which managers mention gates?") reads the profile and a
+one-off question falls back to search.
+
+Measured on 36 labelled questions over 30 test documents, 12 of them held out and never used to
+choose a setting ([report](evals/results/20261207-144314-retrieval.md), `make retrieval`):
+
+| | Right passage ranked first | In the top 3 |
+|---|---|---|
+| Words only | 14 of 36 | 17 |
+| Meaning only | 21 of 36 | 26 |
+| Both | 25 of 36 | 30 |
+
+Exact names and phrases: 12 of 12 first with both, where meaning alone gets 9. Reworded questions:
+13 of 24 first, where words alone get 3. On the held-out questions alone it is 7 of 12 first, so
+this is the honest weak spot: two of those reworded questions are not found at all. The first
+version I built scored worse than plain keyword search on exact names; the report and
+`evals/retrieval_tune.py` show what was changed and why.
 
 ## How I know it works
 
@@ -264,8 +298,9 @@ make eval                                         # numbers, questions and alert
   13F), UCITS and '40 Act factsheets and shareholder letters, and listed-fund reports are public
   and cover thousands of managers. Private letters arrive through the allocator's own inbox and
   data room. The plan is a source registry with one connector per source, the same pipeline behind all of them.
-- **Search that scales.** Filter on the profile and the table first, then hybrid keyword and
-  embedding retrieval with a reranker over what remains.
+- **Search at a million documents.** The stages are built (below); what changes is the storage under them:
+  Postgres with a vector index instead of SQLite and an in-memory scan, and a reranking model over the top
+  fifty. The eval is already there to say whether each change helps.
 - **A second provider adapter**, so the reader and the judge sit on different vendors, chosen by the evals.
 - **Tighten the question the one wrong answer exposed**, and re-run.
 
