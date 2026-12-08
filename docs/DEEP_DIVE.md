@@ -21,7 +21,7 @@ sentence it came from.
   cut risk? has a key person left? is there a gate?), so what managers *say* becomes a profile of
   traits per manager, in rows
   you can filter, count and alert on. See [Meaning, not just tables](#meaning-not-just-tables).
-- **The results** (Dec 8 run, [report](../evals/results/20261208-audit.md)). 370 of 370 numbers found in 23 deliberately messy documents, none wrong,
+- **The results** (Dec 8 run on the final code, [report](../evals/results/20261208-142218-final-main.md)). 369 of 370 numbers found in 23 deliberately messy documents, none wrong,
   32 of 32 questions answered, about 5 cents a document. 17 of 17 on three real public factsheets.
 - **Tested, not assumed.** We broke 1,537 correct numbers on purpose; the checks stopped 88%.
 - **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` needs no model key.

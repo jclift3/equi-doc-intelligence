@@ -56,21 +56,23 @@ Here the sign came from the word "lost", and a check confirmed it.*
 
 ## Results, with their denominators
 
-Measured on December 8, 2026 on the merged code, with the real model and a real Drive folder
-([audit report](evals/results/20261208-audit.md)). The test documents are invented so the right
+Measured on December 8, 2026: the live evals on the final code
+([numbers, Ask and alerts](evals/results/20261208-142218-final-main.md),
+[what managers wrote](evals/results/20261208-143818-final-main.md)), and onboarding with the real model and a real
+Drive folder earlier that day ([audit report](evals/results/20261208-audit.md)). The test documents are invented so the right
 answers are known; that also means I wrote them, so the misses below matter more than the hits.
 
 | What was measured | Result |
 |---|---|
-| Values extracted, 23 documents, 8 managers | 370 of 370, 0 wrong; 1 document held for a person (a low-resolution scan) |
-| Questions answered (rankings, compounding, terms, alerts, a prompt-injection trap) | 32 of 32 |
+| Values extracted, 23 documents, 8 managers | 369 of 370, 0 wrong; 1 value held for a person (a low-resolution scan). The miss is one fund term, which two earlier runs that day found, so it varies run to run |
+| Questions answered (rankings, compounding, terms, alerts, a prompt-injection trap) | 32 of 32, none errored; no answer cited an id or a number that no tool returned |
 | Alerts on planted events (outflows, a revised estimate, a doubled notice period) | 7 of 7, 0 extra |
 | Onboarding a 13-file Drive folder | 3 min 34 s; a new file dropped in afterwards was read 12 s after it was seen |
 | Broken numbers stopped by the checks (1,359 planted: wrong sign, unit, digit, period, fund) | 1,199, or 88%. Misses: a value dated one month early (64 of 178 get through), given to another share class (10 of 30), to another fund in the same document (3 of 11) |
 | 16 real public fund documents (no answer key) | read end to end; a read-through found 2 of 96 accepted statements wrong and 4 weak ([read-through](evals/results/20261207-public-funds-readthrough.md)) |
 | Cost | about 5 cents a demo document; about 16 cents a longer public one |
 
-![Every measure from the December 8 run, with its denominator](docs/img/audit-20261208.png)
+![Every measure from the December 8 morning audit run, with its denominator](docs/img/audit-20261208.png)
 
 ## Why an allocator can trust the table
 
@@ -101,9 +103,10 @@ Arithmetic (compounding, Sharpe, drawdown, rankings, counts) is always code, nev
 Every letter is also asked the same set of narrow questions, each with a fixed list of answers
 (did they cut risk? did a key person leave? is there a gate? what helped and what hurt?), so what
 managers *say* becomes rows you can filter, count and alert on. A blind judge checks each answer
-against its passage; on 24 hand-labelled letters, 82 of 82 labelled answers were found and none
-accepted wrong, and 366 of 386 deliberately wrong answers were stopped
-([report](evals/results/20261208-094934-main-audit.md)). The questions live in one file,
+against its passage; on 24 hand-labelled letters, 81 of 82 labelled answers were found and none
+accepted wrong (the one miss was held for a person, and the reader was right), and 363 of 381 deliberately wrong
+answers were stopped; a second reviewer repaired 351 of those and let none back in
+([report](evals/results/20261208-143818-final-main.md)). The questions live in one file,
 [`docintel/taxonomy.py`](docintel/taxonomy.py), so adding one is adding an entry and its labelled answers.
 
 ![Manager letters: checked answers, key-person and team changes in the manager's own words](docs/img/app/managers.png)

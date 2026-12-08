@@ -17,6 +17,7 @@ KEY = "sk-ant-test-0123456789abcdefWXYZ"
 
 @pytest.fixture()
 def hosted(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)  # a developer .env key would make the session report "server"
     monkeypatch.setenv("SESSION_SECRET", "x" * 40)
     monkeypatch.setenv("DEMO_LOGINS", "equi:open-sesame,jacob:pw2")
     object.__setattr__(settings, "hosted", True)
