@@ -95,3 +95,15 @@ def test_a_class_with_extra_months_is_folded_into_the_fund_row_when_shared_month
     glance, _ = glance_frame(cur)
     assert list(glance["Fund"]) == ["Northbrook"]
     assert glance["Last 12 months"].iloc[0][-3:] == [0.4, 1.0, 2.34]
+
+
+def test_the_app_shows_model_tiers_not_model_names():
+    from api.server import clean
+    from docintel.config import hide_model_names, model_tier, settings
+
+    assert model_tier(settings.models.extract) == "mid model" and model_tier(settings.models.escalate) == "large model"
+    assert model_tier("local:BAAI/bge-base-en-v1.5") == "open embedding model"
+    shown = clean({"calls": [{"model": settings.models.judge}], "md": f"Models: {settings.models.read} then {settings.models.resolve}"})
+    assert shown == {"calls": [{"model": "small model"}], "md": "Models: mid model then large model"}
+    assert clean({"model": settings.models.judge}, raw=True) == {"model": settings.models.judge}  # replay needs the real id
+    assert hide_model_names("Claude Monet, a fund called Gemini Partners") == "Claude Monet, a fund called Gemini Partners"
