@@ -84,3 +84,39 @@ def error_breakdown(rs: list[dict] | None = None) -> list[dict]:
             c["count"] += 1
             c["example"] = c["example"] or str((e.detail or {}).get("error") or (e.detail or {}).get("because") or "")[:160]
     return sorted(counts.values(), key=lambda c: -c["count"])
+
+
+def workflows(rs: list[dict] | None = None) -> list[dict]:
+    """Cost and latency per kind of work (a document read, a question answered), which is how the spend is budgeted."""
+    rs = runs(1000) if rs is None else rs
+    by: dict[str, list[dict]] = defaultdict(list)
+    for r in rs:
+        by[r["kind"]].append(r)
+    out = []
+    for kind, g in by.items():
+        lat = sorted(r["duration_ms"] for r in g)
+        cost = sum(r["cost_usd"] for r in g)
+        out.append({"workflow": kind, "runs": len(g), "cost_usd": cost, "cost_per_run": cost / len(g),
+                    "llm_calls_per_run": sum(r["llm_calls"] for r in g) / len(g), "failed": sum(r["outcome"] == "failed" for r in g),
+                    "p50_ms": lat[len(lat) // 2], "p95_ms": lat[min(len(lat) - 1, int(0.95 * len(lat)))]})
+    return sorted(out, key=lambda w: -w["cost_usd"])
+
+
+def steps() -> list[dict]:
+    """The same spend cut by pipeline step and model: where the money and the waiting go."""
+    from .db import ModelCall
+
+    by: dict[tuple, dict] = {}
+    with session_scope() as s:
+        for c in s.scalars(select(ModelCall)):
+            d = by.setdefault((c.workflow, c.step or "", c.model), {"workflow": c.workflow, "step": c.step or "", "model": c.model,
+                                                                    "calls": 0, "failed": 0, "cost_usd": 0.0, "ms": []})
+            d["calls"] += 1
+            d["failed"] += c.status != "ok"
+            d["cost_usd"] += c.cost_usd or 0.0
+            d["ms"].append(c.latency_ms or 0)
+    out = []
+    for d in by.values():
+        ms = sorted(d.pop("ms"))
+        out.append({**d, "cost_per_call": d["cost_usd"] / d["calls"], "p50_ms": ms[len(ms) // 2]})
+    return sorted(out, key=lambda d: -d["cost_usd"])

@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import extract as ex
-from . import trace
+from . import signals, trace
 from .config import DATA_DIR, settings
 from .db import Document, ExtractionRun, Fact, session_scope
 from .grids import find_grids
@@ -39,8 +39,11 @@ def ingest_bytes(
     data: bytes,
     mime_type: str = "",
     modified_at: datetime | None = None,
+    on_start=None,
 ) -> int | None:
-    """Ingest one file. Returns the document id, or None if this exact version was already ingested."""
+    """Ingest one file. Returns the document id, or None if this exact version was already ingested.
+
+    ``on_start(doc_id)`` is called once the document row exists, before it is read (the live feed uses it)."""
     content_hash = hashlib.sha256(data).hexdigest()
     with session_scope() as s:
         existing = s.scalar(
@@ -74,6 +77,8 @@ def ingest_bytes(
         s.flush()
         doc_id = doc.id
 
+    if on_start is not None:
+        on_start(doc_id)
     _run(doc_id, name, data)
     return doc_id
 
@@ -186,6 +191,9 @@ def process_document(doc_id: int, data: bytes) -> None:
             sp.set(accepted=sum(c.passed for c in cands), needs_review=sum(not c.passed for c in cands))
         with t.span("corroborate") as sp:
             sp.set(accepted_on_second_source=corroborate(s, {f.fund_id for f in doc.facts}))
+        if parsed.kind != "csv" and signals.enabled():
+            # The meaning layer. A reader or judge failure is recorded and leaves the numbers untouched.
+            signals.run_for_document(s, doc, parsed, data)
 
 
 def _check_summary(cands: list[Candidate]) -> dict:
@@ -292,6 +300,7 @@ def _log_run(s: Session, doc: Document, step: "ex.LLMStep") -> None:
     s.add(
         ExtractionRun(
             document=doc,
+            trace_id=trace.current().id,
             step=step.step,
             model=step.model,
             prompt_version=ex.PROMPT_VERSION,

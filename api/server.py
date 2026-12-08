@@ -6,8 +6,11 @@ to web/dist and served from here, so one process serves both.
 
 from __future__ import annotations
 
+import json
 import math
 import os
+import queue
+import re
 import threading
 from contextlib import asynccontextmanager
 from datetime import date, datetime
@@ -15,13 +18,15 @@ from pathlib import Path
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from docintel import monitor, observe
+from docintel import public as public_docs
 from docintel.config import ROOT, settings
+from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
 from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
 from docintel.normalize import format_value, merge_funds
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
@@ -35,6 +40,16 @@ init_db()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     sync()  # start watching the Drive folder
+
+    def index():  # passages and vectors for search, off the request path
+        try:
+            from docintel.retrieve import sync_index
+
+            sync_index()
+        except Exception:
+            pass
+
+    threading.Thread(target=index, daemon=True).start()
     yield
 
 
@@ -83,16 +98,26 @@ def documents() -> list[dict]:
     with session_scope() as s:
         rows = s.execute(
             select(Document.id, Document.name, Document.source, Document.status, Document.doc_type, Document.as_of_date,
-                   Document.ingested_at, Document.error, Document.attempts,
+                   Document.ingested_at, Document.source_id, Document.error, Document.attempts,
                    select(func.count()).where(Fact.document_id == Document.id).scalar_subquery(),
                    select(func.coalesce(func.sum(ExtractionRun.cost_usd), 0.0)).where(ExtractionRun.document_id == Document.id).scalar_subquery())
             .where(Document.status != "superseded").order_by(Document.ingested_at.desc())).all()
-    keys = ["id", "name", "source", "status", "doc_type", "as_of", "ingested_at", "error", "attempts", "values", "cost_usd"]
-    return [dict(zip(keys, r)) for r in rows]
+    keys = ["id", "name", "source", "status", "doc_type", "as_of", "ingested_at", "source_id", "error", "attempts", "values", "cost_usd"]
+    out = [dict(zip(keys, r)) for r in rows]
+    for d in out:  # a real, publicly available document: where it came from, so anyone can check it
+        d["public"] = public_docs.info(d["source"], d.pop("source_id"))
+    return out
+
+
+def public_funds() -> set[str]:
+    """Funds whose values come from a real public document (the rest of the demo is synthetic)."""
+    with session_scope() as s:
+        return set(s.scalars(select(Fund.name).join(Fact, Fact.fund_id == Fund.id).join(Document, Fact.document_id == Document.id)
+                             .where(Document.source == public_docs.SOURCE, Document.status != "superseded").distinct()))
 
 
 def alert_dicts() -> list[dict]:
-    return [a.to_dict() for a in monitor.run_rules()]
+    return [a.to_dict() for a in monitor.all_alerts()]
 
 
 @app.get("/api/overview")
@@ -110,9 +135,11 @@ def overview():
         "latest_month": latest.strftime("%B %Y") if latest is not None else None,
         "funds": [] if glance.empty else glance.rename(columns={
             "Fund": "fund", "Strategy": "strategy", "Latest month": "latest_month", "Return %": "return_pct", "YTD %": "ytd_pct",
-            "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).to_dict("records"),
+            "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).assign(
+            public=lambda x: x["fund"].isin(public_funds())).to_dict("records"),
         "documents": documents()[:6],
-        "sync": {"folder": folder, "last": last, "interval": settings.sync_interval_seconds, "error": getattr(_sync, "last_error", None)},
+        "sync": {"folder": folder, "last": last, "interval": settings.watch_poll_seconds, "error": getattr(_sync, "last_error", None),
+                 **(_sync.status() if _sync else {})},
         "runs": observe.summary(rs),
         "has_key": bool(os.getenv("ANTHROPIC_API_KEY")),
     })
@@ -204,29 +231,246 @@ def alerts():
                         "quote": f.source_quote}
     for a in out:
         a["evidence"] = [ev[i] for i in a["fact_ids"] if i in ev]
-    return clean({"alerts": out, "rules": monitor.RULES,
+    rules = {k: v for k, v in monitor.RULES.items() if k != "manager_statement" or any(a["rule"] == k for a in out)}
+    return clean({"alerts": out, "rules": rules,
                   "thresholds": {"outlier_z": monitor.OUTLIER_Z, "revision_bp": monitor.REVISION_MIN * 1e4,
                                  "aum_drop": monitor.AUM_DROP_MIN, "stale_months": monitor.STALE_MONTHS}})
 
 
 class Question(BaseModel):
     question: str
+    history: list[dict] = []
+
+
+def _answer_payload(a) -> dict:
+    df = facts_frame(True)
+    src = df[df["fact_id"].isin(a.fact_ids[:400])]
+    sources = [{"id": int(r.fact_id), "fund": r.fund, "metric": LABELS[r.metric], "period": r.period_end,
+                "display": format_value(r.metric, r.value, r.text_value), "document": r.document, "page": r.page, "quote": r.quote}
+               for r in src.itertuples()]
+    charts = [t["output"]["chart"] for t in a.trace if t["tool"] == "chart" and isinstance(t["output"], dict)
+              and "chart" in t["output"]][:3]
+    docs = [{k: v for k, v in h.items() if k != "passage"}
+            for t in a.trace if t["tool"] == "search_documents" for h in t["output"].get("results", [])][:5]
+    said = {}
+    for tr in a.trace:
+        if tr["tool"] == "manager_statements" and isinstance(tr["output"], dict):
+            for st in tr["output"].get("statements", []):
+                said[st["cite"]] = {**st, "id": int(st["cite"][2:-1])}
+    cited = {int(x) for x in re.findall(r"\bS(\d+)\b", " ".join(re.findall(r"\[[^\]]*\]", a.text)))}
+    statements = [v for v in said.values() if v["id"] in cited] or list(said.values())[:12]
+    return clean({"text": a.text, "sources": sources, "statements": statements, "cost_usd": a.cost_usd, "charts": charts, "documents": docs,
+                  "numbers_checked": a.numbers_checked, "unverified": a.unverified, "corrected": a.corrected,
+                  "tools": [{"tool": t["tool"], "input": t["input"], "fact_ids": len(t["fact_ids"]),
+                             "output": str(t["output"])[:1500]} for t in a.trace],
+                  "trace_for_followups": [{"tool": t["tool"], "input": t["input"],
+                                           "output": {k: v for k, v in t["output"].items() if k in ("ranking", "rows", "funds")}
+                                           if isinstance(t["output"], dict) else {}} for t in a.trace]})
 
 
 @app.post("/api/ask")
 def ask_endpoint(q: Question):
     try:
-        a = ask(q.question)
+        a = ask(q.question, history=q.history)
     except Exception as e:
         raise HTTPException(502, f"{type(e).__name__}: {e}")
-    df = facts_frame(True)
-    src = df[df["fact_id"].isin(a.fact_ids)]
-    sources = [{"id": int(r.fact_id), "fund": r.fund, "metric": LABELS[r.metric], "period": r.period_end,
-                "display": format_value(r.metric, r.value, r.text_value), "document": r.document, "page": r.page, "quote": r.quote}
-               for r in src.itertuples()]
-    return clean({"text": a.text, "sources": sources, "cost_usd": a.cost_usd,
-                  "tools": [{"tool": t["tool"], "input": t["input"], "fact_ids": len(t["fact_ids"]),
-                             "output": str(t["output"])[:1500]} for t in a.trace]})
+    return _answer_payload(a)
+
+
+@app.post("/api/ask/stream")
+def ask_stream(q: Question):
+    """Server-sent events: one per tool call as it happens, then the full answer."""
+    import queue
+    import threading
+
+    events: queue.Queue = queue.Queue()
+
+    def run():
+        try:
+            a = ask(q.question, history=q.history, on_event=events.put)
+            events.put({"type": "answer", "answer": _answer_payload(a)})
+        except Exception as e:  # reported to the page, which shows it in place of the answer
+            events.put({"type": "error", "error": f"{type(e).__name__}: {e}"})
+        events.put(None)
+
+    threading.Thread(target=run, daemon=True).start()
+
+    def gen():
+        while (e := events.get()) is not None:
+            yield f"data: {json.dumps(e, default=str)}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+class FollowupRequest(BaseModel):
+    question: str
+    answer: str
+    tools: list[dict] = []
+    history: list[str] = []
+
+
+@app.post("/api/ask/followups")
+def followups(r: FollowupRequest):
+    return suggest_followups(r.question, r.answer, r.tools, r.history)
+
+
+@app.get("/api/ask/suggestions")
+def suggestions():
+    """Starter questions: what people ask most, topped up with defaults."""
+    pop = [p["question"] for p in popular_questions(6)]
+    out = list(dict.fromkeys(pop + DEFAULT_QUESTIONS))[:6]
+    return {"questions": out, "popular": len(pop)}
+
+
+@app.get("/api/search")
+def search(q: str, limit: int = 8, mode: str = "hybrid"):
+    """Global search: funds by name; passages by keyword and by meaning, merged (docintel/retrieve.py)."""
+    from docintel.retrieve import search as passages
+
+    q = q.strip()
+    if not q:
+        return {"funds": [], "documents": [], "searched_by": []}
+    df = current_facts(facts_frame(False))
+    funds = []
+    if not df.empty:
+        from rapidfuzz import fuzz, process
+        from rapidfuzz.utils import default_process
+
+        names = df.drop_duplicates("fund_id").set_index("fund_id")["fund"].to_dict()
+        for name, score, fid in process.extract(q, names, scorer=fuzz.WRatio, processor=default_process, limit=5):
+            if score >= 60:
+                g = df[df["fund_id"] == fid]
+                funds.append({"fund": name, "score": round(score), "values": int(len(g)),
+                              "last_period": max(g["period_end"]).isoformat()})
+    r = passages(q, limit=limit, mode=mode if mode in ("hybrid", "keyword", "meaning") else "hybrid", per_document=1)
+    return clean({"funds": funds, "documents": r["results"], "searched_by": r["arms"], "note": r.get("note")})
+
+
+@app.get("/api/search/status")
+def search_status():
+    """What the passage index holds and which embedding model, if any, is in use."""
+    from docintel.db import Chunk
+    from docintel.llm import embedding_status
+
+    with session_scope() as s:
+        n = s.scalar(select(func.count(Chunk.id))) or 0
+        e = s.scalar(select(func.count(Chunk.id)).where(Chunk.embedding.is_not(None))) or 0
+    return {"passages": n, "embedded": e, **embedding_status()}
+
+
+# --------------------------------------------------------------------------- #
+# What managers say: the taxonomy answers (docintel/taxonomy.py, signals.py)
+# --------------------------------------------------------------------------- #
+
+def _signals_payload() -> dict:
+    from docintel import signals
+    from docintel.taxonomy import GROUP_LABELS, SIGNALS
+
+    with session_scope() as s:
+        rows = signals.signal_rows(s, include_unreviewed=True)
+        docs_read = s.scalar(select(func.count()).select_from(Document).where(Document.status != "superseded",
+                                                                              Document.signals_status == "done"))
+        from docintel.db import Lesson
+        lessons = [{"id": l.id, "key": l.key, "text": l.text, "document": l.document_name, "status": l.status}
+                   for l in s.scalars(select(Lesson).order_by(Lesson.id.desc()))]
+    accepted = [r for r in rows if r["status"] == "accepted"]
+    latest = signals.latest_by_fund(accepted)
+    funds = []
+    for name in sorted(latest):
+        by_key = latest[name]
+        period = max((r["period_end"] or "" for rs in by_key.values() for r in rs), default="")
+        funds.append({"fund": name, "period": period, "documents": sorted({r["document"] for rs in by_key.values() for r in rs}),
+                      "answers": {k: [{"id": r["id"], "answer": r["answer"], "quote": r["quote"], "document": r["document"],
+                                       "page": r["page"], "passages": r["passages"], "related": r["related"],
+                                       "settled_by": r["settled_by"], "second_review": r["second_review"]}
+                                      for r in rs] for k, rs in by_key.items()}})
+    return {
+        "questions": [{"key": q.key, "group": q.group, "label": q.label, "question": q.question, "answers": list(q.answers),
+                       "multi": q.multi, "alert_on": list(q.alert_on)} for q in SIGNALS],
+        "groups": GROUP_LABELS, "funds": funds, "themes": signals.themes(accepted),
+        "held": [r for r in rows if r["status"] == "needs_review"],
+        "lessons": lessons,
+        "counts": {"accepted": len(accepted), "held": sum(r["status"] == "needs_review" for r in rows),
+                   "documents_read": docs_read,
+                   "second_review": sum(r["settled_by"] == "second_review" for r in accepted)},
+    }
+
+
+@app.get("/api/signals")
+def signals_endpoint():
+    return clean(_signals_payload())
+
+
+@app.post("/api/signals/readout")
+def signals_readout():
+    """A short readout written from the accepted answers only. Sentences that cite nothing are dropped in code."""
+    from docintel import signals
+
+    with session_scope() as s:
+        rows = signals.signal_rows(s)
+    try:
+        return clean(signals.readout(rows))
+    except Exception as e:
+        raise HTTPException(503, f"The readout needs a model key: {type(e).__name__}")
+
+
+def _keep_as_eval_case(s, kind: str, doc, key: str, proposed, expected, decision: str, checks: dict | None, quote) -> None:
+    """A person's decision is a label. Keep it, with the trace of the run that produced the item, as a test case."""
+    from docintel.db import EvalCase, TraceEvent
+
+    tid = s.scalar(select(TraceEvent.trace_id).where(TraceEvent.document_id == doc.id).order_by(TraceEvent.id.desc()).limit(1))
+    why = "; ".join(f"{k}: {v.get('detail', '')}" for k, v in (checks or {}).items() if isinstance(v, dict) and not v.get("ok", True))
+    s.add(EvalCase(kind=kind, document_name=doc.name, content_hash=doc.content_hash, key=key,
+                   proposed=None if proposed is None else str(proposed), expected=None if expected is None else str(expected),
+                   decision=decision, reason_held=why or None, quote=quote, trace_id=tid, decided_by="reviewer"))
+
+
+class SignalDecision(BaseModel):
+    action: str  # accept | reject
+    text: str | None = None  # a corrected answer, from the question's list
+
+
+def _act(s, name: str, object_id: int, params: dict | None = None) -> None:
+    """Every decision goes through the ontology's actions: declared, validated, and logged with before and after."""
+    from docintel import ontology
+
+    try:
+        ontology.apply_action(s, name, object_id, params)
+    except LookupError:
+        raise HTTPException(404)
+    except ontology.ActionRefused as e:
+        raise HTTPException(422, str(e))
+
+
+def _verb(action: str) -> str:
+    if action not in ("accept", "reject"):
+        raise HTTPException(422, "action must be accept or reject")
+    return action
+
+
+@app.post("/api/lessons/{lesson_id}")
+def decide_lesson(lesson_id: int, d: SignalDecision):
+    """A person approves or rejects a rule the second reviewer proposed. Approved rules reach the first reader."""
+    with session_scope() as s:
+        _act(s, "approve_rule" if _verb(d.action) == "accept" else "reject_rule", lesson_id)
+    return {"ok": True}
+
+
+@app.post("/api/signals/{signal_id}")
+def decide_signal(signal_id: int, d: SignalDecision):
+    from docintel.db import Signal
+    from docintel.taxonomy import NOT_MENTIONED
+
+    with session_scope() as s:
+        g = s.get(Signal, signal_id)
+        if g is None:
+            raise HTTPException(404)
+        before = g.answer
+        _act(s, f"{_verb(d.action)}_statement", signal_id, {"answer": d.text} if d.text is not None else None)
+        decision = "rejected" if d.action == "reject" else "corrected" if g.answer != before else "accepted"
+        _keep_as_eval_case(s, "signal", g.document, g.key, before, NOT_MENTIONED if d.action == "reject" else g.answer,
+                           decision, g.checks, g.quote)
+    return {"ok": True}
 
 
 @app.get("/api/review")
@@ -255,20 +499,66 @@ def decide(fact_id: int, d: Decision):
         f = s.get(Fact, fact_id)
         if f is None:
             raise HTTPException(404)
-        if d.action == "accept":
-            if d.text is not None and METRICS[f.metric].allowed:
-                if d.text not in METRICS[f.metric].allowed:
-                    raise HTTPException(422, "value not allowed for this metric")
-                f.text_value = d.text
-            elif d.value is not None:
-                f.value = d.value
-            f.status = "accepted"
-        elif d.action == "reject":
-            f.status = "rejected"
-        else:
-            raise HTTPException(422, "action must be accept or reject")
-        f.reviewed_by_human = True
+        before = f.text_value if METRICS[f.metric].allowed else f.value
+        _act(s, f"{_verb(d.action)}_value", fact_id, {"value": d.value, "text": d.text})
+        now = f.text_value if METRICS[f.metric].allowed else f.value
+        decision = "rejected" if d.action == "reject" else "corrected" if now != before else "accepted"
+        _keep_as_eval_case(s, "fact", f.document, f"{f.fund.name}|{f.metric}|{f.period_end}", before,
+                           None if d.action == "reject" else now, decision, f.checks, f.source_quote)
     return {"ok": True}
+
+
+@app.get("/api/ontology")
+def ontology_schema():
+    """What exists, how it links, and what may be done to it."""
+    from docintel import ontology
+
+    return ontology.schema()
+
+
+@app.get("/api/ontology/key-people")
+def ontology_key_people():
+    from docintel import ontology
+
+    with session_scope() as s:
+        return clean(ontology.key_person_exposure(s))
+
+
+@app.get("/api/objects/{type_name}")
+def objects(type_name: str):
+    from docintel import ontology
+
+    if type_name not in ontology.OBJECTS:
+        raise HTTPException(404)
+    with session_scope() as s:
+        return clean(ontology.list_objects(s, type_name))
+
+
+@app.get("/api/objects/{type_name}/{object_id}")
+def object_view(type_name: str, object_id: int):
+    from docintel import ontology
+
+    with session_scope() as s:
+        o = ontology.get_object(s, type_name, object_id)
+    if o is None:
+        raise HTTPException(404)
+    return clean(o)
+
+
+class ActionRequest(BaseModel):
+    params: dict | None = None
+
+
+@app.post("/api/objects/{type_name}/{object_id}/actions/{action}")
+def object_action(type_name: str, object_id: int, action: str, r: ActionRequest):
+    from docintel import ontology
+
+    a = ontology.ACTIONS.get(action)
+    if a is None or a.on != type_name:
+        raise HTTPException(404)
+    with session_scope() as s:
+        _act(s, action, object_id, r.params)
+        return clean(ontology.get_object(s, type_name, object_id))
 
 
 class Merge(BaseModel):
@@ -297,6 +587,7 @@ def document(doc_id: int):
         out = {
             "id": d.id, "name": d.name, "status": d.status, "doc_type": d.doc_type, "error": d.error, "pages": d.page_count,
             "text_layer": d.has_text_layer, "as_of": d.as_of_date, "attempts": d.attempts,
+            "public": public_docs.info(d.source, d.source_id),
             "calls": [{"step": r.step, "model": r.model, "prompt": r.prompt_version, "input_tokens": r.input_tokens,
                        "output_tokens": r.output_tokens, "cost_usd": r.cost_usd, "latency_ms": r.latency_ms, "error": r.error} for r in d.runs],
             "values": [{"id": f.id, "fund": f.fund.name, "share_class": f.share_class or "", "metric": LABELS[f.metric], "period": f.period_end,
@@ -339,12 +630,55 @@ def job(name: str):
 @app.get("/api/runs")
 def runs_endpoint():
     rs = observe.runs(500)
-    return clean({"runs": rs, "summary": observe.summary(rs), "errors": observe.error_breakdown(rs)})
+    return clean({"runs": rs, "summary": observe.summary(rs), "errors": observe.error_breakdown(rs),
+                  "workflows": observe.workflows(rs), "steps": observe.steps()})
 
 
 @app.get("/api/runs/{trace_id}")
 def run_endpoint(trace_id: str):
     return clean(observe.run_events(trace_id))
+
+
+@app.get("/api/runs/{trace_id}/calls")
+def run_calls(trace_id: str):
+    """Every model call of one run. Each can be opened in full and replayed."""
+    from docintel import replay
+
+    return clean(replay.calls(trace_id=trace_id))
+
+
+@app.get("/api/calls/{call_id}")
+def call_endpoint(call_id: int):
+    from docintel import replay
+
+    c = replay.get(call_id)
+    if c is None:
+        raise HTTPException(404)
+    return clean(c)
+
+
+class Replay(BaseModel):
+    model: str | None = None
+
+
+@app.post("/api/calls/{call_id}/replay")
+def replay_endpoint(call_id: int, r: Replay):
+    """Send the stored request again, to the same model or another, and report what changed."""
+    from docintel import replay
+
+    try:
+        return clean(replay.replay(call_id, r.model))
+    except LookupError:
+        raise HTTPException(404)
+    except Exception as e:
+        raise HTTPException(502, f"{type(e).__name__}: {e}")
+
+
+@app.get("/api/eval-cases")
+def eval_cases():
+    from evals import cases
+
+    return clean(cases.rows())
 
 
 @app.get("/api/evals")
@@ -353,6 +687,7 @@ def evals_endpoint():
 
     rs = history.load_runs()
     return clean({"runs": rs, "improvements": history.improvements(), "open": history.review_items(rs[-1]["file"]) if rs else [],
+                  "safety_net": history.safety_net(),
                   "writeups": [{"title": md.splitlines()[0].lstrip("# "), "body": md.split("\n", 1)[1]} for md in history.writeups().values()]})
 
 
@@ -361,7 +696,7 @@ def connect():
     from docintel.connectors import gdrive
 
     out = {"connected": False, "has_client_file": settings.google_client_secrets.exists(), "folder": None, "folders": [],
-           "token_error": None, "last_report": None, "demo_available": (ROOT / "evals" / "corpus").exists(),
+           "token_error": None, "last_report": None, "demo_available": (ROOT / "evals" / "corpus").exists(), "public_available": len(public_docs.manifest()),
            "jobs": {k: v for k, v in _jobs.items() if k in ("demo", "oauth")}}
     try:
         creds = gdrive.load_credentials()
@@ -370,16 +705,55 @@ def connect():
     with session_scope() as s:
         out["folder"] = get_state(s, "drive_folder_id") or settings.drive_folder_id or None
         out["last_sync"] = get_state(s, "last_sync:gdrive")
-    if creds is not None:
-        out["connected"] = True
-        try:
-            out["folders"] = gdrive.DriveFolder(out["folder"] or "root", creds).list_folders()
-        except Exception as e:
-            out["token_error"] = f"{type(e).__name__}: {e}"
+    out["connected"] = creds is not None  # folders to choose from come from /api/connect/folders, on demand
     r = getattr(_sync, "last_report", None)
     if r:
         out["last_report"] = {"seen": r.seen, "ingested": r.ingested, "errors": r.errors, "recovered": r.recovered}
+    out["watch"] = _sync.status() if _sync else None
+    out["has_key"] = bool(os.getenv("ANTHROPIC_API_KEY"))
     return clean(out)
+
+
+def _drive(folder: str = "root"):
+    from docintel.connectors import gdrive
+
+    try:
+        creds = gdrive.load_credentials()
+    except Exception as e:
+        raise HTTPException(401, f"Google Drive sign-in failed: {e}")
+    if creds is None:
+        raise HTTPException(401, "Google Drive is not connected")
+    return gdrive.DriveFolder(gdrive.folder_id_from(folder), creds)
+
+
+@app.get("/api/connect/folders")
+def folders(q: str = ""):
+    """Folders to choose from: the most recently changed, or those whose name matches ``q``."""
+    try:
+        return clean({"folders": _drive().list_folders(limit=25, query=q)})
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, f"{type(e).__name__}: {e}")
+
+
+@app.get("/api/connect/preview")
+def preview(folder: str):
+    """What watching a folder would mean: how many files the app can read, in which formats, how many subfolders."""
+    try:
+        return clean(_drive(folder).preview())
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(404, f"That folder could not be opened: {type(e).__name__}: {e}")
+
+
+@app.get("/api/activity")
+def activity_feed():
+    """The live feed: every new file, where it is in the pipeline right now, and what came out of it."""
+    from docintel import activity
+
+    return clean({"items": activity.feed(60), "counts": activity.counts(), "watch": _sync.status() if _sync else None})
 
 
 class Folder(BaseModel):
@@ -400,7 +774,7 @@ def set_folder(f: Folder):
     with session_scope() as s:
         set_state(s, "drive_folder_id", gdrive.folder_id_from(f.folder) if f.folder else None)
     if sync():
-        sync().trigger()
+        sync().trigger()  # the folder is listed straight away; new files show in the live feed as they are read
     return {"ok": True}
 
 
@@ -426,23 +800,71 @@ def demo():
 
     def run():
         r = sync_once(LocalFolder(ROOT / "evals" / "corpus"))
-        return f"Ingested {len(r.ingested)} documents"
+        n = len(r.ingested)
+        letters = ROOT / "evals" / "corpus_narrative"  # the manager letters the taxonomy questions are tested on
+        if letters.exists():  # ingested one by one: a second folder sync would retire the first folder's documents
+            import mimetypes
+
+            from docintel import activity
+
+            for f in sorted(letters.iterdir()):
+                if f.suffix.lower() in (".pdf", ".html", ".txt"):
+                    n += bool(activity.ingest(source="letters", source_id=f.name, name=f.name, data=f.read_bytes(),
+                                              mime_type=mimetypes.guess_type(f.name)[0] or ""))
+        return f"Ingested {n} documents"
 
     return _job("demo", run)
 
 
+@app.post("/api/public")
+def public_endpoint():
+    """Download the real public fund documents listed in evals/public_funds/sources.json and ingest them."""
+    def run():
+        lines = public_docs.fetch()
+        r = public_docs.ingest()
+        failed = [x for x in lines if x.startswith("FAILED")]
+        return (f"{r.seen} public documents on file, {len(r.ingested)} newly ingested"
+                + (f"; {len(failed)} could not be downloaded" if failed else ""))
+
+    return _job("public", run)
+
+
 @app.post("/api/upload")
 async def upload(files: list[UploadFile]):
-    from docintel.pipeline import ingest_bytes
+    """Files dropped onto the app go through the same pipeline and the same live feed as files dropped in Drive."""
+    from docintel import activity
 
-    payload = [(f.filename, await f.read(), f.content_type or "") for f in files]
+    payload = [(f.filename or "upload", await f.read(), f.content_type or "") for f in files]
+    for name, _, _ in payload:  # in the feed at once, before the first one is read
+        activity.note(activity.key("upload", name), name=name, source="Upload", stage="queued")
 
     def run():
+        n = 0
         for name, data, mime in payload:
-            ingest_bytes(source="upload", source_id=name, name=name, data=data, mime_type=mime)
-        return f"Ingested {len(payload)} files"
+            try:
+                n += bool(activity.ingest(source="upload", source_id=name, name=name, data=data, mime_type=mime))
+            except Exception:
+                pass  # recorded in the feed; the rest of the batch carries on
+        return f"Read {n} of {len(payload)} files"
 
-    return _job("upload", run)
+    _uploads.put(run)
+    _upload_worker()
+    return {"ok": True, "queued": len(payload)}
+
+
+_uploads: "queue.Queue" = queue.Queue()
+_upload_thread: threading.Thread | None = None
+
+
+def _upload_worker() -> None:
+    """One worker reads uploaded batches in the order they arrived."""
+    global _upload_thread
+    if _upload_thread is None or not _upload_thread.is_alive():
+        def loop():
+            while True:
+                _uploads.get()()
+        _upload_thread = threading.Thread(target=loop, daemon=True, name="uploads")
+        _upload_thread.start()
 
 
 DIST = ROOT / "web" / "dist"

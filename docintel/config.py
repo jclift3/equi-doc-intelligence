@@ -27,6 +27,16 @@ class ModelRoutes:
     extract: str = os.getenv("DOCINTEL_MODEL_EXTRACT", "claude-sonnet-5-5")
     escalate: str = os.getenv("DOCINTEL_MODEL_ESCALATE", "claude-opus-5-5")
     answer: str = os.getenv("DOCINTEL_MODEL_ANSWER", "claude-sonnet-5-5")
+    # The taxonomy layer: the reader answers the narrow questions; the judge, a different model with a different
+    # prompt that never sees the document, decides whether each quote supports its answer.
+    read: str = os.getenv("DOCINTEL_MODEL_READ", "claude-sonnet-5-5")
+    judge: str = os.getenv("DOCINTEL_MODEL_JUDGE", "claude-haiku-5-5")
+    # Second review: when the checks or the judge hold an answer, a stronger model with the whole document tries to
+    # settle it before a person is asked.
+    # Embeddings for passage search (docintel/retrieve.py). "local:<model>" runs on this machine with no key;
+    # "none" turns the meaning arm off and search uses keywords only.
+    embed: str = os.getenv("DOCINTEL_MODEL_EMBED", "local:BAAI/bge-base-en-v1.5")
+    resolve: str = os.getenv("DOCINTEL_MODEL_RESOLVE", os.getenv("DOCINTEL_MODEL_ESCALATE", "claude-opus-5-5"))
 
 
 @dataclass(frozen=True)
@@ -38,7 +48,10 @@ class Settings:
     )
     google_token_path: Path = Path(os.getenv("GOOGLE_TOKEN_PATH", DATA_DIR / "google_token.json"))
     drive_folder_id: str | None = os.getenv("DRIVE_FOLDER_ID") or None
-    sync_interval_seconds: int = int(os.getenv("SYNC_INTERVAL_SECONDS", "60"))
+    # The watcher asks Drive's changes feed every WATCH_POLL_SECONDS and lists the whole folder only when something
+    # in it changed; SYNC_INTERVAL_SECONDS is the safety-net full listing.
+    watch_poll_seconds: float = float(os.getenv("WATCH_POLL_SECONDS", "5"))
+    sync_interval_seconds: int = int(os.getenv("SYNC_INTERVAL_SECONDS", "300"))
     # Escalate to the stronger model when more than this share of values fail checks.
     escalation_failure_ratio: float = float(os.getenv("ESCALATION_FAILURE_RATIO", "0.0"))
 

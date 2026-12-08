@@ -60,3 +60,21 @@ def improvements() -> list[dict]:
 
 def writeups() -> dict[str, str]:
     return {p.name: p.read_text() for p in sorted(RESULTS.glob("*.md")) if "| metric | value |" not in p.read_text()}
+
+
+def safety_net() -> dict | None:
+    """The error-injection runs: how many deliberately broken values the checks catch, first run and latest."""
+    runs = sorted(RESULTS.glob("*-error-injection*.json"))
+    if not runs:
+        return None
+    first, last = json.loads(runs[0].read_text()), json.loads(runs[-1].read_text())
+    kinds = sorted(last["by_kind"], key=lambda k: -last["by_kind"][k].get("caught", 0) / max(1, sum(last["by_kind"][k].values())))
+    rows = []
+    for k in kinds:
+        c, n = last["by_kind"][k], sum(last["by_kind"][k].values())
+        b = first["by_kind"].get(k, {})
+        rows.append({"kind": k, "n": n, "caught_before": b.get("caught", 0) / max(1, sum(b.values())),
+                     **{o: c.get(o, 0) / n for o in ("caught", "flagged", "conflict", "missed")},
+                     "checks": last["checks_by_kind"].get(k, {})})
+    return {"runs": len(runs), "mutations": last["mutations"], "values": last["values"], "false_alarms": len(last["false_alarms"]),
+            "stopped_before": first["stopped_rate"], "stopped": last["stopped_rate"], "rows": rows}

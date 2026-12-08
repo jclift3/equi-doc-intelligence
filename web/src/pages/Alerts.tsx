@@ -13,7 +13,7 @@ export default function Alerts() {
   const shown = d.alerts.filter((a: any) => !rule || a.rule === rule);
   return (
     <Page kicker="Portfolio" title="Alerts"
-      sub={`Fixed rules run on accepted data: a return more than ${t.outlier_z} standard deviations from the fund's own history, an estimate revised by ${t.revision_bp} bp or more, assets down ${Math.round(t.aum_drop * 100)}% or more in a month, returns ${t.stale_months}+ months behind, a term that changed between documents, or a reported figure the returns don't support. No model decides what is an alert.`}>
+      sub={`Fixed rules run on accepted data: a return more than ${t.outlier_z} standard deviations from the fund's own history, an estimate revised by ${t.revision_bp} bp or more, assets down ${Math.round(t.aum_drop * 100)}% or more in a month, returns ${t.stale_months}+ months behind, a term that changed between documents, or a reported figure the returns don't support. A manager's own statement (a team change, a gate, cutting risk) is listed with the line it comes from. No model decides what is an alert.`}>
       <div className="mb-5 flex flex-wrap gap-2">
         {[["", `All (${d.alerts.length})`], ...Object.entries(d.rules).map(([k, v]) => [k, `${v} (${d.alerts.filter((a: any) => a.rule === k).length})`])].map(([k, label]) => (
           <button key={k} onClick={() => setRule(k as string)}
@@ -25,7 +25,7 @@ export default function Alerts() {
           {shown.map((a: any, i: number) => (
             <Card key={i} pad={false}>
               <button className="flex w-full items-start gap-4 px-5 py-4 text-left" onClick={() => setOpenIdx(openIdx === i ? null : i)}>
-                <span className={cls("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", a.severity === "high" ? "bg-down" : "bg-warn")} />
+                <span className={cls("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", a.severity === "high" ? "bg-down" : a.severity === "medium" ? "bg-warn" : "bg-tan")} />
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={a.severity}>{a.title}</Badge>
@@ -33,8 +33,9 @@ export default function Alerts() {
                     <span className="num text-[12px] text-muted">{a.period.slice(0, 7)}</span>
                   </div>
                   <p className="mt-1.5 text-[13.5px] leading-relaxed">{a.message}</p>
+                  {a.detail?.quote && <blockquote className="mt-2 rounded-xl border-l-[3px] border-tan bg-paper px-4 py-2 text-[13px] leading-relaxed">“{a.detail.quote}”{a.detail.page ? <span className="ml-2 text-[11.5px] text-muted">page {a.detail.page}</span> : null}</blockquote>}
                 </div>
-                <ChevronDown size={16} className={cls("mt-1 text-muted transition", openIdx === i && "rotate-180")} />
+                {a.evidence.length > 0 && <ChevronDown size={16} className={cls("mt-1 text-muted transition", openIdx === i && "rotate-180")} />}
               </button>
               {openIdx === i && a.evidence.length > 0 && (
                 <div className="border-t border-line bg-paper/40">

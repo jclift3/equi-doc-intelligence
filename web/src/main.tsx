@@ -1,25 +1,31 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, NavLink, Route, Routes } from "react-router-dom";
-import { Activity, Bell, CheckSquare, FileText, FlaskConical, GitCompareArrows, LayoutDashboard, Link2, MessageSquareText, Table2 } from "lucide-react";
+import { Activity, Bell, CheckSquare, FileText, FlaskConical, GitCompareArrows, LayoutDashboard, Link2, Network, MessageSquareText, Quote, Table2 } from "lucide-react";
 import "./styles.css";
 import { cls, useApi } from "./lib";
 import Overview from "./pages/Overview";
 import Data from "./pages/Data";
 import Compare from "./pages/Compare";
 import Alerts from "./pages/Alerts";
+import Managers from "./pages/Managers";
+import Ontology from "./pages/Ontology";
 import Ask from "./pages/Ask";
 import Review from "./pages/Review";
 import Runs from "./pages/Runs";
 import Evals from "./pages/Evals";
 import Documents from "./pages/Documents";
 import Connect from "./pages/Connect";
+import { SearchPalette } from "./search";
+import { DropAnywhere, LiveDock, WatchStatus, useActivity } from "./live";
 
 const NAV = [
   { group: "Portfolio", items: [
     { to: "/", label: "Overview", icon: LayoutDashboard },
     { to: "/data", label: "Data", icon: Table2 },
     { to: "/compare", label: "Compare", icon: GitCompareArrows },
+    { to: "/managers", label: "Manager letters", icon: Quote },
+    { to: "/ontology", label: "Ontology", icon: Network },
     { to: "/alerts", label: "Alerts", icon: Bell, badge: "alerts" },
     { to: "/ask", label: "Ask", icon: MessageSquareText },
   ] },
@@ -36,6 +42,7 @@ const NAV = [
 
 function Shell() {
   const { data } = useApi<any>("/overview", 10000);
+  const { data: act } = useActivity(1500);
   const badges: Record<string, number> = { alerts: data?.alert_count ?? 0, review: data?.counts.review ?? 0 };
   return (
     <div className="flex h-full">
@@ -44,6 +51,7 @@ function Shell() {
           <div className="font-display text-[25px] font-light leading-[1.05] !text-white">Document<br />Intelligence</div>
           <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#e0a920]">Fund data, with proof</div>
         </div>
+        <SearchPalette />
         <div className="flex-1 space-y-6 overflow-y-auto px-3">
           {NAV.map((g) => (
             <div key={g.group}>
@@ -61,7 +69,7 @@ function Shell() {
           ))}
         </div>
         <div className="border-t border-white/10 px-6 py-4 text-[11.5px] leading-relaxed text-white/45">
-          {data?.sync.folder ? <>Watching Drive · every {data.sync.interval}s</> : <>No Drive folder connected</>}
+          {data && <WatchStatus sync={{ ...data.sync, ...(act?.watch ?? {}) }} />}
           {data && !data.has_key && <div className="mt-1 text-lime">No API key set: browsing works, ingesting and Ask don't.</div>}
         </div>
       </nav>
@@ -70,6 +78,8 @@ function Shell() {
           <Route path="/" element={<Overview />} />
           <Route path="/data" element={<Data />} />
           <Route path="/compare" element={<Compare />} />
+          <Route path="/managers" element={<Managers />} />
+          <Route path="/ontology" element={<Ontology />} />
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/review" element={<Review />} />
@@ -79,6 +89,8 @@ function Shell() {
           <Route path="/evals" element={<Evals />} />
         </Routes>
       </main>
+      <LiveDock data={act} />
+      <DropAnywhere />
     </div>
   );
 }

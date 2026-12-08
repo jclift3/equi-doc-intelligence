@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 from typing import Iterator
 
 from sqlalchemy import (
+    LargeBinary,
     JSON,
     Date,
     DateTime,
@@ -56,8 +57,12 @@ class Document(Base):
     error: Mapped[str | None] = mapped_column(Text)
     raw_bytes_path: Mapped[str | None] = mapped_column(String(1024))
     attempts: Mapped[int | None] = mapped_column(Integer)  # processing attempts, for bounded automatic retry
+    # The taxonomy layer: None (not run) | done | skipped | failed. Kept apart from status, because a reader
+    # failure must never cost the document its numbers.
+    signals_status: Mapped[str | None] = mapped_column(String(16))
 
     facts: Mapped[list["Fact"]] = relationship(back_populates="document", cascade="all, delete-orphan")
+    signals: Mapped[list["Signal"]] = relationship(back_populates="document", cascade="all, delete-orphan")
     runs: Mapped[list["ExtractionRun"]] = relationship(back_populates="document", cascade="all, delete-orphan")
 
 
@@ -78,6 +83,7 @@ class ExtractionRun(Base):
     cost_usd: Mapped[float | None] = mapped_column(Float)
     output: Mapped[dict | None] = mapped_column(JSON)
     error: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[str | None] = mapped_column(String(16), index=True)  # the run this call belonged to
 
     document: Mapped[Document] = relationship(back_populates="runs")
 
@@ -100,12 +106,127 @@ class TraceEvent(Base):
     detail: Mapped[dict | None] = mapped_column(JSON)
 
 
+class ModelCall(Base):
+    """One attempt at one model call, with everything needed to run it again: the full request and what came back.
+
+    Large inputs (the PDF itself) are stored once in the blob folder and referenced by hash, so the table stays
+    small and the same document is never stored twice. ``python -m docintel.replay`` reads these rows.
+    """
+
+    __tablename__ = "model_calls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trace_id: Mapped[str] = mapped_column(String(16), index=True)
+    workflow: Mapped[str] = mapped_column(String(16), index=True)  # ingest | ask | readout | replay ...
+    step: Mapped[str | None] = mapped_column(String(64))  # the pipeline step that made the call
+    document_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(8))  # parse | chat
+    model: Mapped[str] = mapped_column(String(64))
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(16))  # ok | retry | error
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[float | None] = mapped_column(Float)
+    request: Mapped[dict | None] = mapped_column(JSON)
+    response: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    replay_of: Mapped[int | None] = mapped_column(Integer)  # the call this one re-ran
+
+
+class EvalCase(Base):
+    """A person's decision on a held item, kept as a test case: this document, this question, this right answer.
+
+    Review work is the most expensive labelling we get, so it is never thrown away: ``python -m evals.cases``
+    exports these rows and re-scores any model against them.
+    """
+
+    __tablename__ = "eval_cases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # signal | fact
+    document_name: Mapped[str] = mapped_column(String(512))
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    key: Mapped[str] = mapped_column(String(128))  # the question, or fund|metric|period
+    expected: Mapped[str | None] = mapped_column(String(256))  # None means "this should not be extracted"
+    proposed: Mapped[str | None] = mapped_column(String(256))  # what the system had
+    decision: Mapped[str] = mapped_column(String(16))  # accepted | corrected | rejected
+    reason_held: Mapped[str | None] = mapped_column(Text)
+    quote: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[str | None] = mapped_column(String(16))
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Manager(Base):
+    """The firm that runs one or more funds."""
+
+    __tablename__ = "managers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(256), unique=True)
+
+
+class Person(Base):
+    """A named individual at a manager. What documents say about them is in PersonMention rows, each with its line."""
+
+    __tablename__ = "people"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(256))
+    name_key: Mapped[str] = mapped_column(String(256), unique=True)
+
+    mentions: Mapped[list["PersonLink"]] = relationship(back_populates="person", cascade="all, delete-orphan")
+
+
+class PersonLink(Base):
+    """One document's statement about one person: their relation to a fund and anything that happened, with the line."""
+
+    __tablename__ = "person_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), index=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    fund_id: Mapped[int | None] = mapped_column(ForeignKey("funds.id"), index=True)
+    relation: Mapped[str] = mapped_column(String(32))  # key_person | portfolio_manager | other
+    event: Mapped[str] = mapped_column(String(16))  # joined | departed | promoted | none
+    role: Mapped[str | None] = mapped_column(String(128))
+    quote: Mapped[str | None] = mapped_column(Text)
+    page: Mapped[int | None] = mapped_column(Integer)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16), index=True)  # accepted | needs_review
+    checks: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    person: Mapped[Person] = relationship(back_populates="mentions")
+    fund: Mapped["Fund | None"] = relationship()
+    document: Mapped["Document"] = relationship()
+
+
+class ActionLog(Base):
+    """Every action a person takes through the ontology: what, on which object, by whom, and the state before and after."""
+
+    __tablename__ = "action_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(String(48), index=True)
+    object_type: Mapped[str] = mapped_column(String(32), index=True)
+    object_id: Mapped[int] = mapped_column(Integer, index=True)
+    actor: Mapped[str] = mapped_column(String(64))
+    params: Mapped[dict | None] = mapped_column(JSON)
+    before: Mapped[dict | None] = mapped_column(JSON)
+    after: Mapped[dict | None] = mapped_column(JSON)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Fund(Base):
     __tablename__ = "funds"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(256), unique=True)
     manager: Mapped[str | None] = mapped_column(String(256))
+    manager_id: Mapped[int | None] = mapped_column(ForeignKey("managers.id"), index=True)
     strategy: Mapped[str | None] = mapped_column(String(128))
     base_currency: Mapped[str | None] = mapped_column(String(8))
 
@@ -153,6 +274,51 @@ class Fact(Base):
     fund: Mapped[Fund] = relationship()
 
 
+class Signal(Base):
+    """One checked answer to one taxonomy question about one document (docintel/taxonomy.py).
+
+    Only answers other than "not_mentioned" are stored, plus any "not_mentioned" the checker doubted (held for a
+    person as a possible miss)."""
+
+    __tablename__ = "signals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    fund_id: Mapped[int | None] = mapped_column(ForeignKey("funds.id"), index=True)  # set when it applies to one fund only
+    key: Mapped[str] = mapped_column(String(64), index=True)
+    answer: Mapped[str] = mapped_column(String(64))
+    quote: Mapped[str | None] = mapped_column(Text)
+    page: Mapped[int | None] = mapped_column(Integer)
+    period_end: Mapped[date | None] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)  # accepted | needs_review | rejected
+    checks: Mapped[dict] = mapped_column(JSON, default=dict)
+    reviewed_by_human: Mapped[bool] = mapped_column(default=False)
+    # Every passage behind the answer: [{"quote", "page", "source": "reader" | "second_review" | "keyword", "checked"}].
+    # "keyword" passages were found by code and are shown as related mentions, not as support.
+    evidence: Mapped[list | None] = mapped_column(JSON)
+    settled_by: Mapped[str | None] = mapped_column(String(16))  # checks | second_review | person
+
+    document: Mapped[Document] = relationship(back_populates="signals")
+    fund: Mapped[Fund | None] = relationship()
+
+
+class Chunk(Base):
+    """One passage of a document's text, the unit search retrieves (docintel/retrieve.py).
+
+    Derived data: rebuilt from Document.text whenever that changes (doc_sig), so it can always be dropped."""
+
+    __tablename__ = "chunks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    doc_sig: Mapped[str] = mapped_column(String(16))  # hash of the text this was cut from
+    page: Mapped[int | None] = mapped_column(Integer)
+    seq: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)  # float32, unit length
+    embed_model: Mapped[str | None] = mapped_column(String(128))
+
+
 class SyncState(Base):
     __tablename__ = "sync_state"
 
@@ -160,7 +326,9 @@ class SyncState(Base):
     value: Mapped[str | None] = mapped_column(Text)
 
 
-engine = create_engine(settings.database_url, future=True)
+engine = create_engine(settings.database_url, future=True,
+                       # a document is written in one transaction; other writers wait for it instead of failing
+                       connect_args={"timeout": 60} if settings.database_url.startswith("sqlite") else {})
 
 if engine.dialect.name == "sqlite":
 
@@ -173,6 +341,22 @@ if engine.dialect.name == "sqlite":
 
 
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+
+class Lesson(Base):
+    """Guidance the second reviewer proposed after settling an answer the first pass got stuck on.
+
+    A proposed lesson changes nothing. Once a person approves it, it is added to that question's guide for the
+    first reader, and the eval is the test of whether it helped."""
+
+    __tablename__ = "lessons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    document_name: Mapped[str | None] = mapped_column(String(512))
+    status: Mapped[str] = mapped_column(String(16), default="proposed", index=True)  # proposed | approved | rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 def init_db() -> None:

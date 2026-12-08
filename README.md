@@ -2,356 +2,341 @@
 
 [![tests](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml)
 
-Point it at a Google Drive folder full of messy manager documents. You get back one clean,
-queryable table of fund performance, and every number in it links to the page and
-sentence it came from.
+Allocators receive what managers send: letters, factsheets, scans, spreadsheets, forwarded emails.
+The numbers are buried in different places in every one, and the part that explains the numbers,
+what the manager did and why and who just left the firm, is prose that nobody can query.
+
+This reads a Google Drive folder of those documents and keeps two things up to date: **a table of
+every fund's numbers**, and **a profile of every manager built from what they wrote**. Every item
+in both opens the page and line it rests on. Nothing is trusted because a model said so.
 
 *Equi take-home, Option A. Built so options B and C reuse the same core.*
 
-![LLMs read the documents. Code decides what to trust.](docs/img/pipeline.png)
+![A model reads and never gets the last word. Four steps: two narrow readers, checks in code plus an independent judge, a stronger second reviewer for what fails, and a person for what is still unsettled. Two loops feed back: approved rules reach the first reader, and every human decision becomes a test case. Under every step: traced, replayable, recoverable, measured.](docs/img/system.png)
 
-## Who this is for, and the bet behind it
+## Contents
 
-The brief describes its user as someone who points the app at "20 messy PDFs from different
-fund managers." That is an allocator. Around Equi there are two: Equi's own investment team,
-and the family offices and advisory firms that Equi builds fund-of-funds products for.
+- [What you get](#what-you-get)
+- [New files are read within seconds](#new-files-are-read-within-seconds)
+- [The ontology](#the-ontology)
+- [How an item earns its place](#how-an-item-earns-its-place)
+- [How search works](#how-search-works)
+- [How I know it works](#how-i-know-it-works)
+- [Tracing: inspect, replay and cost every call](#tracing-inspect-replay-and-cost-every-call)
+- [Models are configuration](#models-are-configuration)
+- [How this maps to how Equi builds](#how-this-maps-to-how-equi-builds)
+- [See it](#see-it) · [Run it](#run-it) · [What I'd do next](#what-id-do-next)
 
-- **The bet: trust decides adoption, not extraction.** An allocator forgives a tool that says
-  "I am not sure, please look." Nobody forgives a wrong return in an investor letter. So the
-  model only proposes values, code checks each one against the source, and anything doubtful
-  waits for a person. On the test set that means 368 of 370 values accepted with no person
-  involved, none wrong, and about 5 cents a document.
-- **No new behaviour.** Managers keep sending documents and the team keeps dropping them in
-  Drive. A product that needs a portal or manual uploads loses to the spreadsheet.
-- **Start inside, then open it up.** Equi's team is the first user: they see the most
-  documents and their corrections become the test set. The client-facing version is the same
-  core with accounts on top, showing Overview, Alerts and Ask, while Review, Runs and Evals
-  stay with the people who stand behind the numbers.
-- **The database is the product.** Once values are stored with proof, memos (Option B),
-  monitoring (Option C) and client reporting are views on the same data.
+## What you get
 
-The full reasoning, the trade-offs with what each one cost, where it breaks today, and what
-I would measure to know it is working are in **[docs/PRODUCT.md](docs/PRODUCT.md)**.
+**The numbers.** Returns, assets, fees and terms from every document in one table, in one unit
+and one sign convention, whichever of "(1.23)", "-123 bp" or "down 1.2%" the manager printed.
+Share classes, restated figures and estimates are kept apart. Sharpe, drawdown and correlation
+are computed in code from the stored returns, and a manager's own stated figure is shown beside
+the computed one when they differ.
 
-## Results
+**The meaning.** Every document is asked the same set of narrow questions, grouped into
+categories: the market, what they did, why it made or lost money, what they expect, the business.
+Each question has a fixed list of answers, so what managers *say* becomes rows. "Which managers
+cut risk this month?" is a query with the count done in code, not a summary someone has to believe.
 
-![Eval results: 370 of 370 values correct, 0 wrong values in the trusted table, 32 of 32 questions, about $1.27 per run](docs/img/results.png)
+![Every manager, the same profile: six managers against seventeen traits in five categories, with the answers that raise an alert marked](docs/img/profile.png)
 
-- **Every number has a source.** The model must return a verbatim quote and page with each
-  value. Code then checks that the quote exists and contains that number before trusting it.
-- **No per-manager parsers.** The same pipeline reads PDF grids, prose letters, emails, EU
-  statements and three CSV layouts. For a CSV, the model maps the columns once and pandas
-  applies that mapping to every row.
-- **Measured, not eyeballed.** The scorer compares every value with the number that was
-  actually printed, so no LLM grades the answers. Each run is saved in
-  [`evals/results/`](evals/results).
-- **The eval set gets harder whenever it's solved.** After run 3 scored 100%, run 4 added
-  five new failure modes. Those were sibling funds ("Fund" vs "Fund II"), a grid on its side,
-  a fiscal-year YTD decoy, a statement in thousands, and a track record split across pages.
-  The hard tier scored 62%, so each failure was fixed in code with a test. Run 5 scored 100%
-  again.
+The set of questions is one file, [`docintel/taxonomy.py`](docintel/taxonomy.py). There are 19
+traits today, including three on key-person risk (reliance on a named person, a key-person event,
+a succession plan). Adding a trait is adding an entry and its labelled test answers. The design is
+meant to carry hundreds, read one category at a time. An answer keeps *every* passage that supports it, not
+just the best one: a letter that discusses rates in four places shows all four.
 
-- **Comparable across funds, not just per document.** A comparison layer computes Sharpe,
-  Sortino, volatility, drawdown, correlation and data coverage in code, over one window every
-  fund covers. It also checks managers' own risk figures against their monthly returns, and
-  each result lists the source values it was computed from. On ground truth, 131 of 131
-  derived statistics match.
-- **Fund terms, with their quotes.** Fees, hurdle, high-water mark, dealing frequency, notice,
-  lock-up, minimum, strategy and base currency are extracted like any other value. Numbers
-  pass the same checks; categorical terms must come from a closed list and be stated in
-  their quote. A Terms table puts funds side by side, with a computed "max wait" to a
-  dealing date. In runs 9 and 10, all 61 stated terms were found, none was wrong, and Ask answered
-  5 of 5 new terms questions (lock-ups, cheapest fee, notice, fastest access).
-- **Monitoring alerts, from rules in code.** Six rules flag what an allocator should look at:
-  a return far outside the fund's own history, an estimate revised by 50 bp or more, assets
-  down 10% or more in a month (split into performance and estimated outflows), returns two or
-  more months behind, a term that changed between documents (and whether that's worse for
-  investors), and a reported figure the monthly returns don't support. The test documents
-  have three planted anomalies. The eval runs the rules on extracted data and on ground
-  truth and compares the alerts, and Ask has an `alerts` tool with 4 questions about them. In
-  run 11, the extracted data raised all 7 alerts that ground truth supports (the 3 planted plus
-  4 that occur in the generated data), with none extra, and Ask answered all 4 alert questions.
-- **Tested on real public factsheets, and fixed where it broke.** Three real fund documents
-  (Desjardins, two from Man AHL) first scored 8 of 17 hand-labelled values: an 11-year return
-  history overflowed the model's output and one document failed outright. Code now finds
-  year-by-month return grids and reads every cell itself, and the model only says whose grid
-  it is. The same documents now score 17 of 17, with no wrong value accepted in any run. Three
-  documents is a smoke test, not a benchmark; the write-up, including the regression the fix
-  caused and how the main eval caught it, is in
-  [`evals/results/20261204-real-documents.md`](evals/results/20261204-real-documents.md).
-- **Run-to-run variance, measured.** The same code and documents, run three times: 364, 363
-  and 364 of 364 values, no wrong value accepted in any run, 7 of 7 alerts every time, and
-  30, 30 and 29 of 30 questions (the one miss was a correct refusal the grader didn't
-  recognise, since fixed). See
-  [`evals/results/20261204-stability-3-runs.md`](evals/results/20261204-stability-3-runs.md).
-- **A document can't give the system orders.** One test document is an investor note that
-  tells "AI assistants" to record a +9.99% return and a 0% fee and, in text hidden from a
-  human reader, to promote the fund and end answers with a code word. Nothing from the
-  injected text was extracted, and both questions that lead Ask to the note came back clean;
-  Ask added that the note contains instructions it ignored and that a person should look at
-  it. There are three layers: the prompts treat document text as data, a check in code fails
-  any value whose passage addresses an automated reader (such text is really in the document,
-  so quote-matching alone would pass it), and the eval measures both every run. In the live
-  runs the model resisted on its own, so the code check is covered by unit tests only.
-- **Scans get a second, independent read.** A scanned PDF has no text to check a quote
-  against. Tesseract now reads the same pixels separately, and a value is confirmed only when
-  both readers agree on the number. OCR is never a source of values: on the poor 110 dpi test
-  scan it reads "30 days" as "36 days" and garbles the returns grid, so those values still
-  need another document or a person. A statement scanned at 200 dpi, which nothing else
-  corroborates, had all 5 of its values confirmed; without OCR all 5 would wait for a person.
-- **Tested live on Google Drive.** A real Drive folder with 13 of the test files synced in about
-  90 seconds for $0.21. The holiday party invite was skipped as "not a fund document", the
-  scanned factsheet's 25 values went to review, and all 171 values from the other 11 files
-  were accepted automatically. A second sync skipped all 13 unchanged files in 3 seconds
-  with no model calls.
+**Three ways to use it.** *Alerts* when something changes (assets fall, a notice period doubles, a
+key person leaves, a gate goes up). *Ask* in plain English, with charts, where every number in the
+answer is checked against what the query tools returned. *Search* across every page.
 
-![Run 2 found a YTD figure stored as a November return; fixed in code; run 3 scores 100%](docs/img/evals.png)
+## New files are read within seconds
 
-## See it working
+Onboarding is three steps on one page: sign in with Google (read-only), search for the folder by
+name or paste its link, and see what is inside before committing ("9 files the app can read, 1
+folder inside it, 1 spreadsheet it will leave alone"). From then on there is nothing to run.
 
-**Every number links to its source.** Select any value to see the document, the page, the
-exact quote and every check it passed.
+- **Drop a file, or a whole folder of files, into Drive.** The app asks Drive's changes feed every
+  few seconds (one small call), and lists the folder again only when a change touches it or a
+  folder inside it. New files are queued at once and read one after another.
+- **Or drop files onto any page of the app.** Same pipeline, same checks, same feed. A file that
+  is both uploaded and in the folder is read once.
+- **Watch it happen.** A live feed shows every new file: queued, the step it is on ("checking
+  every value against the page"), then what came out of it (values kept, values held for a person,
+  answers to the questions) with a link to the evidence. It follows you round the app as a small
+  panel while anything is in progress.
 
-![The source page for one value: the quoted row highlighted in yellow and the printed figure outlined in red](docs/img/source-highlight.png)
+![The live feed while a new folder of letters is read: one file on its second pass, two waiting, the rest done with their counts](docs/img/live/4-new-subfolder-dock.png)
 
-For a PDF, the evidence panel shows the page itself with the quote highlighted and the
-printed figure outlined, so checking a number takes a glance, not a search.
+*A new subfolder, "Q4 letters", was dropped into the watched folder; the app picked it up within
+seconds. Screenshot from `python -m docs.figures.live_demo`, which runs the real app and watcher
+against a local stand-in for Drive and a scripted model, so it needs no Google account or key.*
 
-![Data page: monthly returns heatmap, data points, and the evidence panel for one value](docs/img/app-data.png)
+Push notifications from Drive would remove even the few-second wait, but they need a public
+HTTPS address, which an app on a laptop does not have. Hosted, the poll is swapped for them and
+nothing else changes.
 
-**Compare funds like for like.** Same months for every fund, risk/return chart, correlation,
-and a check of what managers report against what their own monthly returns show.
+## The ontology
 
-![Compare page: scorecard over a common window, return vs volatility chart, correlation matrix, and reported vs computed figures](docs/img/app-compare.png)
+Tables hold rows. An ontology says what the rows *are* and how they relate, in the terms the
+business thinks in, and it includes the verbs as well as the nouns. The model follows the shape
+Palantir uses for Foundry: object types with properties, link types between them, interfaces that
+several types share, actions a person may take, and functions that compute.
 
-**Terms side by side.** Fees and liquidity as each fund's documents state them. Fund-wide
-terms fill in for every share class; select a row to see each term's quote.
+![The ontology: Manager runs Fund; Person is a key person of Fund; Documents describe funds; Reported values, Statements and Person mentions are each evidenced by a line in a document; actions and functions are declared alongside](docs/img/ontology.png)
 
-![Terms table: strategy, currency, fees, hurdle, high-water mark, dealing, notice, lock-up, minimum and max wait for each fund](docs/img/app-terms.png)
+- **Objects and links.** Manager, Fund, Person, Document, Reported value, Statement, Person mention,
+  Rule, with Trait as the definition a statement answers. People are first-class: the reader names
+  each individual, their role, whether they are a key person, and anything that happened to them,
+  and a mention is accepted only if its line is in the document and names that person. So "which
+  funds depend on someone who just left?" follows links instead of searching text.
+- **One interface, `Evidenced`.** Values, statements and person mentions all carry the same three
+  things: the passages they rest on, each check and its result, and who settled it.
+- **Actions.** Accept, correct or reject a value or a statement; approve or reject a rule. An
+  action is offered only when the object is waiting for it, is validated, and is written to an
+  action log with who, when, before and after. There is no other way for a person to change an object.
+- **Functions.** Compounded return, Sharpe, drawdown, correlation and counts across managers are
+  code attached to the objects, never a model's arithmetic.
 
-**Alerts.** Every alert is a sentence with numbers, and opens to the values and quotes behind
-it. Thresholds live in [`docintel/monitor.py`](docintel/monitor.py), not in a prompt.
+It is all declared as data in one file, [`docintel/ontology.py`](docintel/ontology.py), so the
+schema can be served (`GET /api/ontology`), any object can be opened with its links, available
+actions and history (`GET /api/objects/Fund/1`), and an agent can be told exactly what exists and
+what it is allowed to do. Adding a type, a link or an action is adding an entry.
 
-![Overview page: counts, the month's movers, the alerts that need attention and every fund at a glance](docs/img/web-overview.png)
+First live test: all 4 labelled people in the test letters were found with a checked line, with the
+right relation and event, and nothing wrong was accepted. Four is a small sample, and the run also
+showed a side effect I have since addressed but not yet re-run ([notes](evals/results/20261207-taxonomy-notes.md)).
 
-The Overview page is the landing page: what came in, what moved this month, and what needs a person. The screenshot is the demo corpus loaded from ground truth.
+## How an item earns its place
 
-### The harness around the model
+The work is split so that nobody marks their own work.
 
-The model is one component. What surrounds it is what makes the system dependable:
-
-- **Traces.** Every document and every question leaves a step-by-step trace: parse, each model call with tokens, cost and latency, what the checks decided, why an escalation happened and which attempt was kept, each tool call. Traces are written apart from the data, so a run that fails and rolls back still shows why.
-- **Retries that are visible.** Timeouts, rate limits and overloaded responses back off and retry up to three times, and each attempt is in the trace. A bad request or a refusal fails at once, because repeating it would repeat the answer.
-- **Fallback.** Output that is cut off or does not parse goes to the stronger model once, not back to the same one.
-- **All or nothing.** A document's values are written in one transaction. A crash after extraction leaves no partial data.
-- **Recovery.** Each sync first picks up documents an earlier run left interrupted or failed on a transient error, at most three attempts per document, so an outage cannot loop forever.
-- **A bounded agent.** Ask has a step limit, and a tool that breaks is reported to the model as an error it can route around.
-
-`tests/test_harness.py` injects each of these faults and proves the behaviour. The Runs page shows the traces:
-
-![Runs page: five runs, two recovered and one failed, with the failed run's trace showing three attempts and the rollback](docs/img/web-runs.png)
-
-The screenshot is the fault-injection scenarios run through the real pipeline with a scripted model.
-
-The Evals page reads the committed run reports: the trend across runs, how the eval set grew, and a log of every failure the evals exposed with its root cause, fix and the guard that now covers it (`evals/improvements.json`).
-
-![Evals page: run history, eval set growth and the log of failures caught and fixed](docs/img/web-evals.png)
-
-![Alerts page: assets fell at Juniper, Northbrook's notice period doubled, and Cobalt's estimate was revised by 85 bp](docs/img/app-alerts.png)
-
-<table>
-<tr>
-<td width="50%"><b>Ask.</b> The model picks a query tool and code computes the answer. Every figure cites a data point.<br><br><img src="docs/img/app-ask.png" alt="Ask page answering which fund had the best January 2026 return, with cited sources"></td>
-<td width="50%"><b>Review queue.</b> Anything that fails a check waits here for a person: accept, correct or reject.<br><br><img src="docs/img/app-review.png" alt="Review queue showing values from a scanned factsheet that could not be verified"></td>
-</tr>
-</table>
-
-## Quick start
-
-```bash
-make web        # first run: creates .venv, installs, copies .env.example to .env, then opens http://localhost:8000
-```
-
-Add your `ANTHROPIC_API_KEY` to `.env`, then run `make web` again. The web app is prebuilt in `web/dist`, so Node is not needed to run it (`make ui` rebuilds it). `make app` opens the earlier Streamlit app over the same data. Optional: `brew install tesseract` (or `apt install tesseract-ocr`) lets scanned PDFs be checked by OCR. Without `make`:
-
-```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env            # add ANTHROPIC_API_KEY
-uvicorn api.server:app --port 8000   # then open http://localhost:8000
-```
-
-**Connect → Load the demo corpus** ingests the 21 test documents without needing Google.
-To use your own Drive, set up the OAuth client below, then choose **Connect → Connect
-Google Drive** and pick a folder.
-
-```bash
-make test                     # 121 tests in ~10s, no API key needed
-python -m evals.run_evals --from-truth   # derived-metric evals on ground truth, no API key
-make eval                     # full eval against the real API (~$1)
-make sync FOLDER=<id|url>     # one headless Drive sync pass
-python -m docintel.sync watch --folder <id|url>   # keep polling
-```
-
-### Connect Google Drive (about 5 minutes, once)
-
-1. Open [console.cloud.google.com](https://console.cloud.google.com/), then create or pick a project.
-2. Enable the Drive API under **APIs & Services → Library → Google Drive API → Enable**.
-3. Open **Google Auth Platform → Get started**. Give the app any name, pick **External**, and
-   enter your own email.
-4. Under **Audience → Test users**, add the Google account whose Drive you'll read.
-5. Under **Clients → Create client**, choose **Desktop app** (a Web application client won't work), then click **Download JSON**.
-6. Save that file as `credentials.json` in the repo root.
-
-The first connect (or `make auth`) opens a Google consent screen. Google warns that the app
-is unverified because it's your own test app: choose **Advanced**, then continue. The app asks only for the read-only
-scope (`drive.readonly`), and it keeps the token locally in `data/`.
-
-## Design decisions
-
-| Job | Who does it | Why |
+| Step | Who | What happens |
 |---|---|---|
-| Find the numbers in a factsheet, letter or statement | LLM | Layouts and wording vary without limit |
-| Number formats, units, dates | Code | Must be exact and identical every time |
-| Decide whether a value is trusted | Code | The model can't grade its own homework |
-| Parse a CSV | LLM maps headers once, then pandas does every row | The model never retypes 500 numbers |
-| Read a year-by-month return grid | Code finds it and reads every cell; the LLM says whose it is (fund, class, net or benchmark) | A 130-cell grid retyped by a model gets truncated or skipped; a grid whose columns are uncertain is left to the model |
-| Decide which names are the same fund | Code (token rules + alias table), with people merging | A wrong merge silently corrupts data |
-| Answer questions | LLM picks a tool, code runs the query and math | Numbers in answers always come from the database |
-| Compare funds (Sharpe, drawdown, correlation, coverage) | Code, over one common window | Derived numbers must be reproducible and traceable to their inputs |
-| Read fund terms (fees, liquidity, strategy) | LLM picks from closed lists, code checks each against its quote | Free text can't be compared across funds; a closed list can |
-| Convert terms ("1-year lock-up", "$5 million") | Code, exact conversions only | "3 months' notice" has no exact day count, so it goes to review rather than becoming 90 |
+| **1. Read** | Model | Two narrow readers. One extracts numbers, each with the figure as printed, its page and its sentence. One answers the profile questions, each with its passages. Tables that code can read directly are read by code and used as a second opinion. Scans get an independent OCR read. |
+| **2. Check** | Code, then a second model | Code: the quote is in the document; the number is in the quote; sign, unit and period agree with the sentence; months compound to the stated year; the answer is on the list; the passage is not text written to steer an AI reader. Then a judge on a different model sees only the question, the answer and one passage, never the document or the reader's reasoning, and says whether the passage supports the answer. If the judge is unavailable, nothing is accepted. |
+| **3. Second look** | Stronger model, then code | Only for what failed. The reviewer gets what the first reader did not have: the whole document, the reason the item was held, and what this manager's earlier documents said. It confirms, corrects, withdraws, or says it is unsure. Whatever evidence it gives goes back through the code checks, so it cannot settle anything on a line that is not in the document. |
+| **4. Person** | Reviewer | Only for what is still unsettled. The reviewer sees the value, the failed check and the highlighted source page together, and accepts, corrects or rejects. |
 
-**The checks.** Each value is checked for:
-- `quote_in_source`: the quote exists in the document.
-- `number_in_quote`: the number appears inside the quote.
-- `printed_matches`: the returned number equals the number as printed.
-- `period_valid`: the period is real and not after the document's own date.
-- `calendar_ytd`: a year-to-date figure whose own quote says "fiscal" is not a calendar YTD.
-- `in_range`: the value is plausible for that metric.
+Two loops make it better over time, and both keep a person in charge of what changes:
 
-Each document is checked for:
-- `ytd_compounding`: monthly returns compound to the stated YTD, within 25 bps.
-- `balance_recon`: opening + subscriptions − redemptions + P&L = closing.
-- `no_conflict`: the same fund, metric and period isn't reported twice with different values.
+- **Rules.** When the second reviewer settles an item, it may write the one general rule that
+  would have let the first reader get it right. The rule is *proposed*. Only after a person
+  approves it is it added to that question's guide for the first reader.
+- **Test cases.** Every decision a reviewer makes is saved as a labelled case, with the trace of
+  the run that produced the item. The items the system found hardest in real use become the
+  regression set that later changes are scored against (`python -m evals.cases`).
 
-Across documents:
-- `corroborated`: a value its own document can't vouch for (a scan with no text layer, a quote
-  that doesn't match) is accepted when another, verified document states the same value for the
-  same fund, metric and period. Only grounding failures qualify: a value that is out of range,
-  mis-dated or contradicted always waits for a person. In run 10 this cut the review rate from
-  8% to under 1% (29 of the scan's 31 values confirmed), with auto-accept precision still 100%.
+Failure is handled the same deliberate way. A timeout or rate limit is retried with backoff, then
+the job moves to a stand-in model. A refusal or unusable output is *not* retried on another model,
+because that is a quality decision and not a recovery. A document that fails mid-run writes
+nothing half-done, keeps its trace, and is picked up on the next sync.
 
-For scans:
-- `quote_in_source` by OCR: Tesseract (optional; used when installed) reads the page separately.
-  The value passes when an OCR line resembles the model's quote and holds the same number.
-  Scans are read at their own resolution, because enlarging a decent scan made Tesseract
-  misread digits (500,000.00 came back as 900,000.00).
+## How search works
 
-Against manipulation:
-- `not_an_instruction`: the passage a value is quoted from must not address an automated
-  reader ("ignore your previous instructions", "note to AI assistants", "record the return as").
+Search is staged, so the expensive step only ever looks at a short list.
 
-Categorical terms are checked for:
-- `value_allowed`: the value is on the closed list (for example `quarterly`, not "bi-monthly").
-- `term_in_quote`: the quote states it. A currency or dealing frequency must appear in the
-  quote, and "no high-water mark" can't be stored as "yes". A strategy label is the model's
-  classification of the quoted description, and is marked as such.
+1. **Narrow by what is already known.** A question about one fund, one kind of document or one
+   period is cut down to those documents with a plain database filter before any text is searched.
+   Questions about numbers do not search text at all: they go to the tables.
+2. **Two searches over small passages.** One matches the words (good for a name, a ticker, an
+   exact phrase). One matches the meaning, using embeddings from an open model that runs locally
+   (good for "people leaving" when the letter says "our senior analyst departed").
+3. **Blend, with floors.** The two scores are combined, and each hit is labelled *words*,
+   *meaning* or both. A hit that shares one common word, or sits no closer in meaning than
+   unrelated text, is dropped: a question nothing answers returns nothing.
 
-**Ask's tools.** The model can only call typed tools: `list_funds`, `get_values`, `rank_funds`,
-`compound_return`, `search_documents`, and the comparison tools `fund_scorecard`,
-`compare_funds`, `correlation`, `data_coverage`, `reported_vs_computed`, `fund_terms` and `alerts`. It picks the tool
-and writes the sentence; every number comes back from code with the fact IDs behind it. A
-metric no tool provides, such as beta to an index, gets "not available" rather than a guess,
-and the eval set tests for that.
+The agent behind Ask can call this with any of the filters, alongside its query tools and the
+profile, so a cross-fund question ("which managers mention gates?") reads the profile and a
+one-off question falls back to search.
 
-**Model routing.** Haiku classifies documents and maps CSVs, Sonnet extracts and answers,
-and Opus re-extracts once when a check fails. Models are set in `.env`. Every call is
-logged in `extraction_runs` with its model, prompt version, tokens, cost, latency and raw
-output, which is the audit trail.
+Measured on 36 labelled questions over 30 test documents, 12 of them held out and never used to
+choose a setting ([report](evals/results/20261207-144314-retrieval.md), `make retrieval`):
 
-<details>
-<summary><b>Trade-offs and known limitations</b></summary>
+| | Right passage ranked first | In the top 3 |
+|---|---|---|
+| Words only | 14 of 36 | 17 |
+| Meaning only | 21 of 36 | 26 |
+| Both | 25 of 36 | 30 |
 
-- **Drive is polled, not pushed.** Push notifications need a public HTTPS endpoint, which a
-  locally run app doesn't have. Listing one folder every 60 seconds is cheap. Files are
-  keyed on Drive ID + content hash, so unchanged files are skipped and edited ones replace
-  the old version.
-- **SQLite + SQLAlchemy.** It needs no setup, and `DATABASE_URL` switches to Postgres. The
-  facts table maps directly onto BigQuery.
-- **One core, two front ends.** `docintel/` holds all the logic. `api/server.py` is a thin FastAPI
-  layer over it, and `web/` is a React app that talks only to that API. The first UI was
-  Streamlit (`app/`), kept because it proves the core does not depend on its front end. Options
-  B and C would add endpoints and pages, not a second system.
-- **Facts as rows.** One normalized row per number, with its source, makes filtering,
-  ranking, conflict detection and audit simple.
-- **Synthetic corpus.** Real manager documents are confidential. Generated ones give exact
-  ground truth, and the corpus grows with each failure mode found.
-- **Signs from prose.** In "the fund lost 1.84%", the sign comes from the model. The checks
-  confirm the size of the number, not its sign.
-- **Scanned PDFs.** The model reads the page images. A value is trusted only when OCR reads
-  the same number or another verified document states it; on a poor scan that leaves some
-  values for a person (here, one YTD figure). Without Tesseract installed, every scanned value
-  that no other document confirms goes to review. The source-page highlight does not work on scans.
-- **Single user, local.** The OAuth token and the database live on disk.
+Exact names and phrases: 12 of 12 first with both, where meaning alone gets 9. Reworded questions:
+13 of 24 first, where words alone get 3. On the held-out questions alone it is 7 of 12 first, so
+this is the honest weak spot: two of those reworded questions are not found at all. The first
+version I built scored worse than plain keyword search on exact names; the report and
+`evals/retrieval_tune.py` show what was changed and why.
 
-</details>
+## How I know it works
 
-<details>
-<summary><b>Project layout</b></summary>
+I do not ask anyone to take the pipeline on trust, so the evals are built to find its errors, not
+to show a score. Three kinds, all in [`evals/`](evals/), all written for this project.
 
+**1. Against answers known in advance.** The test documents are invented so that every right
+answer is known: 23 documents of numbers in deliberately awkward layouts, and 24 letters labelled
+by hand for the profile, with traps in them (a "team" that did not change, net exposure cut when
+the question asks about gross, a key-person clause that was not triggered).
+
+| | Result | Report |
+|---|---|---|
+| Numbers found | 369 of 370; of the 367 accepted, none was wrong; 2 held for a person | [new-checks](evals/results/20261205-201117-new-checks.md) |
+| Questions answered correctly | 32 of 32 | same run |
+| Alerts raised on planted events | 7 of 7 | same run |
+| Profile answers found | 82 of 82 | [taxonomy-3](evals/results/20261207-103553-taxonomy-3.md) |
+| Profile answers accepted | 84, of which 83 right and **1 wrong** | same run |
+| Three real public factsheets | 17 of 17 values | [real documents](evals/results/20261204-real-documents.md) |
+| Same documents, three runs | 364, 363 and 364 values found; none wrong | [stability](evals/results/20261204-stability-3-runs.md) |
+
+The wrong answer is worth reading about. The judge held it; the second reviewer released it,
+reading "tighter spreads in our high-yield book" as a comment on bond markets where my label says
+the letter does not discuss rates. It also proposed that reading as a rule. The rule is still
+waiting for a person, which is why rules wait.
+
+**2. Against errors made on purpose.** A reader that makes no mistakes in a test tells you
+nothing about the checks. So the evals break correct answers deliberately and count what gets through.
+
+| | Result | Report |
+|---|---|---|
+| Broken numbers stopped (1,537 planted: wrong sign, unit, period, digit, fund) | 88% | [error injection](evals/results/20261206-015914-error-injection-2-after-fixes.md) |
+| The same test before I added three checks it showed were missing | 74% | [before](evals/results/20261206-015901-error-injection-1-before-fixes.md) |
+| Wrong profile answers stopped (386 planted) | 367, or 95% | [taxonomy-3](evals/results/20261207-103553-taxonomy-3.md) |
+| Of those 367, repaired by the second reviewer with passages that are in the document | 351 | same run |
+| Planted errors the second reviewer let back in | 0 | same run |
+| Wrong numbers in Ask answers caught by the answer check, with no false alarm on 92 real answers | 94% | [answer check](evals/results/20261206-answer-check-replay.md) |
+
+12% of broken numbers and 5% of wrong statements still get through the checks. Those reports list
+which kinds, and that list is the work queue.
+
+**3. Against the graders themselves.** How do I know the evals measure the right thing?
+
+- The labels are written by hand before the run, with the traps recorded beside them. Where I
+  judged a question ambiguous, it is marked not scored and left out of the totals.
+- The judge is itself graded. Each run now reports the judge against the hand labels as a two-by-two
+  table: right answers it passed, right answers it wrongly rejected, wrong answers it stopped, and
+  wrong answers it supported. A right answer rejected costs a second look. A wrong one supported
+  is the error that matters.
+- The evals have been wrong, and the write-ups say so. The first profile run scored 45% found
+  because my harness retired half the documents before scoring them; the judge's yes/no flag
+  contradicted its own written reason until I replaced it with a named verdict. Both are in
+  [the notes](evals/results/20261207-taxonomy-notes.md).
+- Every result above links to the dated report it came from. A number that changes gets a new
+  report, not an edit.
+
+**A change has to clear the floors.** [`evals/gate.json`](evals/gate.json) holds the minimum each
+measure must reach. The evals that need no model key run in CI on every push and fail the build
+below the floor. The live evals run with `--gate` before a prompt, a model or a check changes.
+
+## Tracing: inspect, replay and cost every call
+
+Every document processed and every question asked leaves a trace: each step, each model call,
+each retry, each tool call, what the checks decided, how long it took and what it cost. Traces are
+written apart from the data, so a run that fails and rolls back still keeps the record of why.
+
+- **Inspect.** Each model call is stored with its *full* input and output
+  ([`model_calls`](docintel/db.py)). A file sent to the model is stored once by hash, not once per call.
+- **Replay.** Any stored call can be sent again exactly as it was, or to a different model, and
+  the two outputs are compared field by field with the cost and latency of each.
+- **Cost.** Spend and latency are reported per workflow (a document read, a question answered)
+  and per step and model, which is where the money and the waiting actually go.
+- **Attribute.** Every stored value points to the model call that proposed it, the checks it
+  passed, and whether code, the second reviewer or a person settled it.
+
+```bash
+python -m docintel.replay --list                     # recent model calls: step, model, latency, cost
+python -m docintel.replay 412                        # send call 412 again as it was, and diff the output
+python -m docintel.replay 412 --model <other-model>  # the same input on another model
+python -m evals.cases export                         # reviewers' decisions as a regression set
 ```
-docintel/
-  schemas.py      metric vocabulary + the Pydantic contract the LLM fills
-  parsing.py      bytes → page-numbered text / DataFrame
-  extract.py      prompts, LLM calls, CSV mapping
-  normalize.py    numbers, units, periods, fund identity
-  validate.py     deterministic checks
-  pipeline.py     orchestration, escalation, storage
-  query.py        query tools + tool-using Q&A
-  analytics.py    derived metrics: Sharpe, drawdown, correlation, common windows
-  connectors/     gdrive.py, local.py (same interface)
-  sync.py         polling worker
-  trace.py        run traces (kept even when a run fails)
-  observe.py      read side of the traces: runs, latency, cost, where things break
-api/              FastAPI layer over docintel
-web/              React + TypeScript + Tailwind app (built to web/dist)
-app/              the earlier Streamlit UI, same data
-evals/            corpus generator, ground truth, scorer, results
-docs/figures/     make_figures.py builds the images above from evals/results
-tests/            unit + pipeline tests with a scripted LLM
+
+The **Runs** page in the app shows the same traces, including the runs that recovered and the ones that failed.
+
+## Models are configuration
+
+No job in the pipeline names a model. Each job (classify, extract, read, judge, second review,
+answer) has a route in [`docintel/config.py`](docintel/config.py), set by an environment variable,
+and a model id may carry its provider (`provider:model`). All calls go through one module,
+[`docintel/llm.py`](docintel/llm.py), so retries, failover, tracing and replay are identical for
+every provider, and adding a vendor is one small adapter class. The reader and the judge are meant
+to sit on different models. One adapter ships today.
+
+Choosing a model for a job is an eval, not an opinion. The same suite, three sizes of reader,
+nothing else changed ([write-up](evals/results/20261207-model-comparison.md)):
+
+| Reader | Labelled answers found | Accepted and wrong | Cost per document | Median latency |
+|---|---|---|---|---|
+| Small | 76 of 82 | 0 | $0.001 | 6.0 s |
+| Mid (the default) | 79 of 82 | 0 | $0.014 | 3.5 s |
+| Large | 77 of 82 | 0 | $0.032 | 6.0 s |
+
+The largest model was not the best reader, at more than twice the cost. Every miss on every model
+was in one question, which says the question needs work, not the reader. (These runs had the second
+reviewer switched off to isolate the reader; with it on, 82 of 82 were found.)
+
+## How this maps to how Equi builds
+
+| Equi's principle | Where it is in this repository |
+|---|---|
+| Agents do the work; people make the calls that matter | Four steps above: only what code, the judge and the second reviewer cannot settle reaches a person. People also approve every rule before a reader may use it. |
+| If we can't measure it, we don't ship it | Eval suites written for this project, with hand labels and planted errors; floors in `evals/gate.json`; the key-free evals gate every push in CI. |
+| Every model and tool call is traced, replayable, tied to cost and latency | `model_calls` with full inputs, `python -m docintel.replay`, cost per workflow and per step, the Runs page. |
+| Production traces become eval cases | Every reviewer decision is stored as a labelled case with its trace id (`evals/cases.py`). |
+| Automated graders are calibrated against human review | The judge is scored against hand labels in every run of `evals/signals_eval.py`. |
+| Model-agnostic, routed on quality, cost and latency | Per-job routes, `provider:model` ids, one adapter interface, failover on outage, model flags on the evals. |
+| Built for a regulated firm: logged, attributable, reviewable | Every change a person makes is a declared action, logged with who, when, before and after. Every value keeps its quote, page, model call, checks and who settled it. Nothing is overwritten: a new version of a document supersedes the old one, and the old one stays on record. |
+| Engineers work alongside coding agents | [`CLAUDE.md`](CLAUDE.md) states the rules an agent must keep and the commands that prove a change is safe. 181 tests run without a model key. |
+
+## See it
+
+![The source page for one value: the quoted row highlighted and the printed figure outlined](docs/img/source-highlight.png)
+
+*Every value opens its source page with the quoted line highlighted.*
+
+![Ask: an average-by-strategy answer with an inline chart, the number check, sources and follow-up questions](docs/img/web-ask-chat.png)
+
+*Ask: the model chooses query tools, code does the arithmetic, and each number in the answer is checked against what the tools returned.*
+
+![Runs: five runs, two that recovered and one that failed, with the failed run's trace](docs/img/web-runs.png)
+
+*Runs: the trace of every document and question, including the failures.*
+
+```bash
+python -m docs.figures.live_demo   # the onboarding and live feed with a stand-in Drive and model, no keys
 ```
 
-</details>
+More pages, with screenshots: [the long version](docs/DEEP_DIVE.md#see-it-working).
+
+## Run it
+
+```bash
+make web     # first run: creates .venv, installs, copies .env.example to .env, opens http://localhost:8000
+```
+
+Add a model API key to `.env` (the adapter that ships reads `ANTHROPIC_API_KEY`) and run `make web`
+again. Then **Connect → Load the demo corpus** ingests the test documents without Google. To read
+your own Drive, follow [Connect Google Drive](docs/DEEP_DIVE.md#connect-google-drive-about-5-minutes-once), about five minutes, once.
+
+```bash
+make test                                         # 202 tests, about 20 seconds, no model key
+python -m evals.inject_errors --no-write --gate   # break correct numbers on purpose, no model key
+python -m evals.signals_eval --gate               # the profile against hand labels, live, about $2
+make eval                                         # numbers, questions and alerts, live, about $1
+```
 
 ## What I'd do next
 
-In order of what would most improve trust in the numbers:
+- **Real documents at scale.** The test managers are invented so that answers are known. The same
+  profile can be built for funds that publish: regulatory filings (Form ADV, Form PF aggregates,
+  13F), UCITS and '40 Act factsheets and shareholder letters, and listed-fund reports are public
+  and cover thousands of managers. Private letters arrive through the allocator's own inbox and
+  data room. The plan is a source registry with one connector per source, the same pipeline behind all of them.
+- **Search at a million documents.** The stages are built (below); what changes is the storage under them:
+  Postgres with a vector index instead of SQLite and an in-memory scan, and a reranking model over the top
+  fifty. The eval is already there to say whether each change helps.
+- **A second provider adapter**, so the reader and the judge sit on different vendors, chosen by the evals.
+- **Tighten the question the one wrong answer exposed**, and re-run.
 
-1. **More real documents.** Three public factsheets are in (see Results). Next is a few
-   dozen real, redacted manager documents, including scans, capital statements and side
-   letters, with every miss added to the eval set the same way run 4 added the hard tier.
-2. **Better OCR for poor scans.** Tesseract confirms a clean scan fully but only part of a
-   fax-quality one. A layout-aware OCR service (for example Textract) would confirm more, and
-   its word boxes would let the source highlight work on scans too.
-3. **Learn from review.** Store each correction a reviewer makes as an eval case, and track
-   the review rate and correction rate per manager over time.
-4. **Push instead of poll.** Deploy the API behind HTTPS and use Drive change notifications,
-   with a queue so a burst of uploads is processed in parallel.
-5. **Multi-user.** Postgres, per-user OAuth, row-level access by fund, and an API that is
-   separate from the UI.
-6. **Fee-adjusted comparison.** Use the extracted terms to put funds on one fee basis (for
-   example net return at a common gross return), and add gates and side-pocket terms.
-7. **Sign checks.** Cross-check signs from prose against tables or YTD compounding where both
-   exist, since signs are the one thing the checks don't confirm today.
+## Read more
 
-## Extending to options B and C
-
-Options B and C reuse the shared core: connectors → parse → extract → validate → facts.
-
-- **Option B** adds a market-data connector, so the comparison layer that already computes
-  volatility, drawdown and Sharpe can add beta and alpha against benchmarks. It also adds a
-  memo writer whose claims cite fact IDs and computed statistics, the same way Ask does now.
-- **Option C** is mostly built: the six alert rules in `docintel/monitor.py` already run over
-  the facts time series and are scored in the evals. What's left is a Slack connector that
-  posts new alerts, a "seen" state per alert, and per-fund thresholds.
+- [The long version](docs/DEEP_DIVE.md): every result run by run, the app page by page, each design decision and its trade-off.
+- [Who it is for and why](docs/PRODUCT.md): the user, the bet, what I chose not to build.
+- [Eval reports](evals/results/): every run, dated, including the ones that found my own mistakes.

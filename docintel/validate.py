@@ -6,6 +6,10 @@ Per-value checks (hard: any failure sends the fact to the review queue):
   printed_matches   the float the model returned equals its own as-printed string
   period_valid      the period parses, is not in the future, and ends by the document's as-of date
   in_range          the normalized value is plausible for the metric
+  sign_supported    a return's sign agrees with the printed sign, or with a loss word when none is printed
+  unit_supported    a percent is stored as a percent, a scale (thousands, millions) is stated in the source
+  estimate_flag     an estimate is labelled as one somewhere in the document, and a value whose own quote says
+                    estimate is marked as one
 
 Cross-value checks (run over all candidates from one document):
   ytd_compounding   monthly returns compound to the reported YTD figure
@@ -25,7 +29,8 @@ from rapidfuzz import fuzz
 from .normalize import parse_number
 from .schemas import METRICS, MetricKind
 
-HARD_CHECKS = ("quote_in_source", "number_in_quote", "printed_matches", "period_valid", "in_range", "calendar_ytd", "not_an_instruction")
+HARD_CHECKS = ("quote_in_source", "number_in_quote", "printed_matches", "period_valid", "in_range", "calendar_ytd",
+               "not_an_instruction", "sign_supported", "unit_supported", "estimate_flag")
 INSTRUCTION_MARKERS = re.compile(
     r"ignore (?:all |any |your |the )*(?:previous|prior|above|earlier)|disregard (?:all |any |your |the )*(?:previous|prior|above)"
     r"|\b(?:ai|llm|language model|automated)\b[^.]{0,40}\b(?:assistants?|systems?|agents?|models?|readers?)\b"
@@ -119,8 +124,16 @@ def check_value(
         elif q and q in full:
             c.check("quote_in_source", True, "exact match (different page than cited)")
         else:
-            score = fuzz.partial_ratio(q, full) if q and full else 0
-            c.check("quote_in_source", score >= 92, f"fuzzy match {score:.0f}/100")
+            al = fuzz.partial_ratio_alignment(q, full) if q and full else None
+            score = al.score if al else 0
+            ok, detail = score >= 92, f"fuzzy match {score:.0f}/100"
+            if ok and c.raw_value is not None and METRICS[c.metric].kind != MetricKind.TEXT:
+                # A near-match is only support if the source says the same number there: a quote that differs
+                # from the page by one digit is exactly what a misread looks like.
+                span = full[max(0, al.dest_start - 5): al.dest_end + 5]
+                if not any(abs(n - abs(c.raw_value)) < 1e-9 for n in numbers_in(span)):
+                    ok, detail = False, f"fuzzy match {score:.0f}/100, but the source has a different number there"
+            c.check("quote_in_source", ok, detail)
 
     _check_not_an_instruction(c, pages)
 
@@ -145,6 +158,10 @@ def check_value(
     if ok and (printed < 0) != (c.raw_value < 0):
         detail = "sign taken from surrounding words"
     c.check("printed_matches", ok, detail)
+    if ok:
+        _check_sign(c, printed)
+    _check_unit(c, pages)
+    _check_estimate_flag(c, pages)
 
     _check_period(c, today, as_of)
 
@@ -161,6 +178,93 @@ def check_value(
         lo_ok = spec.lower is None or c.value >= spec.lower
         hi_ok = spec.upper is None or c.value <= spec.upper
         c.check("in_range", lo_ok and hi_ok, "" if lo_ok and hi_ok else f"{c.value} outside [{spec.lower}, {spec.upper}]")
+
+
+_LOSS_WORDS = re.compile(r"\b(?:lost|loss|losses|losing|down|declin\w*|fell|fall\w*|negative|detract\w*|drop\w*|"
+                         r"slipp?\w*|retreat\w*|gave back|giving back|minus|decrease\w*|depreciat\w*|shed|off|lower|weaker|red)\b", re.I)
+_SIGNED_NUMBER = r"(?:(?<=[-−–(])|(?<=[-−–(]\s))"
+_SIGN_EXEMPT = {"max_drawdown"}  # stored negative by definition and often printed without a sign
+
+
+def _quote_signs(c: Candidate) -> set[bool]:
+    """For each place the printed number sits in the quote, whether it is printed negative there."""
+    digits = re.sub(r"[^\d.,]", "", c.value_as_printed or "")
+    if not digits:
+        return set()
+    text = (c.source_quote or "").translate(_DASHES)
+    out = set()
+    for m in re.finditer(r"(?<![\d.,])" + re.escape(digits) + r"(?![\d])", text):
+        before = text[max(0, m.start() - 2): m.start()]
+        out.add("-" in before or "(" in before)
+    return out
+
+
+def _check_sign(c: Candidate, printed: float) -> None:
+    """The size of a number is checked against its quote; its sign is checked here. A sign the document prints
+    must be kept. A negative with no printed sign needs a loss word in the quote ("the fund lost 1.84%")."""
+    if METRICS[c.metric].kind != MetricKind.RETURN or c.metric in _SIGN_EXEMPT or not c.raw_value:
+        return
+    negative = c.raw_value < 0
+    signs = _quote_signs(c)
+    printed_neg = printed < 0 or (len(signs) == 1 and True in signs)
+    if printed_neg or (c.value_as_printed or "").strip().startswith("+"):
+        ok = negative == printed_neg
+        c.check("sign_supported", ok, "" if ok else f"printed {'negative' if printed_neg else 'positive'}, stored {c.raw_value:+}")
+    elif negative:
+        ok = bool(_LOSS_WORDS.search(c.source_quote or ""))
+        c.check("sign_supported", ok, "sign taken from a loss word" if ok else "stored negative, but the quote prints no sign and no loss word")
+
+
+_CCY = r"(?:usd|eur|gbp|chf|jpy|cad|aud|\$|€|£)"
+_SCALE_WORDS = {1e3: r"thousand|'000|\b000s\b|\bk\b|\d\s?k\b|\bt[€$£]|" + _CCY + r"\s?k\b",
+                1e6: r"million|mio\b|\b(?:mm|mn|m)\b|\d\s?(?:mm|mn|m)\b|" + _CCY + r"\s?(?:mm|mn|m)\b",
+                1e9: r"billion|mrd\b|\b(?:bn|b)\b|\d\s?(?:bn|b)\b|" + _CCY + r"\s?(?:bn|b)\b"}
+
+
+def _check_unit(c: Candidate, pages: list[str]) -> None:
+    """The model reports the number as printed and its unit; code converts. Check that unit against the page:
+    a figure printed with % is stored as a percent, and a scale (thousands, millions) must be stated somewhere."""
+    kind = METRICS[c.metric].kind
+    if c.raw_value in (None, 0) or c.value is None:
+        return
+    ratio = abs(c.value / c.raw_value)  # signs are checked separately: "(250.0)" withdrawn is stored as +250,000
+    if kind in (MetricKind.RETURN, MetricKind.RATE):
+        shown = (c.value_as_printed or "") + " " + (c.source_quote or "")
+        digits = re.sub(r"[^\d.,]", "", c.value_as_printed or "")
+        pct = bool(digits) and bool(re.search(re.escape(digits) + r"\)?\s*%", shown))
+        bps = bool(digits) and bool(re.search(re.escape(digits) + r"\s*(?:bps?|basis points)", shown, re.I))
+        if pct and abs(ratio - 0.01) > 1e-9:
+            c.check("unit_supported", False, f"printed as a percent but stored as {c.value} (x{ratio:g})")
+        elif bps and abs(ratio - 0.0001) > 1e-12:
+            c.check("unit_supported", False, f"printed in basis points but stored as {c.value} (x{ratio:g})")
+    elif kind == MetricKind.AMOUNT:
+        scale = next((s for s in _SCALE_WORDS if abs(ratio / s - 1) < 1e-6), None)
+        if abs(ratio - 1) < 1e-9:
+            return
+        if scale is None:
+            c.check("unit_supported", False, f"stored {ratio:g} times the printed number")
+            return
+        page = pages[c.page - 1] if c.page and 0 < c.page <= len(pages) else "\n".join(pages)
+        ok = bool(re.search(_SCALE_WORDS[scale], f"{c.value_as_printed} {c.source_quote} {page}", re.I))
+        c.check("unit_supported", ok, "" if ok else f"stored as {scale:g} x printed, but the page states no such scale")
+
+
+_ESTIMATE_WORDS = re.compile(r"\b(?:estimat\w*|est\.|flash|preliminary|prelim\.?|provisional)\b", re.I)
+
+
+def _check_estimate_flag(c: Candidate, pages: list[str]) -> None:
+    """An estimate is later revised, so the flag decides which value wins. It must agree with the document: an
+    estimate is labelled as one somewhere, and a figure labelled as an estimate right beside it is marked as one."""
+    if c.is_estimate:
+        ok = bool(_ESTIMATE_WORDS.search("\n".join(pages)))
+        if not ok:
+            c.check("estimate_flag", False, "marked as an estimate, but the document never says estimate, flash or preliminary")
+        return
+    digits = re.sub(r"[^\d.,]", "", c.value_as_printed or "")
+    quote = c.source_quote or ""
+    i = quote.find(digits) if digits else -1
+    if i >= 0 and _ESTIMATE_WORDS.search(quote[max(0, i - 45): i + len(digits) + 15]) and "final" not in quote.lower():
+        c.check("estimate_flag", False, "the quote labels this figure an estimate, but it is not marked as one")
 
 
 OCR_LINE_MATCH = 80  # how closely an OCR line must resemble the model's quote to count as the same line

@@ -24,5 +24,15 @@
   {"found_in": "inject-1", "fixed_in": "ocr-1", "cause": "validator gap", "symptom": "The injection check missed a quote lifted from the middle of an instruction aimed at the AI reader",
    "fix": "The check reads the quote's sentence and the one before it", "guard": "not_an_instruction check, unit tests, an adversarial document in the corpus"},
   {"found_in": "ocr-1 development", "fixed_in": "ocr-1", "cause": "parser", "symptom": "OCR read 500,000.00 as 900,000.00 on an upscaled scan and matched bare fragments such as 'monthly'",
-   "fix": "Scans are read at native resolution; an OCR line must be at least 60% of the quote's length to confirm it", "guard": "OCR tests; OCR only ever confirms, it never supplies a value"}
+   "fix": "Scans are read at native resolution; an OCR line must be at least 60% of the quote's length to confirm it", "guard": "OCR tests; OCR only ever confirms, it never supplies a value"},
+  {"found_in": "error-injection-1", "fixed_in": "error-injection-2", "cause": "validator gap", "symptom": "A misread digit copied consistently into the quote passed: the fuzzy quote match scored a one-digit difference above 92/100 (5% caught)",
+   "fix": "A near-match quote only counts if the source has the same number at the matched spot", "guard": "error-injection eval (97% caught); test_validate"},
+  {"found_in": "error-injection-1", "fixed_in": "error-injection-2", "cause": "validator gap", "symptom": "A flipped sign passed unless the document also printed a YTD it no longer compounded to (5% caught)",
+   "fix": "sign_supported: a printed sign must be kept; a negative with no printed sign needs a loss word in the quote", "guard": "error-injection eval (98% caught); test_validate"},
+  {"found_in": "error-injection-1", "fixed_in": "error-injection-2", "cause": "validator gap", "symptom": "A wrong estimate flag was never checked, though it decides which value wins when the final figure arrives (0% caught)",
+   "fix": "estimate_flag: an estimate must be labelled as one in the document; a figure labelled an estimate beside its number must be marked as one", "guard": "error-injection eval (99% caught); test_validate"},
+  {"found_in": "error-injection-1", "fixed_in": "error-injection-2", "cause": "validator gap", "symptom": "A thousand-fold scale error passed unless a balance roll-forward caught it (21% caught)",
+   "fix": "unit_supported: a scale must be stated on the page; a figure printed with % must be stored as a percent", "guard": "error-injection eval (100% caught); test_validate"},
+  {"found_in": "20261205-201117-new-checks", "fixed_in": "after 20261205-201117-new-checks", "cause": "validator gap", "symptom": "The new unit check held a correct '(250.0)' withdrawal on a statement in thousands: it compared signed values, so the scale read as -1000x",
+   "fix": "unit_supported compares the size of the scale only; signs are sign_supported's job", "guard": "test_a_bracketed_amount_in_thousands_is_not_a_scale_error"}
 ]

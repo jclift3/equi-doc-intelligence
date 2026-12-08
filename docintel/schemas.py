@@ -235,3 +235,81 @@ class CsvMapping(BaseModel):
     wide_unit: Unit | None = None
     ignored_columns: list[str] = Field(default_factory=list)
     currency: str | None = None
+
+
+# --------------------------------------------------------------------------- #
+# The taxonomy layer (docintel/taxonomy.py): narrow questions, checked answers
+# --------------------------------------------------------------------------- #
+
+
+class Passage(BaseModel):
+    quote: str = Field(description="Verbatim excerpt, at most one sentence")
+    page: int | None = Field(None, description="1-based page of the quote")
+
+
+class SignalAnswer(BaseModel):
+    key: str = Field(description="The question's key, exactly as listed")
+    answer: str = Field(description="One of the question's allowed answers, exactly as listed")
+    quote: str | None = Field(None, description="The single best verbatim excerpt that by itself supports the answer. Required unless the answer is not_mentioned")
+    page: int | None = Field(None, description="1-based page of the quote")
+    also: list[Passage] = Field(default_factory=list, description="Every OTHER place in the document that supports the same answer, one entry per passage. Empty if the quote is the only one")
+    fund_name: str | None = Field(None, description="Only when the document covers several funds and this answer applies to just one of them")
+
+
+class PersonMention(BaseModel):
+    """A named individual at the manager, and what the document says about them."""
+
+    name: str = Field(description="The person's name as written, without titles such as Mr or Dr")
+    role: str | None = Field(default=None, description="Their role as the document gives it, e.g. 'co-portfolio manager'")
+    relation: Literal["key_person", "portfolio_manager", "other"] = Field(
+        description="key_person only if the document says they are named in a key-person provision or that the fund depends on them")
+    event: Literal["joined", "departed", "promoted", "none"] = Field(
+        description="What happened to them in this document, if anything. 'departed' includes an announced departure")
+    quote: str = Field(description="One sentence, copied exactly, that names the person and supports the relation or event")
+    page: int | None = None
+    fund_name: str | None = None
+
+
+class DocumentSignals(BaseModel):
+    answers: list[SignalAnswer] = Field(description="One entry per question; for questions that allow several answers, one entry per answer that applies")
+    people: list[PersonMention] = Field(default_factory=list, description="Named individuals at the manager. Empty if the document names nobody")
+    manager_name: str | None = Field(default=None, description="The management company's name exactly as the document prints it, or null")
+
+
+class JudgeVerdict(BaseModel):
+    """The reason comes first and the verdict is a word, not a flag. A bare true/false that means "supported" for
+    one kind of item and "nothing found" for the other was answered backwards by a small model in the first live run."""
+
+    id: int
+    reason: str = Field(description="One short sentence, written before choosing the verdict")
+    verdict: Literal["supported", "not_supported", "passages_answer_it", "nothing_answers_it"] = Field(
+        description="For a 'support' item: supported or not_supported. For an 'absence' item: passages_answer_it "
+                    "(a passage answers the question, so the reader missed it) or nothing_answers_it")
+
+
+class JudgeVerdicts(BaseModel):
+    verdicts: list[JudgeVerdict]
+
+
+class ReadoutSentence(BaseModel):
+    text: str = Field(description="One plain sentence, ending with the ids it rests on, e.g. [S12, S14]")
+    signal_ids: list[int] = Field(description="The ids of the answers this sentence rests on")
+
+
+class Readout(BaseModel):
+    sentences: list[ReadoutSentence]
+
+
+class Resolution(BaseModel):
+    id: int
+    reason: str = Field(description="One or two sentences: what in the document settles it, or why it cannot be settled")
+    decision: Literal["confirm", "correct", "withdraw", "unsure"] = Field(
+        description="confirm: the first reader's answer is right. correct: a different allowed answer is right. "
+                    "withdraw: the document does not say (not_mentioned). unsure: a person should decide")
+    answer: str | None = Field(None, description="For confirm or correct: the answer, exactly as in allowed_answers")
+    passages: list[Passage] = Field(default_factory=list, description="For confirm or correct: every verbatim passage that supports the answer")
+    lesson: str | None = Field(None, description="Optional. One sentence of guidance for this question that would have let the first reader or the checker get this right. General, with no fund or person names")
+
+
+class Resolutions(BaseModel):
+    resolutions: list[Resolution]
