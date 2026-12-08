@@ -56,8 +56,10 @@ def ingest_bytes(
         for old in s.scalars(
             select(Document).where(Document.source == source, Document.source_id == source_id, Document.status != "superseded")
         ):
+            # The old version stays on record with what was read from it; its values simply stop counting.
             old.status = "superseded"
-            old.facts.clear()
+            for f in old.facts:
+                f.status = "superseded"
 
         FILES_DIR.mkdir(parents=True, exist_ok=True)
         path = FILES_DIR / f"{content_hash[:16]}_{re.sub(r'[^A-Za-z0-9._-]+', '_', name)}"
@@ -167,7 +169,7 @@ def process_document(doc_id: int, data: bytes) -> None:
 
         if parsed.kind == "csv":
             doc.doc_type = "performance_report"
-            cands = _csv_candidates(s, doc, parsed.table)
+            cands, kept_run_id = _csv_candidates(s, doc, parsed.table), None
         else:
             with t.span("classify") as sp:
                 cls, step = ex.classify(parsed, data, doc.name, routes.classify)
@@ -179,9 +181,9 @@ def process_document(doc_id: int, data: bytes) -> None:
                 doc.error = f"not a fund document: {cls.reason}"
                 t.event("skip", reason=doc.error)
                 return
-            cands = _doc_candidates(s, doc, parsed, data)
+            cands, kept_run_id = _doc_candidates(s, doc, parsed, data)
 
-        run_id = max((r.id for r in doc.runs), default=None)
+        run_id = kept_run_id or max((r.id for r in doc.runs if not r.error), default=None)
         with t.span("store") as sp:
             _store(s, doc, cands, run_id)
             doc.status = "needs_review" if any(not c.passed for c in cands) else "processed"
@@ -221,7 +223,7 @@ def _score(cands: list[Candidate]) -> tuple[int, int]:
     return passed, -(len(cands) - passed)
 
 
-def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Candidate]:
+def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> tuple[list[Candidate], int]:
     routes = settings.models
     t = trace.current()
     grids = find_grids(parsed)
@@ -239,7 +241,7 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
             result, step = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate")
             sp.set(funds=len(result.funds))
         routes = type("R", (), {"extract": routes.escalate, "escalate": routes.escalate})()  # nothing stronger left
-    _log_run(s, doc, step)
+    kept_run = _log_run(s, doc, step)
     _set_as_of(doc, result.as_of_date)
     with t.span("validate") as sp:
         cands = _validate(ex.extraction_to_candidates(result, grids), parsed.pages, parsed.has_text_layer, doc.as_of_date, parsed.ocr_pages)
@@ -252,19 +254,20 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
                     threshold=settings.escalation_failure_ratio) as sp:
             try:
                 result2, step2 = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate")
-                _log_run(s, doc, step2)
+                run2 = _log_run(s, doc, step2)
                 as_of2 = parse_period("fund_aum", result2.as_of_date) if result2.as_of_date else doc.as_of_date
                 cands2 = _validate(ex.extraction_to_candidates(result2, grids), parsed.pages, parsed.has_text_layer, as_of2, parsed.ocr_pages)
                 better = _score(cands2) > _score(cands)
                 sp.set(**_check_summary(cands2), kept="escalation" if better else "first attempt")
                 if better:
-                    cands = cands2
+                    cands, kept_run = cands2, run2
                     _set_as_of(doc, result2.as_of_date)
             except LLMError as e:  # the first attempt still stands; its failures go to review
                 sp.status = "error"
                 sp.set(error=str(e)[:300], kept="first attempt")
                 _log_run(s, doc, ex.LLMStep("escalate", routes.escalate, None, None, str(e)))
-    return cands
+    # The values are stored against the run that produced them, not the last one tried (a failed escalation, say).
+    return cands, kept_run.id
 
 
 def _csv_candidates(s: Session, doc: Document, df) -> list[Candidate]:
@@ -295,10 +298,9 @@ def _set_as_of(doc: Document, as_of: str | None) -> None:
         doc.as_of_date = parse_period("fund_aum", as_of)
 
 
-def _log_run(s: Session, doc: Document, step: "ex.LLMStep") -> None:
+def _log_run(s: Session, doc: Document, step: "ex.LLMStep") -> ExtractionRun:
     st = step.stats
-    s.add(
-        ExtractionRun(
+    run = ExtractionRun(
             document=doc,
             trace_id=trace.current().id,
             step=step.step,
@@ -311,8 +313,9 @@ def _log_run(s: Session, doc: Document, step: "ex.LLMStep") -> None:
             output=step.output,
             error=step.error,
         )
-    )
+    s.add(run)
     s.flush()
+    return run
 
 
 def _store(s: Session, doc: Document, cands: list[Candidate], run_id: int | None) -> None:

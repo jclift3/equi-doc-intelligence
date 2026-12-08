@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -58,3 +59,37 @@ class Settings:
 
 settings = Settings()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+# --------------------------------------------------------------------------- #
+# What the app shows instead of model names
+# --------------------------------------------------------------------------- #
+# Screens, reports and traces in the app say which *tier* did a job (small, mid, large), not which vendor's model:
+# the model is configuration and changes with the evals. Raw ids stay in the database and in the call-replay API.
+
+_ROLE_TIER = {"classify": "small", "judge": "small", "extract": "mid", "answer": "mid", "read": "mid",
+              "escalate": "large", "resolve": "large"}
+_FAMILY_TIER = (("haiku", "small"), ("flash", "small"), ("mini", "small"), ("nano", "small"),
+                ("sonnet", "mid"), ("pro", "mid"), ("opus", "large"), ("ultra", "large"))
+_MODEL_ID = re.compile(r"\b(?:claude|gpt|gemini)-[\w.-]*\d[\w.-]*", re.IGNORECASE)  # ids, not the bare words
+
+
+def model_tier(model: str | None) -> str | None:
+    """'mid model' for whatever model the routes give the mid-tier jobs; a guess by family for older traces."""
+    if not model:
+        return model
+    if model.startswith("local:"):
+        return "open embedding model"
+    for role, tier in _ROLE_TIER.items():
+        if getattr(settings.models, role) == model:
+            return f"{tier} model"
+    low = model.lower()
+    return next((f"{tier} model" for word, tier in _FAMILY_TIER if word in low), "model")
+
+
+def hide_model_names(text: str) -> str:
+    """Replace every model id in a piece of text (a report, a trace label) with its tier."""
+    if not isinstance(text, str) or not _MODEL_ID.search(text) and "local:" not in text:
+        return text
+    text = re.sub(r"local:[\w./-]+", "open embedding model", text)
+    return _MODEL_ID.sub(lambda m: model_tier(m.group()), text)

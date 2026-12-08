@@ -106,7 +106,8 @@ def test_a_file_removed_from_the_folder_leaves_the_table(db, tmp_path):
     assert rep.removed == ["a.csv"]
     with session_scope() as s:
         assert s.scalar(select(Document)).status == "superseded"
-        assert not s.scalars(select(Fact)).all()
+        # The values stay on record with their document, and none of them counts any more.
+        assert {f.status for f in s.scalars(select(Fact))} == {"superseded"}
 
 
 class ScriptedCsvLLM:

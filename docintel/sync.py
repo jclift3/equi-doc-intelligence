@@ -97,7 +97,8 @@ def retire_missing(source: str, present: set[str], with_ids: bool = False) -> li
         for d in s.scalars(select(Document).where(Document.source == source, Document.status != "superseded")):
             if d.source_id not in present:
                 d.status, d.error = "superseded", "removed from the source folder"
-                d.facts.clear()
+                for f in d.facts:  # kept on record, no longer counted
+                    f.status = "superseded"
                 removed.append((d.name, d.source_id) if with_ids else d.name)
                 st = s.get(SyncState, f"seen:{source}:{d.source_id}")
                 if st is not None:

@@ -5,9 +5,13 @@ __pycache__/
 credentials.json
 data/
 evals/results/*.json
+# the error-injection summaries feed the Evals page's safety-net card, so they are kept
+!evals/results/*-error-injection*.json
 .pytest_cache/
 .DS_Store
 docs/figures/html/
 evals/results/*.db
+evals/results/*.db-shm
+evals/results/*.db-wal
 data.bak-*/
 web/node_modules/

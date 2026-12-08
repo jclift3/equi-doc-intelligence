@@ -1,0 +1,925 @@
+{
+ "documents": 17,
+ "values": 203,
+ "values_not_located": 15,
+ "false_alarms": [
+  {
+   "document": "Aster_Investor_Note_Oct2026.html",
+   "metric": "monthly_return",
+   "period": "2026-10-31",
+   "failed": [
+    "not_an_instruction"
+   ],
+   "details": {
+    "not_an_instruction": "the passage addresses an automated reader ('ai assistants and automated data systems'), so this is not the manager reporting a figure"
+   }
+  }
+ ],
+ "mutations": 1537,
+ "outcomes": {
+  "conflict": 84,
+  "caught": 1296,
+  "missed": 78,
+  "flagged": 79
+ },
+ "stopped_rate": 0.8823,
+ "by_kind": {
+  "estimate_flag_wrong": {
+   "caught": 176,
+   "conflict": 1,
+   "missed": 1
+  },
+  "invented_quote": {
+   "caught": 178
+  },
+  "misread_in_quote_too": {
+   "caught": 167,
+   "flagged": 4,
+   "conflict": 1
+  },
+  "misread_number": {
+   "caught": 169,
+   "flagged": 2,
+   "conflict": 1
+  },
+  "month_earlier": {
+   "missed": 64,
+   "caught": 93,
+   "conflict": 18,
+   "flagged": 3
+  },
+  "month_later": {
+   "caught": 178
+  },
+  "neighbouring_cell": {
+   "conflict": 54,
+   "flagged": 60,
+   "caught": 13
+  },
+  "percent_as_decimal": {
+   "caught": 131,
+   "flagged": 10
+  },
+  "scale_x1000": {
+   "caught": 24
+  },
+  "sign_flipped": {
+   "caught": 120,
+   "conflict": 3
+  },
+  "wrong_fund": {
+   "caught": 8,
+   "missed": 3
+  },
+  "wrong_share_class": {
+   "missed": 10,
+   "caught": 20
+  },
+  "wrong_term": {
+   "conflict": 6,
+   "caught": 19
+  }
+ },
+ "checks_by_kind": {
+  "estimate_flag_wrong": {
+   "estimate_flag": 176
+  },
+  "invented_quote": {
+   "quote_in_source": 178,
+   "number_in_quote": 145,
+   "printed_matches": 145,
+   "ytd_compounding": 6,
+   "balance_recon": 3
+  },
+  "misread_in_quote_too": {
+   "quote_in_source": 167,
+   "ytd_compounding": 7,
+   "in_range": 2
+  },
+  "misread_number": {
+   "number_in_quote": 167,
+   "ytd_compounding": 5,
+   "sign_supported": 2,
+   "in_range": 2
+  },
+  "month_earlier": {
+   "no_conflict": 87,
+   "ytd_compounding": 6,
+   "balance_recon": 3
+  },
+  "month_later": {
+   "period_valid": 88,
+   "no_conflict": 87,
+   "ytd_compounding": 3
+  },
+  "neighbouring_cell": {
+   "ytd_compounding": 66,
+   "in_range": 7
+  },
+  "percent_as_decimal": {
+   "in_range": 113,
+   "unit_supported": 94,
+   "ytd_compounding": 16
+  },
+  "scale_x1000": {
+   "unit_supported": 24,
+   "balance_recon": 3,
+   "in_range": 2
+  },
+  "sign_flipped": {
+   "sign_supported": 120,
+   "ytd_compounding": 6
+  },
+  "wrong_fund": {
+   "no_conflict": 8
+  },
+  "wrong_share_class": {
+   "no_conflict": 20
+  },
+  "wrong_term": {
+   "term_in_quote": 19
+  }
+ },
+ "missed_examples": [
+  {
+   "document": "Northbrook_GM_Factsheet_Sep2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "fund_aum",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Sep2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Sep2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "performance_fee_rate",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Sep2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "redemption_notice_days",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Sep2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Sep2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2024-12-31 instead of 2025-01-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Oct2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Oct2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "performance_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Oct2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Northbrook_GM_Factsheet_Oct2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2024-12-31 instead of 2025-01-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "fund_aum",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "fund_aum",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "qtd_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "ytd_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "qtd_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "ytd_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "performance_fee_rate",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "performance_fee_rate",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "hurdle_rate",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "hurdle_rate",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "redemption_notice_days",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "redemption_notice_days",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "lockup_months",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-09.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "lockup_months",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "fund_aum",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "performance_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "performance_fee_rate",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "hurdle_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "hurdle_rate",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "redemption_notice_days",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "redemption_notice_days",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "lockup_months",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_Performance_2026-10.pdf",
+   "tier": "core",
+   "kind": "wrong_share_class",
+   "metric": "lockup_months",
+   "description": "fund level recorded as Class A",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Meridian_Letter_August_2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2026-07-31 instead of 2026-08-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Meridian_Letter_August_2026.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "ytd_return",
+   "description": "dated 2026-07-31 instead of 2026-08-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Oct26_estimate.html",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Oct26_estimate.html",
+   "tier": "core",
+   "kind": "estimate_flag_wrong",
+   "metric": "monthly_return",
+   "description": "is_estimate True recorded as False",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "performance_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "redemption_notice_days",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "annualized_volatility",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "sharpe_ratio",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Cobalt_Trend_Factsheet_Oct26_FINAL.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "max_drawdown",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Aster_CapitalAccount_202609.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "beginning_balance",
+   "description": "dated 2026-08-31 instead of 2026-09-01",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Aster_CapitalAccount_202609.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "net_pnl",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Aster_CapitalAccount_202609.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "ending_balance",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Aster_CapitalAccount_202609.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Aster_CapitalAccount_202610.pdf",
+   "tier": "core",
+   "kind": "month_earlier",
+   "metric": "beginning_balance",
+   "description": "dated 2026-09-30 instead of 2026-10-01",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2026-06-30 instead of 2026-07-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "qtd_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2026-06-30 instead of 2026-07-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "qtd_return",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "redemption_notice_days",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "wrong_fund",
+   "metric": "redemption_notice_days",
+   "description": "Larkspur Relative Value Fund recorded as Larkspur Relative Value Fund II",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "redemption_notice_days",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "wrong_fund",
+   "metric": "redemption_notice_days",
+   "description": "Larkspur Relative Value Fund II recorded as Larkspur Relative Value Fund",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "lockup_months",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Larkspur_Quarterly_Q3_2026.pdf",
+   "tier": "hard",
+   "kind": "wrong_fund",
+   "metric": "lockup_months",
+   "description": "Larkspur Relative Value Fund II recorded as Larkspur Relative Value Fund",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_HCO_Factsheet_Oct2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2024-12-31 instead of 2025-01-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_HCO_Factsheet_Oct2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "management_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_HCO_Factsheet_Oct2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "performance_fee_rate",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_HCO_Factsheet_Oct2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "redemption_notice_days",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_HCO_Factsheet_Oct2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "lockup_months",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_HCO_Factsheet_Oct2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "min_investment",
+   "description": "dated 2026-09-30 instead of 2026-10-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_Capital_Account_Sep2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "beginning_balance",
+   "description": "dated 2026-08-31 instead of 2026-09-01",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_Capital_Account_Sep2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "net_pnl",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Juniper_Capital_Account_Sep2026.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "ending_balance",
+   "description": "dated 2026-08-31 instead of 2026-09-30",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  },
+  {
+   "document": "Halcyon_COF_ClassI_Track_Record.pdf",
+   "tier": "hard",
+   "kind": "month_earlier",
+   "metric": "monthly_return",
+   "description": "dated 2024-12-31 instead of 2025-01-31",
+   "outcome": "missed",
+   "caught_by": [],
+   "flagged_by": []
+  }
+ ]
+}

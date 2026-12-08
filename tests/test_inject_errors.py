@@ -12,3 +12,11 @@ def test_checks_catch_injected_errors():
     for kind in ("misread_number", "misread_in_quote_too", "sign_flipped", "estimate_flag_wrong", "percent_as_decimal"):
         assert rate(kind) >= 0.9, (kind, rate(kind))
     assert res["stopped_rate"] >= 0.85
+
+
+def test_the_evals_page_safety_net_card_has_its_data_in_the_repository():
+    """The card read summaries that .gitignore kept out of the repo, so it never rendered."""
+    from evals.history import safety_net
+
+    net = safety_net()
+    assert net and net["runs"] >= 2 and net["stopped"] > net["stopped_before"] and net["rows"]

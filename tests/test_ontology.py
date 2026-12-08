@@ -92,3 +92,84 @@ def test_a_person_named_in_a_letter_that_covers_two_funds_is_linked_to_both(seed
     with session_scope() as s:
         assert sorted(r["fund"] for r in ontology.key_person_exposure(s)) == sorted(f.name for f in s.scalars(select(Fund)).all()[:2])
         assert len(ontology.list_objects(s, "Person")) == 1
+
+
+def test_merging_funds_moves_every_row_keeps_the_names_and_is_logged(seeded):
+    """A merge used to crash on a foreign key when the dropped fund had statements or people, and wrote no log."""
+    from fastapi.testclient import TestClient
+
+    from api.server import app
+    from docintel.db import ActionLog, Document, Fact, Fund, FundAlias, PersonLink, Signal, session_scope
+    from docintel.signals import check_people, store_people
+
+    with session_scope() as s:
+        keep, drop = list(s.scalars(select(Fund).order_by(Fund.id)))[:2]
+        doc = s.scalar(select(Document).where(Document.id.in_(select(Fact.document_id).where(Fact.fund_id == drop.id))))
+        people = check_people([{"name": "Daniel Okafor", "relation": "key_person", "event": "departed", "page": 1,
+                                "quote": "Mr Okafor is a named key person under the partnership agreement."}], PAGES, True)
+        store_people(s, doc, people, None, {drop.id: drop}, PAGES[0])
+        s.add(Signal(document=doc, fund_id=drop.id, key="team_change", answer="yes", quote="q", status="accepted"))
+        s.add(FundAlias(alias_key="merge test alias", raw_name="Merge Test Alias", fund=drop))
+        keep_id, drop_id = keep.id, drop.id
+    r = TestClient(app).post("/api/funds/merge", json={"keep": keep_id, "drop": drop_id})
+    assert r.status_code == 200, r.text
+    with session_scope() as s:
+        assert s.get(Fund, drop_id) is None
+        for model in (Fact, Signal, PersonLink):
+            assert not s.scalars(select(model).where(model.fund_id == drop_id)).first()
+        assert s.scalar(select(FundAlias).where(FundAlias.alias_key == "merge test alias")).fund_id == keep_id
+        assert [(l.action, l.object_id, l.params) for l in s.scalars(select(ActionLog))] == [("merge_fund", drop_id, {"into": keep_id})]
+    assert TestClient(app).post("/api/funds/merge", json={"keep": keep_id, "drop": keep_id}).status_code == 422
+
+
+def test_a_fund_shows_the_statements_of_its_own_letters_but_not_of_superseded_ones(seeded):
+    """Most letters cover one fund, so their statements carry no fund of their own; they still belong to it."""
+    from docintel.db import Document, Fact, Fund, Signal, session_scope
+
+    with session_scope() as s:
+        fund = s.scalar(select(Fund).where(Fund.id.in_(select(Fact.fund_id))))
+        doc = s.scalar(select(Document).where(Document.id.in_(select(Fact.document_id).where(Fact.fund_id == fund.id))))
+        g = Signal(document=doc, fund_id=None, key="outlook_tone", answer="cautious", quote="q", status="accepted")
+        s.add(g)
+        s.flush()
+        fid, did, gid = fund.id, doc.id, g.id
+    with session_scope() as s:
+        assert gid in {x["id"] for x in ontology.get_object(s, "Fund", fid)["links"]["statements"]}
+        s.get(Document, did).status = "superseded"
+    with session_scope() as s:
+        assert gid not in {x["id"] for x in ontology.get_object(s, "Fund", fid)["links"]["statements"]}
+
+
+def test_a_correction_is_read_in_the_units_shown_and_an_implausible_one_is_refused():
+    """The review box used to take the stored form: "1.5%" became NaN and was dropped, and "1.5" became +150%."""
+    import pytest
+
+    from docintel.normalize import parse_entered
+
+    assert parse_entered("monthly_return", "1.5%") == pytest.approx(0.015)
+    assert parse_entered("monthly_return", "1.5") == pytest.approx(0.015)
+    assert parse_entered("monthly_return", "-0.85%") == pytest.approx(-0.0085)
+    assert parse_entered("monthly_return", "(0.85)%") == pytest.approx(-0.0085)
+    assert parse_entered("management_fee_rate", "150 bps") == pytest.approx(0.015)
+    assert parse_entered("ending_balance", "4,032,100") == 4_032_100
+    with pytest.raises(ValueError):
+        parse_entered("monthly_return", "n/a")
+
+
+def test_accepting_a_held_value_with_a_correction_checks_it(seeded):
+    from fastapi.testclient import TestClient
+
+    from api.server import app
+    from docintel.db import Fact, session_scope
+
+    with session_scope() as s:
+        f = s.scalar(select(Fact).where(Fact.metric == "monthly_return"))
+        f.status = "needs_review"
+        fid = f.id
+    c = TestClient(app)
+    assert c.post(f"/api/review/{fid}", json={"action": "accept", "entered": "150%"}).status_code == 422
+    assert c.post(f"/api/review/{fid}", json={"action": "accept", "entered": "abc"}).status_code == 422
+    assert c.post(f"/api/review/{fid}", json={"action": "accept", "entered": "1.5%"}).status_code == 200
+    with session_scope() as s:
+        f = s.get(Fact, fid)
+        assert f.status == "accepted" and abs(f.value - 0.015) < 1e-12

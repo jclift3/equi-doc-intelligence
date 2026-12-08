@@ -23,12 +23,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
-from docintel import monitor, observe
+from docintel import llm, monitor, observe
 from docintel import public as public_docs
-from docintel.config import ROOT, settings
+from docintel.config import ROOT, hide_model_names, settings
 from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
 from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
-from docintel.normalize import format_value, merge_funds
+from docintel.normalize import format_value
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
                             tool_fund_terms, tool_reported_vs_computed)
 from docintel.schemas import METRICS
@@ -68,12 +68,15 @@ def sync():
     return _sync
 
 
-def clean(x):
-    """JSON-safe: NaN to null, dates to ISO strings, numpy scalars to Python."""
+def clean(x, raw: bool = False):
+    """JSON-safe: NaN to null, dates to ISO strings, numpy scalars to Python. Model ids become tiers ("mid model")
+    everywhere the app shows them; ``raw`` keeps them, for the call-replay endpoints that need the real id."""
     if isinstance(x, dict):
-        return {str(k): clean(v) for k, v in x.items()}
+        return {str(k): clean(v, raw) for k, v in x.items()}
     if isinstance(x, (list, tuple, set)):
-        return [clean(v) for v in x]
+        return [clean(v, raw) for v in x]
+    if isinstance(x, str):
+        return x if raw else hide_model_names(x)
     if isinstance(x, (datetime, date, pd.Timestamp, pd.Period)):
         return str(x) if isinstance(x, pd.Period) else x.isoformat()
     if hasattr(x, "item") and not isinstance(x, (str, bytes)):
@@ -141,7 +144,7 @@ def overview():
         "sync": {"folder": folder, "last": last, "interval": settings.watch_poll_seconds, "error": getattr(_sync, "last_error", None),
                  **(_sync.status() if _sync else {})},
         "runs": observe.summary(rs),
-        "has_key": bool(os.getenv("ANTHROPIC_API_KEY")),
+        "has_key": llm.has_key(),
     })
 
 
@@ -490,6 +493,7 @@ def review():
 class Decision(BaseModel):
     action: str  # accept | reject
     value: float | None = None
+    entered: str | None = None  # a correction as typed, e.g. "1.5%"; parsed and range-checked in the action
     text: str | None = None
 
 
@@ -500,7 +504,7 @@ def decide(fact_id: int, d: Decision):
         if f is None:
             raise HTTPException(404)
         before = f.text_value if METRICS[f.metric].allowed else f.value
-        _act(s, f"{_verb(d.action)}_value", fact_id, {"value": d.value, "text": d.text})
+        _act(s, f"{_verb(d.action)}_value", fact_id, {"value": d.value, "entered": d.entered, "text": d.text})
         now = f.text_value if METRICS[f.metric].allowed else f.value
         decision = "rejected" if d.action == "reject" else "corrected" if now != before else "accepted"
         _keep_as_eval_case(s, "fact", f.document, f"{f.fund.name}|{f.metric}|{f.period_end}", before,
@@ -569,7 +573,7 @@ class Merge(BaseModel):
 @app.post("/api/funds/merge")
 def merge(m: Merge):
     with session_scope() as s:
-        merge_funds(s, m.keep, m.drop)
+        _act(s, "merge_fund", m.drop, {"into": m.keep})
     return {"ok": True}
 
 
@@ -644,7 +648,7 @@ def run_calls(trace_id: str):
     """Every model call of one run. Each can be opened in full and replayed."""
     from docintel import replay
 
-    return clean(replay.calls(trace_id=trace_id))
+    return clean(replay.calls(trace_id=trace_id), raw=True)
 
 
 @app.get("/api/calls/{call_id}")
@@ -654,7 +658,7 @@ def call_endpoint(call_id: int):
     c = replay.get(call_id)
     if c is None:
         raise HTTPException(404)
-    return clean(c)
+    return clean(c, raw=True)
 
 
 class Replay(BaseModel):
@@ -667,7 +671,7 @@ def replay_endpoint(call_id: int, r: Replay):
     from docintel import replay
 
     try:
-        return clean(replay.replay(call_id, r.model))
+        return clean(replay.replay(call_id, r.model), raw=True)
     except LookupError:
         raise HTTPException(404)
     except Exception as e:
@@ -710,7 +714,7 @@ def connect():
     if r:
         out["last_report"] = {"seen": r.seen, "ingested": r.ingested, "errors": r.errors, "recovered": r.recovered}
     out["watch"] = _sync.status() if _sync else None
-    out["has_key"] = bool(os.getenv("ANTHROPIC_API_KEY"))
+    out["has_key"] = llm.has_key()
     return clean(out)
 
 

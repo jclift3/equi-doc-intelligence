@@ -295,14 +295,25 @@ def _stats(model: str, resp: Any, t0: float) -> CallStats:
 
 _PROVIDERS: dict[str, Callable[[], LLMClient]] = {"anthropic": AnthropicLLM}
 _PREFIXES: dict[str, str] = {"claude-": "anthropic"}  # bare model names that imply a provider
+_KEY_ENV: dict[str, str] = {"anthropic": "ANTHROPIC_API_KEY"}  # the variable each adapter reads its key from
 _clients: dict[str, LLMClient] = {}
 _override: LLMClient | None = None
 
 
+def has_key(model: str = "") -> bool:
+    """Whether the provider that serves ``model`` (default: the extraction route) has a key configured."""
+    from .config import settings
+
+    env = _KEY_ENV.get(provider_of(model or settings.models.extract))
+    return bool(env and os.getenv(env))
+
+
 def register_provider(name: str, factory: Callable[[], LLMClient], prefixes: tuple[str, ...] = (),
-                      prices: dict[str, tuple[float, float]] | None = None) -> None:
-    """Add a vendor: a factory for its adapter, the bare-name prefixes that imply it, and its prices."""
+                      prices: dict[str, tuple[float, float]] | None = None, key_env: str | None = None) -> None:
+    """Add a vendor: a factory for its adapter, the bare-name prefixes that imply it, its prices and its key variable."""
     _PROVIDERS[name] = factory
+    if key_env:
+        _KEY_ENV[name] = key_env
     _clients.pop(name, None)
     for p in prefixes:
         _PREFIXES[p] = name

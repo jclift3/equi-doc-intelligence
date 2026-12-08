@@ -107,6 +107,23 @@ def format_value(metric: str, value: float, text: str | None = None) -> str:
     return f"{value:,.4g}"
 
 
+def parse_entered(metric: str, text: str) -> float:
+    """A correction typed by a person, in the form the app shows it ("1.5%", "-0.85%", "25 bps", "4,032,100",
+    "60 days"), turned into the stored form. A return or rate typed without a unit is read as a percentage,
+    because that is how the app displays it: "1.5" means 1.5%, never 150%."""
+    kind = METRICS[metric].kind
+    t = (text or "").strip().replace(",", "").replace("\u2212", "-")
+    neg = t.startswith("(") and ")" in t  # (0.85)% is how statements print a loss
+    m = re.search(r"[-+]?\d*\.?\d+", t)
+    if not m:
+        raise ValueError(f"no number in {text!r}")
+    v = float(m.group()) * (-1 if neg else 1)
+    if kind in (MetricKind.RETURN, MetricKind.RATE):
+        low = t.lower()
+        v = v / 10_000 if "bp" in low else v / 100
+    return v
+
+
 _CLASS_RE = re.compile(r"\bclass\s+([a-z0-9]{1,4})\b(?:\s+(usd|eur|gbp|chf|jpy)\b)?", re.IGNORECASE)
 
 
@@ -289,14 +306,16 @@ def _fill(fund: Fund, attrs: dict) -> Fund:
 
 def merge_funds(session: Session, keep_id: int, drop_id: int) -> None:
     """Reviewer action: fold one fund into another, keeping aliases so it sticks."""
-    from .db import Fact  # local import to avoid a cycle in type checkers
+    from .db import Fact, PersonLink, Signal  # local import to avoid a cycle in type checkers
 
     keep, drop = session.get(Fund, keep_id), session.get(Fund, drop_id)
     if not keep or not drop or keep.id == drop.id:
         return
     for alias in list(drop.aliases):
-        alias.fund_id = keep.id
-    for fact in session.scalars(select(Fact).where(Fact.fund_id == drop.id)):
-        fact.fund_id = keep.id
+        alias.fund = keep  # moves it out of drop.aliases, so deleting drop does not delete it
+    # Every row that points at the dropped fund moves with it, or the delete breaks a foreign key.
+    for model in (Fact, Signal, PersonLink):
+        for row in session.scalars(select(model).where(model.fund_id == drop.id)):
+            row.fund_id = keep.id
     session.flush()
     session.delete(drop)

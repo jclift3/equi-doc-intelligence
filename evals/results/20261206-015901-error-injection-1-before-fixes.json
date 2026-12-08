@@ -1,0 +1,73 @@
+{
+ "documents": 17,
+ "values": 203,
+ "mutations": 1537,
+ "false_alarms": [
+  {}
+ ],
+ "stopped_rate": 0.74,
+ "by_kind": {
+  "invented_quote": {
+   "caught": 178
+  },
+  "month_later": {
+   "caught": 178
+  },
+  "misread_number": {
+   "caught": 167,
+   "flagged": 3,
+   "conflict": 2
+  },
+  "percent_as_decimal": {
+   "caught": 113,
+   "flagged": 16,
+   "conflict": 13,
+   "missed": -1
+  },
+  "wrong_term": {
+   "caught": 19,
+   "conflict": 6
+  },
+  "wrong_fund": {
+   "caught": 8,
+   "missed": 3
+  },
+  "wrong_share_class": {
+   "caught": 20,
+   "missed": 10
+  },
+  "scale_x1000": {
+   "caught": 5,
+   "flagged": 9,
+   "conflict": 10
+  },
+  "neighbouring_cell": {
+   "caught": 13,
+   "flagged": 60,
+   "conflict": 55,
+   "missed": -1
+  },
+  "sign_flipped": {
+   "caught": 6,
+   "flagged": 64,
+   "conflict": 53
+  },
+  "month_earlier": {
+   "caught": 93,
+   "flagged": 4,
+   "conflict": 18,
+   "missed": 63
+  },
+  "misread_in_quote_too": {
+   "caught": 9,
+   "flagged": 43,
+   "conflict": 120
+  },
+  "estimate_flag_wrong": {
+   "conflict": 2,
+   "missed": 176
+  }
+ },
+ "checks_by_kind": {},
+ "note": "rebuilt from 20261206-015901-error-injection-1-before-fixes.md; counts are the report's rounded percentages times n"
+}

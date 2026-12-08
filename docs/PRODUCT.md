@@ -51,15 +51,15 @@ Each choice below gave something up. The last column says what would make me cha
 | Decision | What I chose | What it costs | When I would revisit |
 | --- | --- | --- | --- |
 | Who decides a value | The model proposes with a quote; code checks the quote is in the source, the number is in the quote, the range is sane and monthly returns compound to the stated year-to-date | Some correct values get held for review | Never for numbers that reach a client |
-| Precision or coverage | Hold anything doubtful | 2 of 370 values need a person | If review time passes about 10 minutes a month per analyst |
-| How questions are answered | The model picks typed database queries, and the answer cites stored values | It cannot yet answer open questions about a manager's commentary | Next: add retrieval over letter text for narrative questions, and keep numbers on the query path |
+| Precision or coverage | Hold anything doubtful | 1 of 370 values needed a person in the Dec 8 run | If review time passes about 10 minutes a month per analyst |
+| How questions are answered | Numbers go through typed database queries and every number in the answer is checked; commentary goes through the set of questions and passage search | A commentary question is only as good as the search: the right passage is ranked first for 25 of 36 test questions | When reworded questions miss: add a reranker over the top passages |
 | Scanned documents | A vision read plus an independent OCR read that must agree | Slower, and the source highlight does not work on scans | When scans are more than a small share of volume |
 | Models | A cheaper model first, with one fallback to a stronger model when the output is unusable | A little extra latency on hard documents | When evals show the cheaper model costing accuracy |
 | Failure handling | Retry transient errors with backoff, cap attempts at 3 per document, keep the trace when the data rolls back | A document can sit failed until the next sync | When volume needs a real job queue |
 | Storage and stack | SQLite behind SQLAlchemy, Python core, FastAPI, React | Not Equi's stack of Postgres, TypeScript and Next.js | Day one in production: the database is a connection string, and the React pages port to Next.js |
-| Drive connection | Desktop sign-in and polling | One user, and up to a minute of delay | Before a second user: web sign-in, push notifications, per-user access |
+| Drive connection | Desktop sign-in; Drive's changes feed asked every 5 seconds | One user, and a few seconds of delay | Before a second user: web sign-in, push notifications, per-user access |
 | Fund identity | Match by name, with a remembered alias when a person merges two | A renamed fund needs one manual merge | When the fund list passes a few dozen: stable identifiers |
-| Test data | A synthetic corpus with planted traps and known answers, plus 3 real public factsheets checked by hand (17 of 17 values) | Synthetic documents are cleaner than real ones | First week with real documents: label 50 and add them to the eval set |
+| Test data | A synthetic corpus with planted traps and known answers, plus 16 real public fund documents read end to end (no answer key; a read-through found 2 of 96 accepted statements wrong), of which 3 factsheets were checked by hand (17 of 17 values) | Synthetic documents are cleaner than real ones | First week with real documents: label 50 and add them to the eval set |
 
 **Left out on purpose:** user accounts and permissions, email and manager-portal ingestion, holdings and position data, benchmark and market data, and any write-back to Drive. Each is real work that a production version needs. None of them changes whether the core idea works, and that was the thing to prove in a week.
 
@@ -67,13 +67,13 @@ Each choice below gave something up. The last column says what would make me cha
 
 These are the limits a reviewer would find, stated before they find them.
 
-- **Narrative questions.** Ask answers from stored values. "What did Meridian say about its short book?" is not answerable yet, because letter text is searched by keyword only.
-- **One user.** There are no accounts. One Drive is connected through a desktop sign-in, and new files are found by polling.
+- **Reworded questions.** "What did Meridian say about its short book?" is answered from the set of questions and from passage search. Search ranks the right passage first for 25 of 36 test questions; reworded ones are the weak spot (7 of 12 held-out questions first).
+- **One user.** There are no accounts and no sign-in on the API. One Drive is connected through a desktop sign-in, and new files are found by asking Drive's changes feed every few seconds.
 - **Fund identity by name.** A fund that changes its name needs a person to merge it once.
 - **Scans.** Values from scanned pages are double-read but cannot be highlighted on the page.
-- **Synthetic test set.** All 23 scored test documents are ones I wrote; 3 real public factsheets were checked by hand on the side. The synthetic set includes traps (a fiscal year-to-date, an estimate later revised, an instruction hidden in a document), but real documents will be messier.
+- **Synthetic test set.** All 23 scored test documents are ones I wrote. 16 real public fund documents are loaded too, but only 3 factsheets among them have hand-checked values. The synthetic set includes traps (a fiscal year-to-date, an estimate later revised, an instruction hidden in a document), but real documents will be messier.
 - **Scale.** Documents are processed one at a time in a background thread, which is fine for hundreds a month and not for thousands a day.
-- **What it does not read.** Holdings, exposures by position, fee calculations and capital account statements are out of scope.
+- **What it does not read.** Holdings, exposures by position and fee calculations are out of scope.
 
 ## The path to product-market fit
 

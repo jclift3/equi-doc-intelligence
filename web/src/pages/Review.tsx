@@ -9,11 +9,18 @@ export default function Review() {
   const [fact, setFact] = useState<number | null>(null);
   const [keep, setKeep] = useState("");
   const [drop, setDrop] = useState("");
+  const [refused, setRefused] = useState<Record<number | string, string>>({});
   if (!d) return <Loading error={error} />;
   const decide = async (f: any, action: string) => {
     const e = edits[f.id];
-    await post(`/review/${f.id}`, { action, ...(f.allowed ? { text: e ?? f.text } : { value: e != null ? Number(e) : f.value }) });
-    reload();
+    // A correction is sent as typed ("1.5%"); the server reads it in the units shown and refuses anything implausible.
+    try {
+      await post(`/review/${f.id}`, { action, ...(f.allowed ? { text: e ?? f.text } : e != null ? { entered: e } : {}) });
+      setRefused({ ...refused, [f.id]: "" });
+      reload();
+    } catch (err: any) {
+      setRefused({ ...refused, [f.id]: err.message });
+    }
   };
   return (
     <Page kicker="Operations" title="Review queue" sub="Values that failed a deterministic check. Nothing here is used in answers, statistics or alerts until a person accepts it.">
@@ -42,12 +49,13 @@ export default function Review() {
                         {f.allowed.map((a: string) => <option key={a}>{a}</option>)}
                       </select>
                     ) : (
-                      <input value={edits[f.id] ?? String(f.value)} onChange={(e) => setEdits({ ...edits, [f.id]: e.target.value })} title="Stored form (a return of 1.5% is 0.015)"
+                      <input value={edits[f.id] ?? f.display} onChange={(e) => setEdits({ ...edits, [f.id]: e.target.value })} title="Type it as shown, e.g. 1.5% or -0.85%"
                         className="num w-0 flex-1 rounded-lg border border-line px-3 py-2 font-mono text-[13px]" />
                     )}
                     <Button kind="primary" onClick={() => decide(f, "accept")}><Check size={14} /> Accept</Button>
                     <Button kind="danger" onClick={() => decide(f, "reject")}><X size={14} /> Reject</Button>
                   </div>
+                  {refused[f.id] && <div className="text-[12px] text-down">{refused[f.id]}</div>}
                 </div>
               </div>
             </Card>
@@ -63,8 +71,12 @@ export default function Review() {
             <select value={drop} onChange={(e) => setDrop(e.target.value)} className="flex-1 rounded-lg border border-line px-3 py-2 text-[13px]">
               <option value="">Merge into it…</option>{d.funds.filter((f: any) => String(f.id) !== keep).map((f: any) => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
-            <Button disabled={!keep || !drop} onClick={async () => { await post("/funds/merge", { keep: Number(keep), drop: Number(drop) }); setDrop(""); reload(); }}>Merge</Button>
+            <Button disabled={!keep || !drop} onClick={async () => {
+              try { await post("/funds/merge", { keep: Number(keep), drop: Number(drop) }); setDrop(""); setRefused({ ...refused, merge: "" }); reload(); }
+              catch (err: any) { setRefused({ ...refused, merge: err.message }); }
+            }}>Merge</Button>
           </div>
+          {refused.merge && <div className="mt-2 text-[12px] text-down">{refused.merge}</div>}
         </Card>
       )}
       <Evidence id={fact} onClose={() => setFact(null)} />
