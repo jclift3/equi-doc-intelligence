@@ -357,6 +357,42 @@ class Lesson(Base):
     document_name: Mapped[str | None] = mapped_column(String(512))
     status: Mapped[str] = mapped_column(String(16), default="proposed", index=True)  # proposed | approved | rejected
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Where it came from (second_review, or a person settling a flag) and what it changes once approved: "guide" is
+    # given to the first reader of statements, or of numbers when the key is "metric:<name>"; "check" asks for a new
+    # check in code, which an engineer writes against the flag's eval case. None means second_review / guide.
+    source: Mapped[str | None] = mapped_column(String(16))
+    target: Mapped[str | None] = mapped_column(String(16))
+    flag_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class Flag(Base):
+    """A person's report that a stored value or statement looks wrong, and how it was settled.
+
+    Raising a flag holds the item (it leaves answers, statistics and alerts) until a person settles it. Settling
+    corrects the item through the ontology's actions, records the cause, keeps the decision as an eval case, and,
+    when the cause could repeat, proposes a rule that a person must approve before it changes anything."""
+
+    __tablename__ = "flags"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    object_type: Mapped[str] = mapped_column(String(32), index=True)  # ReportedValue | Statement
+    object_id: Mapped[int] = mapped_column(Integer, index=True)
+    document_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    problem: Mapped[str] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(Text)
+    suggested: Mapped[str | None] = mapped_column(String(256))  # what the person thinks it should be, as they read it
+    prior_status: Mapped[str | None] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # open | settled
+    outcome: Mapped[str | None] = mapped_column(String(16))  # corrected | removed | correct_as_is
+    cause: Mapped[str | None] = mapped_column(String(16))  # reading | checks | source | setup | not_an_error
+    before: Mapped[str | None] = mapped_column(String(256))
+    after: Mapped[str | None] = mapped_column(String(256))
+    lesson_id: Mapped[int | None] = mapped_column(Integer)
+    eval_case_id: Mapped[int | None] = mapped_column(Integer)
+    raised_by: Mapped[str] = mapped_column(String(64), default="person")
+    settled_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 def init_db() -> None:

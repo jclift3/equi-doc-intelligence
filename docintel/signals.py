@@ -466,7 +466,9 @@ def approved_lessons(s: Session) -> dict[str, list[str]]:
     from .db import Lesson
 
     out: dict[str, list[str]] = {}
-    for l in s.scalars(select(Lesson).where(Lesson.status == "approved").order_by(Lesson.id)):
+    # Notes for numbers (metric:...) and requests for a new check are not the statement reader's to see.
+    for l in s.scalars(select(Lesson).where(Lesson.status == "approved", ~Lesson.key.like("metric:%"),
+                                            Lesson.target.is_(None) | (Lesson.target == "guide")).order_by(Lesson.id)):
         out.setdefault(l.key, []).append(l.text)
     return out
 

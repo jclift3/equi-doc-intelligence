@@ -27,7 +27,7 @@ from docintel import monitor, observe
 from docintel import public as public_docs
 from docintel.config import ROOT, settings
 from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
-from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
+from docintel.db import Document, ExtractionRun, Fact, Flag, Fund, get_state, init_db, session_scope, set_state
 from docintel.normalize import format_value, merge_funds
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
                             tool_fund_terms, tool_reported_vs_computed)
@@ -91,6 +91,7 @@ def counts() -> dict:
             "accepted": s.scalar(select(func.count()).select_from(Fact).where(Fact.status == "accepted")),
             "review": s.scalar(select(func.count()).select_from(Fact).where(Fact.status == "needs_review")),
             "cost_usd": s.scalar(select(func.coalesce(func.sum(ExtractionRun.cost_usd), 0.0))),
+            "flags_open": s.scalar(select(func.count()).select_from(Flag).where(Flag.status == "open")),
         }
 
 
@@ -179,7 +180,15 @@ def fact(fact_id: int):
             "allowed": METRICS[f.metric].allowed or None,
             "checks": [{"check": k, "ok": v["ok"], "detail": v.get("detail", "")} for k, v in (f.checks or {}).items()],
             "has_page_image": bool(path and f.document.name.lower().endswith(".pdf") and f.page and Path(path).exists()),
+            "open_flag": _open_flag_id(s, "ReportedValue", f.id),
         })
+
+
+def _open_flag_id(s, object_type: str, object_id: int) -> int | None:
+    from docintel.feedback import open_flag
+
+    f = open_flag(s, object_type, object_id)
+    return f.id if f else None
 
 
 @app.get("/api/facts/{fact_id}/page.png")
@@ -416,13 +425,9 @@ def signals_readout():
 
 def _keep_as_eval_case(s, kind: str, doc, key: str, proposed, expected, decision: str, checks: dict | None, quote) -> None:
     """A person's decision is a label. Keep it, with the trace of the run that produced the item, as a test case."""
-    from docintel.db import EvalCase, TraceEvent
+    from docintel.feedback import keep_as_eval_case
 
-    tid = s.scalar(select(TraceEvent.trace_id).where(TraceEvent.document_id == doc.id).order_by(TraceEvent.id.desc()).limit(1))
-    why = "; ".join(f"{k}: {v.get('detail', '')}" for k, v in (checks or {}).items() if isinstance(v, dict) and not v.get("ok", True))
-    s.add(EvalCase(kind=kind, document_name=doc.name, content_hash=doc.content_hash, key=key,
-                   proposed=None if proposed is None else str(proposed), expected=None if expected is None else str(expected),
-                   decision=decision, reason_held=why or None, quote=quote, trace_id=tid, decided_by="reviewer"))
+    keep_as_eval_case(s, kind, doc, key, proposed, expected, decision, checks, quote)
 
 
 class SignalDecision(BaseModel):
@@ -506,6 +511,72 @@ def decide(fact_id: int, d: Decision):
         _keep_as_eval_case(s, "fact", f.document, f"{f.fund.name}|{f.metric}|{f.period_end}", before,
                            None if d.action == "reject" else now, decision, f.checks, f.source_quote)
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
+# Feedback: a person flags a value or statement; settling it corrects, traces the cause and may propose a rule
+# --------------------------------------------------------------------------- #
+
+class FlagRequest(BaseModel):
+    object_type: str  # ReportedValue | Statement
+    object_id: int
+    problem: str
+    note: str | None = None
+    suggested: str | None = None
+
+
+class Settle(BaseModel):
+    outcome: str  # corrected | removed | correct_as_is
+    cause: str | None = None
+    corrected: str | None = None
+    rule: str | None = None
+
+
+def _flag_row(s, f) -> dict:
+    from docintel import feedback
+    from docintel.db import Lesson
+
+    l = s.get(Lesson, f.lesson_id) if f.lesson_id else None
+    return {"id": f.id, "object_type": f.object_type, "object_id": f.object_id, "problem": f.problem,
+            "problem_label": feedback.PROBLEMS.get(f.object_type, {}).get(f.problem, f.problem), "note": f.note,
+            "suggested": f.suggested, "status": f.status, "outcome": f.outcome, "cause": f.cause, "before": f.before, "after": f.after,
+            "eval_case_id": f.eval_case_id, "created_at": f.created_at, "settled_at": f.settled_at,
+            "rule": None if l is None else {"id": l.id, "text": l.text, "status": l.status, "target": l.target, "key": l.key},
+            "trace": feedback.trace(s, f)}
+
+
+@app.post("/api/flags")
+def raise_flag(r: FlagRequest):
+    """Flag a value or a statement. It is held (out of answers, statistics and alerts) until the flag is settled."""
+    from docintel import feedback
+
+    action = {"ReportedValue": "flag_value", "Statement": "flag_statement"}.get(r.object_type)
+    if action is None:
+        raise HTTPException(422, "object_type must be ReportedValue or Statement")
+    with session_scope() as s:
+        _act(s, action, r.object_id, {"problem": r.problem, "note": r.note, "suggested": r.suggested})
+        f = feedback.open_flag(s, r.object_type, r.object_id)
+        return clean(_flag_row(s, f))
+
+
+@app.get("/api/flags")
+def list_flags():
+    from docintel import feedback
+    from docintel.db import Flag
+
+    with session_scope() as s:
+        flags = list(s.scalars(select(Flag).order_by(Flag.status.desc(), Flag.id.desc()).limit(200)))  # open first
+        return clean({"flags": [_flag_row(s, f) for f in flags], "summary": feedback.summary(s),
+                      "problems": feedback.PROBLEMS, "causes": feedback.CAUSES, "learnable": feedback.LEARNABLE})
+
+
+@app.post("/api/flags/{flag_id}/settle")
+def settle_flag(flag_id: int, r: Settle):
+    from docintel.db import Flag
+
+    with session_scope() as s:
+        _act(s, "settle_flag", flag_id, r.model_dump())
+        return clean(_flag_row(s, s.get(Flag, flag_id)))
 
 
 @app.get("/api/ontology")

@@ -225,9 +225,12 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
     routes = settings.models
     t = trace.current()
     grids = find_grids(parsed)
+    from .feedback import extraction_notes
+
+    notes = extraction_notes(s)
     try:
         with t.span("extract", model=routes.extract, grids_found_by_code=len(grids)) as sp:
-            result, step = ex.extract(parsed, data, doc.name, routes.extract)
+            result, step = ex.extract(parsed, data, doc.name, routes.extract, notes=notes)
             sp.set(funds=len(result.funds))
     except ModelOutputError as e:
         # The model's answer was unusable (cut off, unparsable, declined). Asking it again would repeat
@@ -236,7 +239,7 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
             raise
         _log_run(s, doc, ex.LLMStep("extract", routes.extract, None, None, str(e)))
         with t.span("fallback", model=routes.escalate, because=str(e)[:200]) as sp:
-            result, step = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate")
+            result, step = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate", notes=notes)
             sp.set(funds=len(result.funds))
         routes = type("R", (), {"extract": routes.escalate, "escalate": routes.escalate})()  # nothing stronger left
     _log_run(s, doc, step)
@@ -251,7 +254,7 @@ def _doc_candidates(s: Session, doc: Document, parsed, data: bytes) -> list[Cand
         with t.span("escalate", model=routes.escalate, failed_ratio=round(ratio, 3),
                     threshold=settings.escalation_failure_ratio) as sp:
             try:
-                result2, step2 = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate")
+                result2, step2 = ex.extract(parsed, data, doc.name, routes.escalate, step="escalate", notes=notes)
                 _log_run(s, doc, step2)
                 as_of2 = parse_period("fund_aum", result2.as_of_date) if result2.as_of_date else doc.as_of_date
                 cands2 = _validate(ex.extraction_to_candidates(result2, grids), parsed.pages, parsed.has_text_layer, as_of2, parsed.ocr_pages)
@@ -303,7 +306,7 @@ def _log_run(s: Session, doc: Document, step: "ex.LLMStep") -> None:
             trace_id=trace.current().id,
             step=step.step,
             model=step.model,
-            prompt_version=ex.PROMPT_VERSION,
+            prompt_version=step.prompt_version or ex.PROMPT_VERSION,
             latency_ms=st.latency_ms if st else None,
             input_tokens=st.input_tokens if st else None,
             output_tokens=st.output_tokens if st else None,
