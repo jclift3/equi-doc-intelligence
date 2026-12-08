@@ -17,6 +17,7 @@ in both opens the page and line it rests on. Nothing is trusted because a model 
 ## Contents
 
 - [What you get](#what-you-get)
+- [New files are read within seconds](#new-files-are-read-within-seconds)
 - [The ontology](#the-ontology)
 - [How an item earns its place](#how-an-item-earns-its-place)
 - [How search works](#how-search-works)
@@ -50,6 +51,32 @@ just the best one: a letter that discusses rates in four places shows all four.
 **Three ways to use it.** *Alerts* when something changes (assets fall, a notice period doubles, a
 key person leaves, a gate goes up). *Ask* in plain English, with charts, where every number in the
 answer is checked against what the query tools returned. *Search* across every page.
+
+## New files are read within seconds
+
+Onboarding is three steps on one page: sign in with Google (read-only), search for the folder by
+name or paste its link, and see what is inside before committing ("9 files the app can read, 1
+folder inside it, 1 spreadsheet it will leave alone"). From then on there is nothing to run.
+
+- **Drop a file, or a whole folder of files, into Drive.** The app asks Drive's changes feed every
+  few seconds (one small call), and lists the folder again only when a change touches it or a
+  folder inside it. New files are queued at once and read one after another.
+- **Or drop files onto any page of the app.** Same pipeline, same checks, same feed. A file that
+  is both uploaded and in the folder is read once.
+- **Watch it happen.** A live feed shows every new file: queued, the step it is on ("checking
+  every value against the page"), then what came out of it (values kept, values held for a person,
+  answers to the questions) with a link to the evidence. It follows you round the app as a small
+  panel while anything is in progress.
+
+![The live feed while a new folder of letters is read: one file on its second pass, two waiting, the rest done with their counts](docs/img/live/4-new-subfolder-dock.png)
+
+*A new subfolder, "Q4 letters", was dropped into the watched folder; the app picked it up within
+seconds. Screenshot from `python -m docs.figures.live_demo`, which runs the real app and watcher
+against a local stand-in for Drive and a scripted model, so it needs no Google account or key.*
+
+Push notifications from Drive would remove even the few-second wait, but they need a public
+HTTPS address, which an app on a laptop does not have. Hosted, the poll is swapped for them and
+nothing else changes.
 
 ## The ontology
 
@@ -272,6 +299,10 @@ reviewer switched off to isolate the reader; with it on, 82 of 82 were found.)
 
 *Runs: the trace of every document and question, including the failures.*
 
+```bash
+python -m docs.figures.live_demo   # the onboarding and live feed with a stand-in Drive and model, no keys
+```
+
 More pages, with screenshots: [the long version](docs/DEEP_DIVE.md#see-it-working).
 
 ## Run it
@@ -285,7 +316,7 @@ again. Then **Connect → Load the demo corpus** ingests the test documents with
 your own Drive, follow [Connect Google Drive](docs/DEEP_DIVE.md#connect-google-drive-about-5-minutes-once), about five minutes, once.
 
 ```bash
-make test                                         # 181 tests, about 20 seconds, no model key
+make test                                         # 202 tests, about 20 seconds, no model key
 python -m evals.inject_errors --no-write --gate   # break correct numbers on purpose, no model key
 python -m evals.signals_eval --gate               # the profile against hand labels, live, about $2
 make eval                                         # numbers, questions and alerts, live, about $1

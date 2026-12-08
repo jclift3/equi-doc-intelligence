@@ -5,13 +5,14 @@
 # make eval     full eval against the real API (~$1.30)
 # make inject   error-injection eval of the checks (no API key)
 # make retrieval  search eval: keyword vs meaning vs hybrid (no API key; downloads an open embedding model once)
+# make live-demo  the onboarding and live feed with a stand-in Drive and model (no keys), http://localhost:8011
 # make sync FOLDER=<drive folder id or url>   one Drive sync pass
 
 PY  := $(shell command -v python3.12 || command -v python3)
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: web ui app test eval inject retrieval sync auth setup
+.PHONY: web ui app test eval inject retrieval sync auth setup live-demo
 
 $(BIN)/streamlit: requirements.txt
 	$(PY) -m venv $(VENV)
@@ -52,3 +53,6 @@ auth: setup
 
 sync: setup
 	$(BIN)/python -m docintel.sync once --folder $(FOLDER)
+
+live-demo: $(BIN)/streamlit
+	$(BIN)/python -m docs.figures.live_demo

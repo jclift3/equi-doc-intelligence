@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import queue
 import re
 import threading
 from contextlib import asynccontextmanager
@@ -137,7 +138,8 @@ def overview():
             "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).assign(
             public=lambda x: x["fund"].isin(public_funds())).to_dict("records"),
         "documents": documents()[:6],
-        "sync": {"folder": folder, "last": last, "interval": settings.sync_interval_seconds, "error": getattr(_sync, "last_error", None)},
+        "sync": {"folder": folder, "last": last, "interval": settings.watch_poll_seconds, "error": getattr(_sync, "last_error", None),
+                 **(_sync.status() if _sync else {})},
         "runs": observe.summary(rs),
         "has_key": bool(os.getenv("ANTHROPIC_API_KEY")),
     })
@@ -703,16 +705,55 @@ def connect():
     with session_scope() as s:
         out["folder"] = get_state(s, "drive_folder_id") or settings.drive_folder_id or None
         out["last_sync"] = get_state(s, "last_sync:gdrive")
-    if creds is not None:
-        out["connected"] = True
-        try:
-            out["folders"] = gdrive.DriveFolder(out["folder"] or "root", creds).list_folders()
-        except Exception as e:
-            out["token_error"] = f"{type(e).__name__}: {e}"
+    out["connected"] = creds is not None  # folders to choose from come from /api/connect/folders, on demand
     r = getattr(_sync, "last_report", None)
     if r:
         out["last_report"] = {"seen": r.seen, "ingested": r.ingested, "errors": r.errors, "recovered": r.recovered}
+    out["watch"] = _sync.status() if _sync else None
+    out["has_key"] = bool(os.getenv("ANTHROPIC_API_KEY"))
     return clean(out)
+
+
+def _drive(folder: str = "root"):
+    from docintel.connectors import gdrive
+
+    try:
+        creds = gdrive.load_credentials()
+    except Exception as e:
+        raise HTTPException(401, f"Google Drive sign-in failed: {e}")
+    if creds is None:
+        raise HTTPException(401, "Google Drive is not connected")
+    return gdrive.DriveFolder(gdrive.folder_id_from(folder), creds)
+
+
+@app.get("/api/connect/folders")
+def folders(q: str = ""):
+    """Folders to choose from: the most recently changed, or those whose name matches ``q``."""
+    try:
+        return clean({"folders": _drive().list_folders(limit=25, query=q)})
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, f"{type(e).__name__}: {e}")
+
+
+@app.get("/api/connect/preview")
+def preview(folder: str):
+    """What watching a folder would mean: how many files the app can read, in which formats, how many subfolders."""
+    try:
+        return clean(_drive(folder).preview())
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(404, f"That folder could not be opened: {type(e).__name__}: {e}")
+
+
+@app.get("/api/activity")
+def activity_feed():
+    """The live feed: every new file, where it is in the pipeline right now, and what came out of it."""
+    from docintel import activity
+
+    return clean({"items": activity.feed(60), "counts": activity.counts(), "watch": _sync.status() if _sync else None})
 
 
 class Folder(BaseModel):
@@ -733,7 +774,7 @@ def set_folder(f: Folder):
     with session_scope() as s:
         set_state(s, "drive_folder_id", gdrive.folder_id_from(f.folder) if f.folder else None)
     if sync():
-        sync().trigger()
+        sync().trigger()  # the folder is listed straight away; new files show in the live feed as they are read
     return {"ok": True}
 
 
@@ -764,12 +805,12 @@ def demo():
         if letters.exists():  # ingested one by one: a second folder sync would retire the first folder's documents
             import mimetypes
 
-            from docintel.pipeline import ingest_bytes
+            from docintel import activity
 
             for f in sorted(letters.iterdir()):
                 if f.suffix.lower() in (".pdf", ".html", ".txt"):
-                    n += bool(ingest_bytes(source="letters", source_id=f.name, name=f.name, data=f.read_bytes(),
-                                           mime_type=mimetypes.guess_type(f.name)[0] or ""))
+                    n += bool(activity.ingest(source="letters", source_id=f.name, name=f.name, data=f.read_bytes(),
+                                              mime_type=mimetypes.guess_type(f.name)[0] or ""))
         return f"Ingested {n} documents"
 
     return _job("demo", run)
@@ -790,16 +831,40 @@ def public_endpoint():
 
 @app.post("/api/upload")
 async def upload(files: list[UploadFile]):
-    from docintel.pipeline import ingest_bytes
+    """Files dropped onto the app go through the same pipeline and the same live feed as files dropped in Drive."""
+    from docintel import activity
 
-    payload = [(f.filename, await f.read(), f.content_type or "") for f in files]
+    payload = [(f.filename or "upload", await f.read(), f.content_type or "") for f in files]
+    for name, _, _ in payload:  # in the feed at once, before the first one is read
+        activity.note(activity.key("upload", name), name=name, source="Upload", stage="queued")
 
     def run():
+        n = 0
         for name, data, mime in payload:
-            ingest_bytes(source="upload", source_id=name, name=name, data=data, mime_type=mime)
-        return f"Ingested {len(payload)} files"
+            try:
+                n += bool(activity.ingest(source="upload", source_id=name, name=name, data=data, mime_type=mime))
+            except Exception:
+                pass  # recorded in the feed; the rest of the batch carries on
+        return f"Read {n} of {len(payload)} files"
 
-    return _job("upload", run)
+    _uploads.put(run)
+    _upload_worker()
+    return {"ok": True, "queued": len(payload)}
+
+
+_uploads: "queue.Queue" = queue.Queue()
+_upload_thread: threading.Thread | None = None
+
+
+def _upload_worker() -> None:
+    """One worker reads uploaded batches in the order they arrived."""
+    global _upload_thread
+    if _upload_thread is None or not _upload_thread.is_alive():
+        def loop():
+            while True:
+                _uploads.get()()
+        _upload_thread = threading.Thread(target=loop, daemon=True, name="uploads")
+        _upload_thread.start()
 
 
 DIST = ROOT / "web" / "dist"

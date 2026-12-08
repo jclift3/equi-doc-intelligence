@@ -25,6 +25,7 @@ class LocalFolder:
                     mime_type=mimetypes.guess_type(p.name)[0] or "application/octet-stream",
                     modified_at=datetime.fromtimestamp(st.st_mtime, tz=timezone.utc),
                     version_tag=f"{st.st_mtime_ns}:{st.st_size}",
+                    path=str(p.parent.relative_to(self.root)) if p.parent != self.root else None,
                 )
 
     def download(self, f: RemoteFile):
