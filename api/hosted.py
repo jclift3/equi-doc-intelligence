@@ -388,6 +388,10 @@ _watcher_owner: str | None = None
 _stopper = None  # set by the server: a function that stops the watcher and forgets the folder
 
 
+def watcher_owner() -> str | None:
+    return _watcher_owner
+
+
 def claim_watcher(stop_thread, stop_all) -> None:
     """This browser chose a folder: stop whoever's watcher was running, and remember how to stop this one."""
     global _watcher_owner, _stopper

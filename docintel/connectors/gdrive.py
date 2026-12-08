@@ -12,6 +12,7 @@ have; a hosted deployment would swap the poll for them and keep everything else.
 from __future__ import annotations
 
 import contextvars
+import dataclasses
 import io
 import json
 import os
@@ -258,14 +259,67 @@ class DriveFolder:
             token = resp["nextPageToken"]
 
     def download(self, f: RemoteFile):
-        if f.mime_type in EXPORTS:
-            mime, ext = EXPORTS[f.mime_type]
-            data = self.service.files().export(fileId=f.source_id, mimeType=mime).execute()
-            return data, f.name + ext, mime
-        buf = io.BytesIO()
-        req = self.service.files().get_media(fileId=f.source_id, supportsAllDrives=True)
-        downloader = MediaIoBaseDownload(buf, req)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
-        return buf.getvalue(), f.name, f.mime_type
+        return _download(self.service, f)
+
+
+class DriveFolders:
+    """Several watched folders as one source: one per fund, say. Files are listed folder by folder, each path starts
+    with its folder's name, and a file that sits in two of them is read once. One changes feed serves them all."""
+
+    source = "gdrive"
+
+    def __init__(self, folder_ids: list[str], creds: Credentials | None = None) -> None:
+        creds = creds or load_credentials()
+        if creds is None:
+            raise DriveNotConnected("Google Drive is not connected")
+        self.parts = [DriveFolder(i, creds) for i in folder_ids]
+        self.folder_ids: set[str] = set(folder_ids)
+        self.skipped: list[str] = []
+        self._names: dict[str, str] = {}
+
+    def _name(self, part: DriveFolder) -> str:
+        if part.folder_id not in self._names:
+            self._names[part.folder_id] = part.folder_name()
+        return self._names[part.folder_id]
+
+    def folder_name(self) -> str:
+        names = [self._name(p) for p in self.parts]
+        return ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
+
+    def list_files(self):
+        seen: set[str] = set()
+        folders: set[str] = set()
+        skipped: list[str] = []
+        for part in self.parts:
+            name = self._name(part)
+            for f in part.list_files():
+                if f.source_id in seen:
+                    continue
+                seen.add(f.source_id)
+                yield dataclasses.replace(f, path=f"{name}/{f.path}" if f.path else name)
+            folders |= part.folder_ids
+            skipped += [f"{name}/{x}" for x in part.skipped]
+        self.folder_ids, self.skipped = folders, skipped
+
+    def start_token(self) -> str:
+        return self.parts[0].start_token()
+
+    def changes(self, token: str) -> tuple[list[dict], str]:
+        return self.parts[0].changes(token)
+
+    def download(self, f: RemoteFile):  # by file id: any of the folders' Drive clients fetches it
+        return self.parts[0].download(f)
+
+
+def _download(service, f: RemoteFile):
+    if f.mime_type in EXPORTS:
+        mime, ext = EXPORTS[f.mime_type]
+        data = service.files().export(fileId=f.source_id, mimeType=mime).execute()
+        return data, f.name + ext, mime
+    buf = io.BytesIO()
+    req = service.files().get_media(fileId=f.source_id, supportsAllDrives=True)
+    downloader = MediaIoBaseDownload(buf, req)
+    done = False
+    while not done:
+        _, done = downloader.next_chunk()
+    return buf.getvalue(), f.name, f.mime_type

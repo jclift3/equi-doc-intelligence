@@ -172,3 +172,42 @@ def test_local_folder_reports_the_subfolder(tmp_path):
     (tmp_path / "b.csv").write_text(CSV)
     paths = {f.name: f.path for f in LocalFolder(tmp_path).list_files()}
     assert paths == {"a.csv": "Q4 letters", "b.csv": None}
+
+
+def test_several_watched_folders_one_per_fund(db, monkeypatch):
+    """Only the folders a person added are listed; each file's path starts with its folder; a file in two is read once;
+    removing a folder takes it off the list (its documents then leave on the next pass, as a deleted file's do)."""
+    from docintel.connectors import gdrive
+    from docintel.db import session_scope
+    from docintel.sync import drive_connector, folder_names, set_watched_folders, watched_folders
+
+    class Part:
+        def __init__(self, folder_id, creds=None):
+            self.folder_id, self.folder_ids, self.skipped = folder_id, {folder_id}, []
+            self.service = None
+
+        def folder_name(self):
+            return {"f-aster": "Aster", "f-cobalt": "Cobalt"}[self.folder_id]
+
+        def list_files(self):
+            files = {"f-aster": [("a1", "aster_oct.pdf", None)], "f-cobalt": [("c1", "cobalt_oct.pdf", "Q4"), ("a1", "aster_oct.pdf", None)]}
+            for fid, name, path in files[self.folder_id]:
+                yield RemoteFile(fid, name, "application/pdf", None, "v1", path)
+            self.folder_ids = {self.folder_id, self.folder_id + "-sub"}
+
+    monkeypatch.setattr(gdrive, "DriveFolder", Part)
+    monkeypatch.setattr(gdrive, "load_credentials", lambda: object())
+    assert drive_connector() is None  # nothing is listed until a folder is added
+    with session_scope() as s:
+        set_watched_folders(s, ["f-aster"], {"f-aster": "Aster"})
+        set_watched_folders(s, [*watched_folders(s), "f-cobalt", "f-aster"], {"f-cobalt": "Cobalt"})
+        assert watched_folders(s) == ["f-aster", "f-cobalt"] and folder_names(s) == {"f-aster": "Aster", "f-cobalt": "Cobalt"}
+    conn = drive_connector()
+    files = list(conn.list_files())
+    assert [(f.source_id, f.path) for f in files] == [("a1", "Aster"), ("c1", "Cobalt/Q4")]
+    assert conn.folder_ids == {"f-aster", "f-aster-sub", "f-cobalt", "f-cobalt-sub"}
+    assert conn.folder_name() == "Aster, Cobalt"
+    with session_scope() as s:
+        set_watched_folders(s, ["f-cobalt"])
+        assert watched_folders(s) == ["f-cobalt"] and folder_names(s) == {"f-cobalt": "Cobalt"}
+    assert isinstance(drive_connector(), Part)

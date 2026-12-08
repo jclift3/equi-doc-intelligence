@@ -107,14 +107,44 @@ def retire_missing(source: str, present: set[str], with_ids: bool = False) -> li
     return removed
 
 
-def drive_connector():
-    from .connectors.gdrive import DriveFolder
+# The folders the app watches. Nothing in Drive is listed or read until a person adds a folder here; one folder, a few,
+# or one per fund. Stored as comma-separated ids under the key a single folder always used, so older state still reads.
+FOLDERS_KEY, NAMES_KEY = "drive_folder_id", "drive_folder_names"
 
-    with session_scope() as s:
-        folder = get_state(s, "drive_folder_id") or settings.drive_folder_id
-    if not folder:
+
+def watched_folders(s=None) -> list[str]:
+    if s is None:
+        with session_scope() as s:
+            return watched_folders(s)
+    raw = get_state(s, FOLDERS_KEY) or settings.drive_folder_id or ""
+    return list(dict.fromkeys(x.strip() for x in raw.split(",") if x.strip()))
+
+
+def folder_names(s) -> dict[str, str]:
+    import json
+
+    try:
+        return json.loads(get_state(s, NAMES_KEY) or "{}")
+    except ValueError:
+        return {}
+
+
+def set_watched_folders(s, ids: list[str], names: dict[str, str] | None = None) -> None:
+    import json
+
+    ids = list(dict.fromkeys(i for i in ids if i))
+    set_state(s, FOLDERS_KEY, ",".join(ids) or None)
+    keep = {**folder_names(s), **(names or {})}
+    set_state(s, NAMES_KEY, json.dumps({i: keep[i] for i in ids if i in keep}) if ids else None)
+
+
+def drive_connector():
+    from .connectors.gdrive import DriveFolder, DriveFolders
+
+    ids = watched_folders()
+    if not ids:
         return None
-    return DriveFolder(folder)
+    return DriveFolder(ids[0]) if len(ids) == 1 else DriveFolders(ids)
 
 
 def touches_folder(changes: list[dict], folders: set[str], files: set[str]) -> bool:
@@ -176,8 +206,7 @@ class BackgroundSync:
                 "error": self.last_error}
 
     def _connector(self):
-        with session_scope() as s:
-            folder = get_state(s, "drive_folder_id") or settings.drive_folder_id
+        folder = ",".join(watched_folders()) or None
         if folder != self._folder or self._conn is None:
             self._conn, self._folder, self._token, self._files, self.folder_name = None, folder, None, set(), None
             if folder:
@@ -252,7 +281,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     p = argparse.ArgumentParser()
     p.add_argument("command", choices=["auth", "once", "watch"])
-    p.add_argument("--folder", help="Drive folder id or URL")
+    p.add_argument("--folder", help="Drive folder id or URL; several, comma-separated")
     p.add_argument("--local", help="Local folder instead of Drive")
     args = p.parse_args()
     init_db()
@@ -273,7 +302,7 @@ def main() -> None:
 
         if args.folder:
             with session_scope() as s:
-                set_state(s, "drive_folder_id", folder_id_from(args.folder))
+                set_watched_folders(s, [folder_id_from(x) for x in args.folder.split(",")])
         conn = drive_connector()
         if conn is None:
             raise SystemExit("No Drive folder set. Pass --folder <id or URL>.")
