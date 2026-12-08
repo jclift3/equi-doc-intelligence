@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { cls, pct, useApi, usd, when } from "../lib";
-import { Badge, Card, Empty, Loading, Page, Spark, Stat, statusTone, Table } from "../ui";
+import { Badge, Card, Loading, Page, PublicTag, Spark, Stat, statusTone, Table } from "../ui";
 
 export default function Overview() {
   const { data: d, error } = useApi<any>("/overview", 10000);
@@ -24,7 +24,12 @@ export default function Overview() {
       </div>
 
       {c.documents === 0 ? (
-        <div className="mt-6"><Empty>No documents yet. Go to <Link className="underline" to="/connect">Connect</Link> to link Google Drive or load the demo corpus.</Empty></div>
+        <div className="mt-6 rounded-2xl bg-forest px-10 py-10 text-white rise">
+          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#e0a920]">Get started</div>
+          <div className="mt-2 max-w-2xl font-display text-[34px] font-light leading-tight !text-white">Point it at the Drive folder where your manager documents land.</div>
+          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-white/70">Sign in with Google (read-only), pick the folder, and every file in it, and in the folders inside it, is read and checked. New files are picked up within seconds. Or drop files onto this page.</p>
+          <Link to="/connect" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-lime px-4 py-2.5 text-[13px] font-semibold uppercase tracking-wide text-forest hover:brightness-95">Connect a folder</Link>
+        </div>
       ) : (
         <>
           <div className="mt-5 grid grid-cols-5 gap-5">
@@ -61,7 +66,7 @@ export default function Overview() {
             <Table head={["Fund", "Strategy", "Latest", "Return", "YTD", "Last 12 months", "Fund AUM"]}>
               {d.funds.map((f: any) => (
                 <tr key={f.fund} className="hover:bg-paper/60">
-                  <td className="font-medium">{f.fund}</td>
+                  <td className="font-medium"><span className="inline-flex items-center gap-2">{f.fund}{f.public && <PublicTag />}</span></td>
                   <td className="capitalize text-muted">{f.strategy}</td>
                   <td className="num text-muted">{f.latest_month}</td>
                   <td className={cls("num font-medium", f.return_pct >= 0 ? "text-up" : "text-down")}>{pct(f.return_pct)}</td>
@@ -77,7 +82,7 @@ export default function Overview() {
             <Table head={["Document", "Type", "Status", "Values", "Cost", "Ingested"]}>
               {d.documents.map((x: any) => (
                 <tr key={x.id}>
-                  <td className="font-medium">{x.name}</td>
+                  <td className="font-medium"><span className="inline-flex items-center gap-2">{x.name}{x.public && <PublicTag title={x.public.url} />}</span></td>
                   <td className="text-muted">{(x.doc_type ?? "").replace(/_/g, " ")}</td>
                   <td><Badge tone={statusTone(x.status)}>{x.status.replace("_", " ")}</Badge></td>
                   <td className="num">{x.values}</td>

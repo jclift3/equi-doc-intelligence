@@ -14,6 +14,7 @@ class RemoteFile:
     mime_type: str
     modified_at: datetime | None
     version_tag: str  # anything that changes when content changes (md5, modifiedTime, mtime)
+    path: str | None = None  # the subfolder it sits in, relative to the watched folder ("Q4 letters/Halcyon")
 
 
 class Connector(Protocol):

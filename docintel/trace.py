@@ -85,6 +85,15 @@ def _jsonable(x):
 
 
 _current: ContextVar[Trace | None] = ContextVar("docintel_trace", default=None)
+_live: dict[int, Trace] = {}  # document id -> the ingest run in progress, so the UI can show the step it is on
+
+
+def live_step(document_id: int) -> tuple[str | None, int | None]:
+    """The innermost step a document's run is on right now, and how long the run has been going (ms)."""
+    t = _live.get(document_id)
+    if t is None:
+        return None, None
+    return (t._open[-1] if t._open else None), int((time.perf_counter() - t._t0) * 1000)
 
 
 def current() -> Trace:
@@ -96,8 +105,12 @@ def current() -> Trace:
 def start(kind: str, label: str, document_id: int | None = None) -> Iterator[Trace]:
     t = Trace(kind, label, document_id)
     token = _current.set(t)
+    if document_id is not None:
+        _live[document_id] = t
     try:
         yield t
     finally:
         _current.reset(token)
+        if document_id is not None and _live.get(document_id) is t:
+            del _live[document_id]
         t.save()

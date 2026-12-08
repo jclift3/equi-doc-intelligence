@@ -434,7 +434,8 @@ and raw output, which is the audit trail.
 <summary><b>Trade-offs and known limitations</b></summary>
 
 - **Drive is polled, not pushed.** Push notifications need a public HTTPS endpoint, which a
-  locally run app doesn't have. Listing one folder every 60 seconds is cheap. Files are
+  locally run app doesn't have. The app asks Drive's changes feed every 5 seconds (one small call)
+  and lists the folder only when a change touches it, plus a full listing every 5 minutes as a safety net. Files are
   keyed on Drive ID + content hash, so unchanged files are skipped and edited ones replace
   the old version.
 - **SQLite + SQLAlchemy.** It needs no setup, and `DATABASE_URL` switches to Postgres. The

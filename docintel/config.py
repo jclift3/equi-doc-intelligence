@@ -48,7 +48,10 @@ class Settings:
     )
     google_token_path: Path = Path(os.getenv("GOOGLE_TOKEN_PATH", DATA_DIR / "google_token.json"))
     drive_folder_id: str | None = os.getenv("DRIVE_FOLDER_ID") or None
-    sync_interval_seconds: int = int(os.getenv("SYNC_INTERVAL_SECONDS", "60"))
+    # The watcher asks Drive's changes feed every WATCH_POLL_SECONDS and lists the whole folder only when something
+    # in it changed; SYNC_INTERVAL_SECONDS is the safety-net full listing.
+    watch_poll_seconds: float = float(os.getenv("WATCH_POLL_SECONDS", "5"))
+    sync_interval_seconds: int = int(os.getenv("SYNC_INTERVAL_SECONDS", "300"))
     # Escalate to the stronger model when more than this share of values fail checks.
     escalation_failure_ratio: float = float(os.getenv("ESCALATION_FAILURE_RATIO", "0.0"))
 

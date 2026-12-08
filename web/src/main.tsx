@@ -17,6 +17,7 @@ import Evals from "./pages/Evals";
 import Documents from "./pages/Documents";
 import Connect from "./pages/Connect";
 import { SearchPalette } from "./search";
+import { DropAnywhere, LiveDock, WatchStatus, useActivity } from "./live";
 
 const NAV = [
   { group: "Portfolio", items: [
@@ -41,6 +42,7 @@ const NAV = [
 
 function Shell() {
   const { data } = useApi<any>("/overview", 10000);
+  const { data: act } = useActivity(1500);
   const badges: Record<string, number> = { alerts: data?.alert_count ?? 0, review: data?.counts.review ?? 0 };
   return (
     <div className="flex h-full">
@@ -67,7 +69,7 @@ function Shell() {
           ))}
         </div>
         <div className="border-t border-white/10 px-6 py-4 text-[11.5px] leading-relaxed text-white/45">
-          {data?.sync.folder ? <>Watching Drive · every {data.sync.interval}s</> : <>No Drive folder connected</>}
+          {data && <WatchStatus sync={{ ...data.sync, ...(act?.watch ?? {}) }} />}
           {data && !data.has_key && <div className="mt-1 text-lime">No API key set: browsing works, ingesting and Ask don't.</div>}
         </div>
       </nav>
@@ -87,6 +89,8 @@ function Shell() {
           <Route path="/evals" element={<Evals />} />
         </Routes>
       </main>
+      <LiveDock data={act} />
+      <DropAnywhere />
     </div>
   );
 }

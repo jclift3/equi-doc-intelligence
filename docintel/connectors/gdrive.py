@@ -1,9 +1,12 @@
 """Google Drive connector (OAuth, read-only scope).
 
-Sync strategy: poll the watched folder's listing (one cheap API call) on an
-interval and compare each file's md5/modifiedTime with what was ingested.
-Drive push notifications need a public HTTPS endpoint, which a locally run app
-does not have; polling is simpler and good enough at folder scale.
+Sync strategy: Drive's changes feed is asked every few seconds whether anything
+changed (one small call that returns only changes since the last token). Only
+when a change touches the watched folder, a file in it or any folder inside it
+is the folder listed again and each file's md5/modifiedTime compared with what
+was ingested. Push notifications (changes.watch) would remove even that wait,
+but they need a public HTTPS endpoint, which an app running on a laptop does not
+have; a hosted deployment would swap the poll for them and keep everything else.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ EXPORTS = {
     "application/vnd.google-apps.document": ("text/html", ".html"),
     "application/vnd.google-apps.spreadsheet": ("text/csv", ".csv"),
 }
+READABLE_EXT = (".pdf", ".csv", ".html", ".htm", ".eml", ".txt")
 SUPPORTED_MIME = {
     "application/pdf", "text/html", "text/csv", "text/plain", "message/rfc822", "application/vnd.ms-excel",
     *EXPORTS,
@@ -68,8 +72,12 @@ def disconnect() -> None:
 
 def folder_id_from(text: str) -> str:
     """Accept a raw folder id or any Drive folder URL."""
-    m = re.search(r"/folders/([A-Za-z0-9_-]+)", text)
+    m = re.search(r"/folders/([A-Za-z0-9_-]+)", text) or re.search(r"[?&]id=([A-Za-z0-9_-]+)", text)
     return m.group(1) if m else text.strip()
+
+
+def readable(mime: str, name: str) -> bool:
+    return mime in SUPPORTED_MIME or name.lower().endswith(READABLE_EXT)
 
 
 class DriveFolder:
@@ -82,21 +90,29 @@ class DriveFolder:
         self.service = build("drive", "v3", credentials=creds, cache_discovery=False)
         self.folder_id = folder_id
         self.recursive = recursive
+        self.folder_ids: set[str] = {folder_id}  # the watched folder and every folder under it, as of the last listing
+        self.skipped: list[str] = []  # files in the folder that are not a format the app reads
 
     def folder_name(self) -> str:
         return self.service.files().get(fileId=self.folder_id, fields="name", supportsAllDrives=True).execute()["name"]
 
-    def list_folders(self, limit: int = 50) -> list[dict]:
+    def list_folders(self, limit: int = 50, query: str | None = None) -> list[dict]:
+        """Folders the user can see, most recently changed first; ``query`` matches on the name."""
+        q = f"mimeType='{FOLDER_MIME}' and trashed=false"
+        if query and query.strip():
+            q += " and name contains '" + query.strip().replace("\\", "\\\\").replace("'", "\\'") + "'"
         resp = self.service.files().list(
-            q=f"mimeType='{FOLDER_MIME}' and trashed=false", fields="files(id,name)", pageSize=limit,
+            q=q, fields="files(id,name,modifiedTime)", pageSize=limit,
             orderBy="modifiedTime desc", includeItemsFromAllDrives=True, supportsAllDrives=True,
         ).execute()
         return resp.get("files", [])
 
     def list_files(self):
-        pending = [self.folder_id]
+        """Every readable file in the folder and in the folders inside it, however deep."""
+        pending = [(self.folder_id, None)]
+        folders, skipped = {self.folder_id}, []
         while pending:
-            parent = pending.pop()
+            parent, path = pending.pop()
             token = None
             while True:
                 resp = self.service.files().list(
@@ -107,9 +123,11 @@ class DriveFolder:
                 for f in resp.get("files", []):
                     if f["mimeType"] == FOLDER_MIME:
                         if self.recursive:
-                            pending.append(f["id"])
+                            folders.add(f["id"])
+                            pending.append((f["id"], f"{path}/{f['name']}" if path else f["name"]))
                         continue
-                    if f["mimeType"] not in SUPPORTED_MIME and not f["name"].lower().endswith((".pdf", ".csv", ".html", ".htm", ".eml", ".txt")):
+                    if not readable(f["mimeType"], f["name"]):
+                        skipped.append(f"{path}/{f['name']}" if path else f["name"])
                         continue
                     yield RemoteFile(
                         source_id=f["id"],
@@ -117,10 +135,50 @@ class DriveFolder:
                         mime_type=f["mimeType"],
                         modified_at=datetime.fromisoformat(f["modifiedTime"].replace("Z", "+00:00")),
                         version_tag=f.get("md5Checksum") or f["modifiedTime"],
+                        path=path,
                     )
                 token = resp.get("nextPageToken")
                 if not token:
                     break
+        self.folder_ids, self.skipped = folders, skipped
+
+    def preview(self, limit: int = 1000) -> dict:
+        """What watching this folder would mean, before the user commits to it."""
+        files = []
+        for f in self.list_files():
+            files.append(f)
+            if len(files) >= limit:
+                break
+        kinds: dict[str, int] = {}
+        for f in files:
+            if f.mime_type == "application/vnd.google-apps.document":
+                k = "Google Doc"
+            elif f.mime_type == "application/vnd.google-apps.spreadsheet":
+                k = "Google Sheet"
+            else:
+                k = f.name.rsplit(".", 1)[-1].upper() if "." in f.name else "other"
+            kinds[k] = kinds.get(k, 0) + 1
+        newest = sorted(files, key=lambda f: f.modified_at or datetime.min, reverse=True)
+        return {"id": self.folder_id, "name": self.folder_name(), "files": len(files), "kinds": kinds,
+                "subfolders": len(self.folder_ids) - 1, "skipped": self.skipped[:20], "skipped_count": len(self.skipped),
+                "sample": [{"name": f.name, "path": f.path} for f in newest[:8]], "truncated": len(files) >= limit}
+
+    # The changes feed: a cheap "has anything happened?" between full listings.
+    def start_token(self) -> str:
+        return self.service.changes().getStartPageToken(supportsAllDrives=True).execute()["startPageToken"]
+
+    def changes(self, token: str) -> tuple[list[dict], str]:
+        """Changes since ``token`` across everything the user can see, and the token to ask from next time."""
+        out = []
+        while True:
+            resp = self.service.changes().list(
+                pageToken=token, pageSize=1000, spaces="drive", includeItemsFromAllDrives=True, supportsAllDrives=True,
+                fields="nextPageToken, newStartPageToken, changes(fileId, removed, file(parents, trashed, mimeType))",
+            ).execute()
+            out.extend(resp.get("changes", []))
+            if resp.get("newStartPageToken"):
+                return out, resp["newStartPageToken"]
+            token = resp["nextPageToken"]
 
     def download(self, f: RemoteFile):
         if f.mime_type in EXPORTS:

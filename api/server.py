@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import queue
 import re
 import threading
 from contextlib import asynccontextmanager
@@ -23,6 +24,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from docintel import monitor, observe
+from docintel import public as public_docs
 from docintel.config import ROOT, settings
 from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
 from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
@@ -96,12 +98,22 @@ def documents() -> list[dict]:
     with session_scope() as s:
         rows = s.execute(
             select(Document.id, Document.name, Document.source, Document.status, Document.doc_type, Document.as_of_date,
-                   Document.ingested_at, Document.error, Document.attempts,
+                   Document.ingested_at, Document.source_id, Document.error, Document.attempts,
                    select(func.count()).where(Fact.document_id == Document.id).scalar_subquery(),
                    select(func.coalesce(func.sum(ExtractionRun.cost_usd), 0.0)).where(ExtractionRun.document_id == Document.id).scalar_subquery())
             .where(Document.status != "superseded").order_by(Document.ingested_at.desc())).all()
-    keys = ["id", "name", "source", "status", "doc_type", "as_of", "ingested_at", "error", "attempts", "values", "cost_usd"]
-    return [dict(zip(keys, r)) for r in rows]
+    keys = ["id", "name", "source", "status", "doc_type", "as_of", "ingested_at", "source_id", "error", "attempts", "values", "cost_usd"]
+    out = [dict(zip(keys, r)) for r in rows]
+    for d in out:  # a real, publicly available document: where it came from, so anyone can check it
+        d["public"] = public_docs.info(d["source"], d.pop("source_id"))
+    return out
+
+
+def public_funds() -> set[str]:
+    """Funds whose values come from a real public document (the rest of the demo is synthetic)."""
+    with session_scope() as s:
+        return set(s.scalars(select(Fund.name).join(Fact, Fact.fund_id == Fund.id).join(Document, Fact.document_id == Document.id)
+                             .where(Document.source == public_docs.SOURCE, Document.status != "superseded").distinct()))
 
 
 def alert_dicts() -> list[dict]:
@@ -123,9 +135,11 @@ def overview():
         "latest_month": latest.strftime("%B %Y") if latest is not None else None,
         "funds": [] if glance.empty else glance.rename(columns={
             "Fund": "fund", "Strategy": "strategy", "Latest month": "latest_month", "Return %": "return_pct", "YTD %": "ytd_pct",
-            "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).to_dict("records"),
+            "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).assign(
+            public=lambda x: x["fund"].isin(public_funds())).to_dict("records"),
         "documents": documents()[:6],
-        "sync": {"folder": folder, "last": last, "interval": settings.sync_interval_seconds, "error": getattr(_sync, "last_error", None)},
+        "sync": {"folder": folder, "last": last, "interval": settings.watch_poll_seconds, "error": getattr(_sync, "last_error", None),
+                 **(_sync.status() if _sync else {})},
         "runs": observe.summary(rs),
         "has_key": bool(os.getenv("ANTHROPIC_API_KEY")),
     })
@@ -573,6 +587,7 @@ def document(doc_id: int):
         out = {
             "id": d.id, "name": d.name, "status": d.status, "doc_type": d.doc_type, "error": d.error, "pages": d.page_count,
             "text_layer": d.has_text_layer, "as_of": d.as_of_date, "attempts": d.attempts,
+            "public": public_docs.info(d.source, d.source_id),
             "calls": [{"step": r.step, "model": r.model, "prompt": r.prompt_version, "input_tokens": r.input_tokens,
                        "output_tokens": r.output_tokens, "cost_usd": r.cost_usd, "latency_ms": r.latency_ms, "error": r.error} for r in d.runs],
             "values": [{"id": f.id, "fund": f.fund.name, "share_class": f.share_class or "", "metric": LABELS[f.metric], "period": f.period_end,
@@ -681,7 +696,7 @@ def connect():
     from docintel.connectors import gdrive
 
     out = {"connected": False, "has_client_file": settings.google_client_secrets.exists(), "folder": None, "folders": [],
-           "token_error": None, "last_report": None, "demo_available": (ROOT / "evals" / "corpus").exists(),
+           "token_error": None, "last_report": None, "demo_available": (ROOT / "evals" / "corpus").exists(), "public_available": len(public_docs.manifest()),
            "jobs": {k: v for k, v in _jobs.items() if k in ("demo", "oauth")}}
     try:
         creds = gdrive.load_credentials()
@@ -690,16 +705,55 @@ def connect():
     with session_scope() as s:
         out["folder"] = get_state(s, "drive_folder_id") or settings.drive_folder_id or None
         out["last_sync"] = get_state(s, "last_sync:gdrive")
-    if creds is not None:
-        out["connected"] = True
-        try:
-            out["folders"] = gdrive.DriveFolder(out["folder"] or "root", creds).list_folders()
-        except Exception as e:
-            out["token_error"] = f"{type(e).__name__}: {e}"
+    out["connected"] = creds is not None  # folders to choose from come from /api/connect/folders, on demand
     r = getattr(_sync, "last_report", None)
     if r:
         out["last_report"] = {"seen": r.seen, "ingested": r.ingested, "errors": r.errors, "recovered": r.recovered}
+    out["watch"] = _sync.status() if _sync else None
+    out["has_key"] = bool(os.getenv("ANTHROPIC_API_KEY"))
     return clean(out)
+
+
+def _drive(folder: str = "root"):
+    from docintel.connectors import gdrive
+
+    try:
+        creds = gdrive.load_credentials()
+    except Exception as e:
+        raise HTTPException(401, f"Google Drive sign-in failed: {e}")
+    if creds is None:
+        raise HTTPException(401, "Google Drive is not connected")
+    return gdrive.DriveFolder(gdrive.folder_id_from(folder), creds)
+
+
+@app.get("/api/connect/folders")
+def folders(q: str = ""):
+    """Folders to choose from: the most recently changed, or those whose name matches ``q``."""
+    try:
+        return clean({"folders": _drive().list_folders(limit=25, query=q)})
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, f"{type(e).__name__}: {e}")
+
+
+@app.get("/api/connect/preview")
+def preview(folder: str):
+    """What watching a folder would mean: how many files the app can read, in which formats, how many subfolders."""
+    try:
+        return clean(_drive(folder).preview())
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(404, f"That folder could not be opened: {type(e).__name__}: {e}")
+
+
+@app.get("/api/activity")
+def activity_feed():
+    """The live feed: every new file, where it is in the pipeline right now, and what came out of it."""
+    from docintel import activity
+
+    return clean({"items": activity.feed(60), "counts": activity.counts(), "watch": _sync.status() if _sync else None})
 
 
 class Folder(BaseModel):
@@ -720,7 +774,7 @@ def set_folder(f: Folder):
     with session_scope() as s:
         set_state(s, "drive_folder_id", gdrive.folder_id_from(f.folder) if f.folder else None)
     if sync():
-        sync().trigger()
+        sync().trigger()  # the folder is listed straight away; new files show in the live feed as they are read
     return {"ok": True}
 
 
@@ -751,29 +805,66 @@ def demo():
         if letters.exists():  # ingested one by one: a second folder sync would retire the first folder's documents
             import mimetypes
 
-            from docintel.pipeline import ingest_bytes
+            from docintel import activity
 
             for f in sorted(letters.iterdir()):
                 if f.suffix.lower() in (".pdf", ".html", ".txt"):
-                    n += bool(ingest_bytes(source="letters", source_id=f.name, name=f.name, data=f.read_bytes(),
-                                           mime_type=mimetypes.guess_type(f.name)[0] or ""))
+                    n += bool(activity.ingest(source="letters", source_id=f.name, name=f.name, data=f.read_bytes(),
+                                              mime_type=mimetypes.guess_type(f.name)[0] or ""))
         return f"Ingested {n} documents"
 
     return _job("demo", run)
 
 
+@app.post("/api/public")
+def public_endpoint():
+    """Download the real public fund documents listed in evals/public_funds/sources.json and ingest them."""
+    def run():
+        lines = public_docs.fetch()
+        r = public_docs.ingest()
+        failed = [x for x in lines if x.startswith("FAILED")]
+        return (f"{r.seen} public documents on file, {len(r.ingested)} newly ingested"
+                + (f"; {len(failed)} could not be downloaded" if failed else ""))
+
+    return _job("public", run)
+
+
 @app.post("/api/upload")
 async def upload(files: list[UploadFile]):
-    from docintel.pipeline import ingest_bytes
+    """Files dropped onto the app go through the same pipeline and the same live feed as files dropped in Drive."""
+    from docintel import activity
 
-    payload = [(f.filename, await f.read(), f.content_type or "") for f in files]
+    payload = [(f.filename or "upload", await f.read(), f.content_type or "") for f in files]
+    for name, _, _ in payload:  # in the feed at once, before the first one is read
+        activity.note(activity.key("upload", name), name=name, source="Upload", stage="queued")
 
     def run():
+        n = 0
         for name, data, mime in payload:
-            ingest_bytes(source="upload", source_id=name, name=name, data=data, mime_type=mime)
-        return f"Ingested {len(payload)} files"
+            try:
+                n += bool(activity.ingest(source="upload", source_id=name, name=name, data=data, mime_type=mime))
+            except Exception:
+                pass  # recorded in the feed; the rest of the batch carries on
+        return f"Read {n} of {len(payload)} files"
 
-    return _job("upload", run)
+    _uploads.put(run)
+    _upload_worker()
+    return {"ok": True, "queued": len(payload)}
+
+
+_uploads: "queue.Queue" = queue.Queue()
+_upload_thread: threading.Thread | None = None
+
+
+def _upload_worker() -> None:
+    """One worker reads uploaded batches in the order they arrived."""
+    global _upload_thread
+    if _upload_thread is None or not _upload_thread.is_alive():
+        def loop():
+            while True:
+                _uploads.get()()
+        _upload_thread = threading.Thread(target=loop, daemon=True, name="uploads")
+        _upload_thread.start()
 
 
 DIST = ROOT / "web" / "dist"
