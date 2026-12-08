@@ -213,8 +213,12 @@ def tool_rank_funds(
     )
 
 
-def tool_compound_return(fund: str, start_month: str, end_month: str, include_unreviewed: bool = False) -> ToolResult:
-    """Geometrically link monthly returns. Refuses to guess over missing months."""
+def tool_compound_return(fund: str, start_month: str, end_month: str, share_class: str | None = None,
+                         include_unreviewed: bool = False) -> ToolResult:
+    """Geometrically link monthly returns of one share class. Refuses to guess over missing months.
+
+    Share classes of one fund differ in fees, so their returns are never mixed. With no class named, the class with
+    the most months in the window is used, and the answer says which one and what else exists."""
     df = current_facts(facts_frame(include_unreviewed))
     ids, unmatched = _match_funds([fund], df) if not df.empty else ([], [fund])
     if not ids:
@@ -222,8 +226,19 @@ def tool_compound_return(fund: str, start_month: str, end_month: str, include_un
     s, e = _period_window("monthly_return", start_month), _period_window("monthly_return", end_month)
     if not s or not e:
         return ToolResult({"error": "use YYYY-MM for start_month and end_month"})
-    sel = df[(df["fund_id"] == ids[0]) & (df["metric"] == "monthly_return") & (df["share_class"] == df[df["fund_id"] == ids[0]]["share_class"].min())]
-    sel = sel[(sel["period_end"] >= s[0]) & (sel["period_end"] <= e[1])].sort_values("period_end")
+    rets = df[(df["fund_id"] == ids[0]) & (df["metric"] == "monthly_return")]
+    rets = rets[(rets["period_end"] >= s[0]) & (rets["period_end"] <= e[1])]
+    classes = sorted({c or "" for c in rets["share_class"].fillna("")})
+    if share_class:
+        want = share_class.lower().replace("class", "").strip()
+        picked = [c for c in classes if want and want in c.lower()]
+        if not picked:
+            return ToolResult({"error": f"no share class matching {share_class!r}", "share_classes": classes})
+        chosen = picked[0]
+    else:
+        counts = rets.assign(sc=rets["share_class"].fillna("")).groupby("sc").size()
+        chosen = max(classes, key=lambda c: (counts.get(c, 0), c == "")) if classes else ""
+    sel = rets[rets["share_class"].fillna("") == chosen].sort_values("period_end")
     expected = pd.period_range(s[0], e[1], freq="M")
     have = {pd.Period(d, "M") for d in sel["period_end"]}
     missing = [str(p) for p in expected if p not in have]
@@ -232,7 +247,8 @@ def tool_compound_return(fund: str, start_month: str, end_month: str, include_un
                            "fund": sel["fund"].iloc[0] if len(sel) else fund})
     total = float((1 + sel["value"]).prod() - 1)
     return ToolResult(
-        {"fund": sel["fund"].iloc[0], "start": str(expected[0]), "end": str(expected[-1]), "months": len(sel),
+        {"fund": sel["fund"].iloc[0], "share_class": chosen or None, "other_share_classes": [c for c in classes if c != chosen],
+         "start": str(expected[0]), "end": str(expected[-1]), "months": len(sel),
          "compounded_return": round(total, 8), "display": f"{total * 100:+.2f}%",
          "source_fact_ids": sel["fact_id"].astype(int).tolist()},
         sel["fact_id"].astype(int).tolist(),
@@ -664,6 +680,7 @@ TOOL_SPECS = [
                 "fund": {"type": "string"},
                 "start_month": {"type": "string"},
                 "end_month": {"type": "string"},
+                "share_class": {"type": "string", "description": "e.g. 'Class I'; omit to use the class with the most months"},
             },
             "required": ["fund", "start_month", "end_month"],
             "additionalProperties": False,
@@ -1078,7 +1095,7 @@ def _ask(question: str, max_steps: int, include_unreviewed: bool, t, history: li
                 emit({"type": "verify", "unverified": bad[:10]})
                 messages.append({"role": "user", "content": VERIFY_NOTE.format(bad=", ".join(bad[:10]))})
                 continue
-            mentioned = {int(x) for x in re.findall(r"\[F(\d+)\]", text)}
+            mentioned = cited_ids(text)  # expands lists and ranges such as [F142, F143] and [F16-F25]
             sources = [f for f in dict.fromkeys(cited) if f in mentioned] or list(dict.fromkeys(cited))
             # Derived statistics are computed from many values; their inputs are the sources too.
             sources += [f for f in dict.fromkeys(derived) if f not in sources]

@@ -51,3 +51,32 @@ def test_compound_return_and_missing_months(db):
     assert abs(ok["compounded_return"] - (1.02 * 0.99 - 1)) < 1e-12
     missing = tool_compound_return("beta", "2026-01", "2026-02").data
     assert missing["missing_months"] == ["2026-02"]
+
+
+def test_compounding_never_mixes_share_classes_and_says_which_it_used(db):
+    """It used to compound whichever class sorted first, silently."""
+    from docintel.db import Document, Fact, session_scope
+    from docintel.normalize import resolve_fund
+    from docintel.query import tool_compound_return
+
+    with session_scope() as s:
+        d = Document(source="t", source_id="9", name="c.pdf", mime_type="", content_hash="9", status="processed")
+        s.add(d)
+        s.flush()
+        g = resolve_fund(s, "Gamma Fund")
+        for cls, vals in (("Class A", [0.01, 0.01]), ("Class I", [0.02, 0.02, 0.02])):
+            for m, v in zip((1, 2, 3), vals):
+                s.add(Fact(document=d, fund_id=g.id, share_class=cls, metric="monthly_return", period_end=date(2026, m, 28 if m == 2 else 31),
+                           value=v, value_as_printed=str(v), source_quote="q", page=1, status="accepted", checks={}))
+    best = tool_compound_return("gamma", "2026-01", "2026-03").data
+    assert best["share_class"] == "Class I" and best["other_share_classes"] == ["Class A"]  # the class with every month
+    a = tool_compound_return("gamma", "2026-01", "2026-02", share_class="class a").data
+    assert a["share_class"] == "Class A" and abs(a["compounded_return"] - (1.01 ** 2 - 1)) < 1e-12
+    assert tool_compound_return("gamma", "2026-01", "2026-03", share_class="Class A").data["missing_months"] == ["2026-03"]
+    assert "error" in tool_compound_return("gamma", "2026-01", "2026-02", share_class="Z").data
+
+
+def test_every_cited_source_is_kept_from_lists_and_ranges():
+    from docintel.query import cited_ids
+
+    assert cited_ids("x [F142, F143, F144] and [F16-F18] and [F7]") == {142, 143, 144, 16, 17, 18, 7}

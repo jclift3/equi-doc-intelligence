@@ -63,6 +63,7 @@ class ActionType:
     available: Callable[[Any], bool]
     apply: Callable[[Session, Any, dict], None]
     state: Callable[[Any], dict]
+    one_click: bool = True  # False when it needs input the object page cannot give (a merge needs the other fund)
 
 
 @dataclass(frozen=True)
@@ -116,14 +117,27 @@ def _all(s, model, *where):
     return list(s.scalars(select(model).where(*where)))
 
 
+def _live_docs():
+    """Documents that have not been replaced by a newer version of the same file."""
+    return select(db.Document.id).where(db.Document.status != "superseded")
+
+
+def _fund_statements(s, f) -> list:
+    """A statement names its fund only when its letter covers several. Otherwise (fund_id empty) it is about every
+    fund its document reports on, the same rule ``signals.signal_rows`` uses."""
+    docs_of_fund = select(db.Fact.document_id).where(db.Fact.fund_id == f.id)
+    return _all(s, db.Signal, db.Signal.status == "accepted", db.Signal.document_id.in_(_live_docs()),
+                (db.Signal.fund_id == f.id) | (db.Signal.fund_id.is_(None) & db.Signal.document_id.in_(docs_of_fund)))
+
+
 LINKS: tuple[LinkType, ...] = (
     LinkType("runs", "Manager", "Fund", True, "The funds a manager runs.", lambda s, m: _all(s, db.Fund, db.Fund.manager_id == m.id), "run by"),
     LinkType("run by", "Fund", "Manager", False, "The firm that runs the fund.",
              lambda s, f: _all(s, db.Manager, db.Manager.id == f.manager_id) if f.manager_id else []),
     LinkType("people", "Fund", "PersonMention", True, "Named people and what documents say about them.",
-             lambda s, f: _all(s, db.PersonLink, db.PersonLink.fund_id == f.id, db.PersonLink.status == "accepted")),
-    LinkType("statements", "Fund", "Statement", True, "What the manager has said, trait by trait.",
-             lambda s, f: _all(s, db.Signal, db.Signal.fund_id == f.id, db.Signal.status == "accepted")),
+             lambda s, f: _all(s, db.PersonLink, db.PersonLink.fund_id == f.id, db.PersonLink.status == "accepted",
+                               db.PersonLink.document_id.in_(_live_docs()))),
+    LinkType("statements", "Fund", "Statement", True, "What the manager has said, trait by trait.", lambda s, f: _fund_statements(s, f)),
     LinkType("values", "Fund", "ReportedValue", True, "The numbers reported for the fund.",
              lambda s, f: _all(s, db.Fact, db.Fact.fund_id == f.id, db.Fact.status == "accepted")[:200]),
     LinkType("mentions", "Person", "PersonMention", True, "Every document line about this person.", lambda s, p: list(p.mentions)),
@@ -180,13 +194,31 @@ def _accept_value(s, f, p):
         if p["text"] not in METRICS[f.metric].allowed:
             raise ActionRefused("value not allowed for this metric")
         f.text_value = p["text"]
-    elif p.get("value") is not None:
-        f.value = float(p["value"])
+    elif p.get("entered") not in (None, "") or p.get("value") is not None:
+        from .normalize import parse_entered
+
+        try:
+            v = parse_entered(f.metric, p["entered"]) if p.get("entered") not in (None, "") else float(p["value"])
+        except (TypeError, ValueError):
+            raise ActionRefused(f"could not read a number from {p.get('entered')!r}")
+        spec = METRICS[f.metric]
+        if (spec.lower is not None and v < spec.lower) or (spec.upper is not None and v > spec.upper):
+            raise ActionRefused(f"{p.get('entered') or v} is outside the plausible range for {f.metric.replace('_', ' ')}")
+        f.value = v
     f.status, f.reviewed_by_human = "accepted", True
 
 
 def _reject_value(s, f, p):
     f.status, f.reviewed_by_human = "rejected", True
+
+
+def _merge_fund(s, f, p):
+    from .normalize import merge_funds
+
+    into = p.get("into")
+    if into is None or int(into) == f.id or s.get(db.Fund, int(into)) is None:
+        raise ActionRefused("name a different, existing fund to merge into")
+    merge_funds(s, int(into), f.id)
 
 
 def _rule(status):
@@ -200,8 +232,11 @@ ACTIONS: dict[str, ActionType] = {a.name: a for a in (
                (Prop("answer", "choice", "a corrected answer; omit to accept as read"),), _held, _accept_statement, _stmt_state),
     ActionType("reject_statement", "Statement", "Reject a held statement. It never reaches the profile.", (), _held, _reject_statement, _stmt_state),
     ActionType("accept_value", "ReportedValue", "Accept a held number, optionally corrected.",
-               (Prop("value", "number"), Prop("text", "choice")), _held, _accept_value, _value_state),
+               (Prop("entered", "text", "the corrected figure as the app shows it, e.g. 1.5%"), Prop("value", "number", "the stored form"),
+                Prop("text", "choice")), _held, _accept_value, _value_state),
     ActionType("reject_value", "ReportedValue", "Reject a held number. It never reaches the table.", (), _held, _reject_value, _value_state),
+    ActionType("merge_fund", "Fund", "Fold this fund into another: its names, values, statements and people move there, and the names stay as aliases.",
+               (Prop("into", "number", "the fund to keep"),), lambda f: True, _merge_fund, lambda f: {"name": f.name}, one_click=False),
     ActionType("approve_rule", "Rule", "Approve a proposed rule. From the next document on, the first reader is given it.",
                (), lambda l: l.status == "proposed", _rule("approved"), lambda l: {"status": l.status}),
     ActionType("reject_rule", "Rule", "Reject a proposed rule. The reader never sees it.",
@@ -273,7 +308,7 @@ def get_object(s: Session, type_name: str, object_id: int) -> dict | None:
     return {**ref(type_name, obj), "interfaces": list(o.interfaces),
             "properties": {p.name: _d(getattr(obj, p.name, None)) for p in o.props},
             "links": links,
-            "actions": [a.name for a in ACTIONS.values() if a.on == type_name and a.available(obj)],
+            "actions": [a.name for a in ACTIONS.values() if a.on == type_name and a.one_click and a.available(obj)],
             "functions": [f.name for f in FUNCTIONS if f.on == type_name],
             "history": history}
 
@@ -286,7 +321,7 @@ def list_objects(s: Session, type_name: str, limit: int = 200) -> list[dict]:
 def key_person_exposure(s: Session) -> list[dict]:
     """A question only links can answer: which funds depend on a named person, and has anything happened to them?"""
     out = []
-    for l in s.scalars(select(db.PersonLink).where(db.PersonLink.status == "accepted")):
+    for l in s.scalars(select(db.PersonLink).where(db.PersonLink.status == "accepted", db.PersonLink.document_id.in_(_live_docs()))):
         if l.relation == "key_person" or l.event in ("departed", "joined", "promoted"):
             out.append({"person": l.person.name, "fund": l.fund.name if l.fund else None, "relation": l.relation, "event": l.event,
                         "role": l.role, "period": _d(l.period_end), "document": l.document.name, "quote": l.quote, "page": l.page})

@@ -153,9 +153,6 @@ def _content(parsed, raw: bytes, name: str) -> list[dict]:
     return [{"type": "text", "text": f"File name: {name}\n\n<document>\n{parsed.full_text[:MAX_TEXT_CHARS]}\n</document>"}]
 
 
-_last_read: dict = {}  # the people and manager named by the most recent read, picked up by run_for_document
-
-
 def check_people(people: list[dict], pages: list[str], has_text_layer: bool) -> list[dict]:
     """A person is only as good as the line that names them: the quote is in the document and the name is in the quote."""
     out = []
@@ -205,15 +202,17 @@ def store_people(s, doc, people: list[dict], manager: str | None, doc_funds: dic
 
 
 def read(parsed, raw: bytes, name: str, model: str, lessons: dict[str, list[str]] | None = None
-         ) -> tuple[list[SignalCandidate], CallStats]:
+         ) -> tuple[list[SignalCandidate], CallStats, dict]:
+    """The reader's answers, the call's cost, and the people and manager it named. All three are returned, never kept
+    in module state: the Drive watcher, uploads and background jobs read documents on different threads."""
     out, stats = llm_parse(model=model, system=reader_system(lessons), content=_content(parsed, raw, name),
                            output=DocumentSignals, effort="medium")
-    _last_read.update(people=[p.model_dump() for p in getattr(out, "people", [])], manager=getattr(out, "manager_name", None))
+    named = {"people": [p.model_dump() for p in getattr(out, "people", [])], "manager": getattr(out, "manager_name", None)}
     cands = [SignalCandidate(a.key.strip(), a.answer.strip().lower(), (a.quote or "").strip() or None, a.page,
                              (a.fund_name or "").strip() or None,
                              also=[{"quote": x.quote.strip(), "page": x.page} for x in a.also if x.quote.strip()])
              for a in out.answers]
-    return cands, stats
+    return cands, stats, named
 
 
 # --------------------------------------------------------------------------- #
@@ -499,7 +498,7 @@ def run_for_document(s: Session, doc, parsed, raw: bytes) -> None:
     doc.signals.clear()
     try:
         with t.span("signals.read", model=routes.read) as sp:
-            cands, stats = read(parsed, raw, doc.name, routes.read, approved_lessons(s))
+            cands, stats, named = read(parsed, raw, doc.name, routes.read, approved_lessons(s))
             sp.set(answers=len(cands))
         s.add(ExtractionRun(document=doc, trace_id=trace.current().id, step="signals", model=routes.read, prompt_version=PROMPT_VERSION,
                             latency_ms=stats.latency_ms, input_tokens=stats.input_tokens,
@@ -561,8 +560,8 @@ def run_for_document(s: Session, doc, parsed, raw: bytes) -> None:
                      evidence=evidence or None, settled_by=c.settled_by if c.passed else None,
                      period_end=doc.as_of_date, status="accepted" if c.passed else "needs_review",
                      checks={**c.checks, **({"passages": {"ok": True, "detail": " | ".join(c.passages)}} if c.answer == NOT_MENTIONED and c.passages and not c.passed else {})}))
-    people = check_people(_last_read.pop("people", None) or [], parsed.pages, parsed.has_text_layer)
-    store_people(s, doc, people, _last_read.pop("manager", None), doc_funds, "\n".join(parsed.pages))
+    people = check_people(named["people"] or [], parsed.pages, parsed.has_text_layer)
+    store_people(s, doc, people, named["manager"], doc_funds, "\n".join(parsed.pages))
     doc.signals_status = "done"
     t.event("signals", "ok", people=sum(p["passed"] for p in people), accepted=sum(c.stored and c.passed for c in cands),
             held=sum(c.stored and not c.passed for c in cands))

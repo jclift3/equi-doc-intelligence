@@ -264,7 +264,7 @@ class Fact(Base):
     value_as_printed: Mapped[str] = mapped_column(String(64))
     source_quote: Mapped[str] = mapped_column(Text)
     page: Mapped[int | None] = mapped_column(Integer)
-    # accepted | needs_review | rejected
+    # accepted | needs_review | rejected | superseded (its document was replaced by a newer version)
     status: Mapped[str] = mapped_column(String(16), index=True)
     checks: Mapped[dict] = mapped_column(JSON, default=dict)  # check name -> {"ok": bool, "detail": str}
     reviewed_by_human: Mapped[bool] = mapped_column(default=False)

@@ -28,7 +28,7 @@ from docintel import public as public_docs
 from docintel.config import ROOT, settings
 from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
 from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
-from docintel.normalize import format_value, merge_funds
+from docintel.normalize import format_value
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
                             tool_fund_terms, tool_reported_vs_computed)
 from docintel.schemas import METRICS
@@ -490,6 +490,7 @@ def review():
 class Decision(BaseModel):
     action: str  # accept | reject
     value: float | None = None
+    entered: str | None = None  # a correction as typed, e.g. "1.5%"; parsed and range-checked in the action
     text: str | None = None
 
 
@@ -500,7 +501,7 @@ def decide(fact_id: int, d: Decision):
         if f is None:
             raise HTTPException(404)
         before = f.text_value if METRICS[f.metric].allowed else f.value
-        _act(s, f"{_verb(d.action)}_value", fact_id, {"value": d.value, "text": d.text})
+        _act(s, f"{_verb(d.action)}_value", fact_id, {"value": d.value, "entered": d.entered, "text": d.text})
         now = f.text_value if METRICS[f.metric].allowed else f.value
         decision = "rejected" if d.action == "reject" else "corrected" if now != before else "accepted"
         _keep_as_eval_case(s, "fact", f.document, f"{f.fund.name}|{f.metric}|{f.period_end}", before,
@@ -569,7 +570,7 @@ class Merge(BaseModel):
 @app.post("/api/funds/merge")
 def merge(m: Merge):
     with session_scope() as s:
-        merge_funds(s, m.keep, m.drop)
+        _act(s, "merge_fund", m.drop, {"into": m.keep})
     return {"ok": True}
 
 
