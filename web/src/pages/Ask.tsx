@@ -106,8 +106,7 @@ export default function Ask() {
         <div className="mx-auto max-w-[880px] px-10 pb-10 pt-10">
           <div className="mb-8 flex items-end justify-between">
             <div>
-              <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-gold">Portfolio</div>
-              <h1 className="text-[44px] font-light leading-[1.1]">Ask</h1>
+              <h1 className="text-[36px] font-normal leading-[1.1]">Ask</h1>
             </div>
             {turns.length > 0 && <button onClick={() => { setTurns([]); input.current?.focus(); }} disabled={busy}
               className="flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-[12.5px] text-muted hover:text-ink"><RotateCcw size={13} /> New chat</button>}
@@ -119,7 +118,7 @@ export default function Ask() {
                 Ask anything about the ingested documents: rankings, averages by strategy, trends, fees, red flags, what a manager said.
                 The model only chooses typed queries; the numbers and charts are computed in code, and every number is checked against the data before you see it.
               </p>
-              <div className="mt-6 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Try</div>
+              <div className="mt-6 text-[11.5px] font-medium text-faint">Try</div>
               <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                 {starters.map((q) => (
                   <button key={q} onClick={() => send(q)}
@@ -142,7 +141,7 @@ export default function Ask() {
                   <div className="mt-4 space-y-1.5 pl-1">
                     {[...t.steps, null].map((s, j) => (
                       <div key={j} className="flex items-center gap-2 text-[12.5px] text-muted">
-                        {s === null ? <><span className="h-2 w-2 animate-pulse rounded-full bg-[#e0a920]" /> {t.steps.length ? "Thinking…" : "Reading the question…"}</>
+                        {s === null ? <><span className="h-2 w-2 animate-pulse rounded-full bg-warn" /> {t.steps.length ? "Thinking…" : "Reading the question…"}</>
                           : <><Wrench size={12} className="text-llm" /> {s}</>}
                       </div>
                     ))}
@@ -165,7 +164,7 @@ export default function Ask() {
 
                     {t.a.statements?.length > 0 && (
                       <div className="mt-4 space-y-2">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">In the managers' words</div>
+                        <div className="text-[12px] font-medium text-muted">In the managers' words</div>
                         {t.a.statements.slice(0, 8).map((s: any) => (
                           <div key={s.id} className="rounded-xl border-l-[3px] border-tan bg-paper px-4 py-2.5">
                             <div className="text-[13.5px] leading-relaxed">“{s.quote}”</div>
@@ -222,12 +221,12 @@ export default function Ask() {
 
       <div className="border-t border-line bg-paper/90 backdrop-blur">
         <div className="mx-auto max-w-[880px] px-10 py-4">
-          <div className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(40,77,60,0.04)] focus-within:border-ink/40">
+          <div className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(40,77,60,0.04)] focus-within:border-[#9fc2b1] focus-within:shadow-[0_0_0_3px_rgba(21,94,69,.10)]">
             <textarea ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
               placeholder={turns.length ? "Ask a follow-up" : "Ask about the ingested documents"}
               className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2.5 text-[15px] outline-none placeholder:text-faint" />
-            <button onClick={() => send(text)} disabled={busy || !text.trim()} className="rounded-xl bg-lime p-2.5 text-forest disabled:opacity-30"><ArrowUp size={18} /></button>
+            <button onClick={() => send(text)} disabled={busy || !text.trim()} className="rounded-xl bg-forest p-2.5 text-lime transition hover:bg-ink disabled:opacity-25"><ArrowUp size={18} /></button>
           </div>
         </div>
       </div>

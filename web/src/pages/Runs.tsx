@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cls, secs, useApi, usd, when } from "../lib";
-import { Badge, Card, Empty, Loading, Page, Stat, Table } from "../ui";
+import { Badge, Card, Empty, Loading, Page, Stat, Stats, Table } from "../ui";
 
 const DOT: Record<string, string> = { ok: "bg-up", error: "bg-down", retry: "bg-warn", info: "bg-faint" };
 
@@ -54,14 +54,14 @@ export default function Runs() {
       sub="Every document processed and every question asked leaves a trace: each step, each model call and retry, what the checks decided, and what it cost. A run that fails keeps its trace, because traces are written apart from the data the run rolls back.">
       {d.runs.length === 0 ? <Empty>No runs traced yet. Process a document or ask a question.</Empty> : (
         <>
-          <div className="grid grid-cols-6 gap-3">
+          <Stats cols={6}>
             <Stat label="Runs" value={s.runs} />
             <Stat label="Clean" value={s.ok} />
             <Stat label="Recovered" value={s.recovered} note="Retry, fallback or tool error, handled" tone={s.recovered ? "warn" : undefined} />
             <Stat label="Failed" value={s.failed} tone={s.failed ? "down" : undefined} note={s.failed ? "Trace kept, data rolled back" : undefined} />
             <Stat label="Latency p50 / p95" value={<span className="text-[18px] leading-[30px]">{secs(s.p50_ms)} / {secs(s.p95_ms)}</span>} />
             <Stat label="Model spend" value={usd(s.cost_usd)} note={`${s.llm_calls} calls · ${s.retries} retries`} />
-          </div>
+          </Stats>
           {d.errors.length > 0 && (
             <Card className="mt-5" title="Where things went wrong" right="Across all runs, most frequent first" pad={false}>
               <Table dense head={["Step", "Kind", "Count", "Example"]}>

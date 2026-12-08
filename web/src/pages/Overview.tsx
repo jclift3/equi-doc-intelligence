@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { cls, pct, useApi, usd, when } from "../lib";
-import { Badge, Card, Loading, Page, PublicTag, Spark, Stat, statusTone, Table } from "../ui";
+import { Badge, Card, Loading, Page, PublicTag, Spark, Stat, Stats, statusTone, Table } from "../ui";
 
 export default function Overview() {
   const { data: d, error } = useApi<any>("/overview", 10000);
@@ -14,21 +14,21 @@ export default function Overview() {
   return (
     <Page kicker={d.latest_month ?? "No data yet"} title="Overview"
       sub="Manager documents dropped into the watched Drive folder are read, checked and filed here. Every figure on this page is computed in code from accepted values and traces back to a sentence in a source document.">
-      <div className="grid grid-cols-6 gap-3">
+      <Stats cols={6}>
         <Stat label="Funds" value={c.funds} />
         <Stat label="Documents" value={c.documents} />
         <Stat label="Accepted values" value={c.accepted.toLocaleString()} />
         <Stat label="Needs review" value={c.review} note={c.review ? <Link to="/review" className="underline">Open the queue</Link> : "Queue is empty"} tone={c.review ? "warn" : undefined} />
         <Stat label="Open alerts" value={d.alert_count} note={d.high_alerts ? `${d.high_alerts} high severity` : "None severe"} tone={d.high_alerts ? "down" : undefined} />
         <Stat label="Model spend" value={usd(c.cost_usd)} note={d.runs.runs ? `${d.runs.runs} run${d.runs.runs === 1 ? "" : "s"} traced` : undefined} />
-      </div>
+      </Stats>
 
       {c.documents === 0 ? (
         <div className="mt-6 rounded-2xl bg-forest px-10 py-10 text-white rise">
-          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#e0a920]">Get started</div>
-          <div className="mt-2 max-w-2xl font-display text-[34px] font-light leading-tight !text-white">Point it at the Drive folder where your manager documents land.</div>
+          <div className="text-[12px] font-medium text-lime/80">Get started</div>
+          <div className="mt-2 max-w-2xl font-display text-[32px] font-normal leading-tight !text-white">Point it at the Drive folder where your manager documents land.</div>
           <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-white/70">Sign in with Google (read-only), pick the folder, and every file in it, and in the folders inside it, is read and checked. New files are picked up within seconds. Or drop files onto this page.</p>
-          <Link to="/connect" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-lime px-4 py-2.5 text-[13px] font-semibold uppercase tracking-wide text-forest hover:brightness-95">Connect a folder</Link>
+          <Link to="/connect" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-lime px-4 py-2.5 text-[13px] font-semibold text-forest hover:brightness-95">Connect a folder</Link>
         </div>
       ) : (
         <>

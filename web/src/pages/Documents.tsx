@@ -37,7 +37,7 @@ function Detail({ id, onChange }: { id: number; onChange: () => void }) {
         <Button onClick={rerun} disabled={busy}><RotateCw size={14} className={busy ? "animate-spin" : ""} /> Re-run extraction</Button>
       </div>
       <div>
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Model calls</div>
+        <div className="mb-1.5 text-[12px] font-medium text-muted">Model calls</div>
         <div className="rounded-xl border border-line">
           <Table dense head={["Step", "Model", "Prompt", "Tokens in / out", "Cost", "Latency", ""]}>
             {d.calls.map((c: any, i: number) => (
@@ -49,7 +49,7 @@ function Detail({ id, onChange }: { id: number; onChange: () => void }) {
         </div>
       </div>
       <div>
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{d.values.length} extracted values</div>
+        <div className="mb-1.5 text-[12px] font-medium text-muted">{d.values.length} extracted values</div>
         <div className="max-h-80 overflow-y-auto rounded-xl border border-line">
           <Table dense head={["Fund", "Metric", "Period", "Value", "Printed", "Status", "Page"]}>
             {d.values.map((v: any) => (

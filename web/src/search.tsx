@@ -57,11 +57,11 @@ export function SearchPalette() {
   return (
     <>
       <button onClick={() => setOpen(true)}
-        className="mx-3 mb-5 flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] text-white/55 transition hover:bg-white/10 hover:text-white">
-        <Search size={14} /> <span className="flex-1 text-left">Search</span><kbd className="rounded bg-white/10 px-1.5 text-[10.5px]">⌘K</kbd>
+        className="flex w-[340px] items-center gap-2 rounded-lg border border-line bg-card px-3 py-1.5 text-[13px] text-faint shadow-[0_1px_1px_rgba(13,58,43,.04)] transition hover:border-[#cfd5cc] hover:text-muted">
+        <Search size={14} /> <span className="flex-1 text-left">Search funds, documents, or ask…</span><kbd className="rounded border border-line bg-paper px-1.5 font-sans text-[10.5px] text-muted">⌘K</kbd>
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-forest/30 pt-[12vh] backdrop-blur-[2px]" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-forest/25 pt-[12vh] backdrop-blur-[3px]" onClick={() => setOpen(false)}>
           <div className="slide w-[640px] overflow-hidden rounded-2xl border border-line bg-card text-body shadow-[0_24px_64px_rgba(15,35,25,.25)]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3 border-b border-line px-5 py-4">
               <Search size={17} className="text-faint" />
@@ -81,9 +81,9 @@ export function SearchPalette() {
                 const head = j === 0 || items[j - 1].kind !== it.kind;
                 return (
                   <div key={j}>
-                    {head && <div className="px-3 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-faint">{{ ask: "Ask", fund: "Funds", doc: "Documents" }[it.kind]}</div>}
+                    {head && <div className="px-3 pb-1 pt-3 text-[11.5px] font-medium text-faint">{{ ask: "Ask", fund: "Funds", doc: "Documents" }[it.kind]}</div>}
                     <button onMouseEnter={() => setI(j)} onClick={it.go}
-                      className={cls("flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left", j === i ? "bg-lime/50" : "")}>
+                      className={cls("flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left", j === i ? "bg-[#eef4ee]" : "")}>
                       <Icon size={15} className={cls("mt-0.5 shrink-0", it.kind === "ask" ? "text-gold" : "text-ink")} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2"><span className="truncate text-[13.5px] font-medium text-ink">{it.label}</span>{it.sub && <span className="shrink-0 text-[11.5px] text-faint">{it.sub}</span>}<MatchTag by={it.by} /></div>

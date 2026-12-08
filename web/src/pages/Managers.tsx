@@ -62,7 +62,7 @@ export default function Managers() {
               <div className="grid grid-cols-2 gap-x-10 gap-y-3">
                 {matter.map((t: any) => (
                   <div key={t.key + t.answer} className="flex items-baseline gap-3">
-                    <span className="num w-7 shrink-0 text-right font-display text-[26px] font-light leading-none">{t.funds.length}</span>
+                    <span className="num w-7 shrink-0 text-right text-[22px] font-semibold tracking-[-0.02em] leading-none text-ink">{t.funds.length}</span>
                     <div>
                       <div className="text-[13.5px] font-semibold">{t.label}{t.answer !== "yes" ? `: ${say(t.answer)}` : ""}</div>
                       <div className="text-[12.5px] text-muted">{t.funds.map(short).join(", ")}</div>
@@ -89,7 +89,7 @@ export default function Managers() {
                 <tbody>
                   {Object.entries(d.groups as Record<string, string>).map(([g, glabel]) => (
                     <Fragment key={g}>
-                      <tr><td colSpan={funds.length + 1} className="bg-paper/60 px-5 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">{glabel}</td></tr>
+                      <tr><td colSpan={funds.length + 1} className="bg-paper/60 px-5 py-1.5 text-[12px] font-medium text-muted">{glabel}</td></tr>
                       {d.questions.filter((q: any) => q.group === g).map((q: any) => (
                         <tr key={q.key} className="border-b border-line/60 last:border-0">
                           <td className="px-5 py-2.5 font-medium" title={q.question}>{q.label}</td>

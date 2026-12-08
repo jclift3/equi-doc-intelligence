@@ -31,13 +31,13 @@ export default function Review() {
               <div className="grid grid-cols-5 gap-0">
                 <div className="col-span-3 border-r border-line p-5">
                   <div className="text-[12.5px] text-muted">{f.fund}{f.share_class ? ` · ${f.share_class}` : ""} · {f.metric_label} · {f.period}</div>
-                  <div className="num mt-1 font-display text-[30px] font-light leading-none">{f.display}</div>
+                  <div className="num mt-1.5 text-[28px] font-semibold tracking-[-0.03em] leading-none text-ink">{f.display}</div>
                   <blockquote className="mt-3 rounded-xl border-l-[3px] border-tan bg-paper px-4 py-2.5 font-mono text-[12.5px] leading-relaxed">{f.quote}</blockquote>
                   <button className="mt-2 text-[12px] text-muted underline hover:text-ink" onClick={() => setFact(f.id)}>{f.document}, page {f.page} · see it on the page</button>
                 </div>
                 <div className="col-span-2 flex flex-col justify-between gap-4 p-5">
                   <div className="space-y-2">
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Why it was held</div>
+                    <div className="text-[12px] font-medium text-muted">Why it was held</div>
                     {f.failed.map((c: any) => (
                       <div key={c.check} className="flex items-start gap-2.5"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-down" />
                         <div><div className="font-mono text-[12px]">{c.check}</div><div className="text-[12px] text-muted">{c.detail}</div></div></div>

@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 
 /** Inline charts for Ask answers. The server builds every number; this only draws them. */
-export const PALETTE = ["#194e3b", "#e0a920", "#2f5fd0", "#b93a32", "#6f9a3a", "#8a6bb8", "#c9b69a", "#2a8d8f", "#d97757", "#5b6770"];
+export const PALETTE = ["#155e45", "#c28a1e", "#3756d4", "#c03a2b", "#6f9a3a", "#8a6bb8", "#c9b69a", "#2a8d8f", "#d97757", "#5b6770"];
 const axis = { fontSize: 11, fill: "#6a6a66" };
 const tip = { borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12, boxShadow: "0 4px 16px rgba(15,35,25,.08)" };
 /** "Larkspur Relative Value Fund II" -> "Larkspur Relative Value II"; long names keep their first two words and any numeral. */

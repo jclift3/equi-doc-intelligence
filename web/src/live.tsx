@@ -148,7 +148,7 @@ export function DropAnywhere() {
     <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-forest/70 backdrop-blur-[2px]">
       <div className="rounded-3xl border-2 border-dashed border-lime px-16 py-12 text-center text-white">
         <FileUp size={36} className="mx-auto text-lime" />
-        <div className="mt-4 font-display text-[30px] font-light !text-white">Drop to read these documents</div>
+        <div className="mt-4 font-display text-[30px] font-normal !text-white">Drop to read these documents</div>
         <div className="mt-1 text-[13px] text-white/70">Same pipeline and the same checks as a file added to the Drive folder</div>
       </div>
     </div>
@@ -159,18 +159,18 @@ export function DropAnywhere() {
 export function WatchStatus({ sync }: { sync: any }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
-  if (!sync?.folder) return <Link to="/connect" className="flex items-center gap-2 text-white/60 hover:text-white"><FolderOpen size={13} /> Choose a Drive folder to watch</Link>;
+  if (!sync?.folder) return <Link to="/connect" className="flex items-center gap-2 font-medium text-ink hover:text-ink-2"><FolderOpen size={13} /> Choose a Drive folder to watch</Link>;
   const live = !sync.error && sync.state !== "idle";
   return (
     <div>
-      <div className="flex items-center gap-2 text-white/75">
+      <div className="flex items-center gap-2 font-medium text-ink">
         <span className="relative flex h-2 w-2">
-          {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime opacity-60" />}
-          <span className={cls("relative inline-flex h-2 w-2 rounded-full", live ? "bg-lime" : "bg-[#e0a920]")} />
+          {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-up opacity-40" />}
+          <span className={cls("relative inline-flex h-2 w-2 rounded-full", live ? "bg-up" : "bg-warn")} />
         </span>
         <span className="truncate">Watching {sync.folder_name ? `“${sync.folder_name}”` : "Drive"}</span>
       </div>
-      <div className="mt-0.5 pl-4 text-white/40">{sync.state === "syncing" ? "reading new files…" : sync.last_check ? `checked ${ago(sync.last_check)}, every ${sync.poll_seconds ?? sync.interval}s` : "starting…"}</div>
+      <div className="mt-0.5 pl-4 text-faint">{sync.state === "syncing" ? "reading new files…" : sync.last_check ? `checked ${ago(sync.last_check)}, every ${sync.poll_seconds ?? sync.interval}s` : "starting…"}</div>
     </div>
   );
 }

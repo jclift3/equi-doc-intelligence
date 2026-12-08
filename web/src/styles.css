@@ -7,38 +7,40 @@
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Newsreader Variable", Georgia, serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --color-ink: #194e3b;
-  --color-ink-2: #23634c;
-  --color-forest: #0f2319;
-  --color-deep: #0a1811;
-  --color-lime: #dff9ba;
-  --color-tan: #c9b69a;
-  --color-body: #404040;
-  --color-paper: #f5f4ef;
+  /* Ledger: one deep green for brand and headings, white surfaces on a cool paper, colour only where it means something. */
+  --color-ink: #0d3a2b;
+  --color-ink-2: #155e45;
+  --color-forest: #0b2b20;
+  --color-deep: #06190f;
+  --color-lime: #d4f7a1;
+  --color-tan: #cdbfa6;
+  --color-body: #26302b;
+  --color-paper: #f5f6f3;
   --color-card: #ffffff;
-  --color-line: #e4e0d5;
-  --color-muted: #6a6a66;
-  --color-faint: #a3a09a;
-  --color-gold: #c4962c;
-  --color-gold-soft: #f6efdc;
-  --color-up: #2f7d5b;
-  --color-up-soft: #e6f3ea;
-  --color-down: #b93a32;
-  --color-down-soft: #fbe9e7;
-  --color-warn: #b7791f;
-  --color-warn-soft: #fbf1dc;
-  --color-llm: #2f5fd0;
-  --color-llm-soft: #e8eefb;
+  --color-line: #e5e7e1;
+  --color-muted: #66706a;
+  --color-faint: #9ba39e;
+  --color-gold: #9a6a12;
+  --color-gold-soft: #fbf4e2;
+  --color-up: #157347;
+  --color-up-soft: #e8f5ec;
+  --color-down: #c03a2b;
+  --color-down-soft: #fcecea;
+  --color-warn: #a85d0c;
+  --color-warn-soft: #fdf3e1;
+  --color-llm: #3756d4;
+  --color-llm-soft: #edf0fd;
+  --color-sidebar: #fbfbf9;
 }
 
 html, body, #root { height: 100%; }
 body { background: var(--color-paper); color: var(--color-body); font-family: var(--font-sans); font-size: 14px;
        -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-h1, h2 { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.02em; color: var(--color-ink); }
+h1, h2 { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.015em; color: var(--color-ink); }
 .font-display { letter-spacing: -0.02em; color: var(--color-ink); }
 ::selection { background: var(--color-lime); }
-* { scrollbar-width: thin; scrollbar-color: #cfc9bb transparent; }
+* { scrollbar-width: thin; scrollbar-color: #d3d7d0 transparent; }
 .prose-answer p { margin: 0 0 .7em; line-height: 1.6; }
 .prose-answer ul { list-style: disc; padding-left: 1.3em; margin: 0 0 .7em; }
 .prose-answer ol { list-style: decimal; padding-left: 1.3em; margin: 0 0 .7em; }
@@ -46,9 +48,17 @@ h1, h2 { font-family: var(--font-display); font-optical-sizing: auto; letter-spa
 .prose-answer table { border-collapse: collapse; margin: .5em 0 1em; font-size: 13px; }
 .prose-answer th, .prose-answer td { border-bottom: 1px solid var(--color-line); padding: 5px 12px 5px 0; text-align: left; }
 .prose-answer h1, .prose-answer h2, .prose-answer h3 { font-family: var(--font-sans); font-weight: 650; font-size: 15px; margin: 1em 0 .4em; letter-spacing: 0; }
-.prose-answer code { font-family: var(--font-mono); font-size: 12px; background: #f1eee6; padding: 1px 4px; border-radius: 4px; }
+.prose-answer code { font-family: var(--font-mono); font-size: 12px; background: #eef0eb; padding: 1px 4px; border-radius: 4px; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise .35s ease backwards; } /* backwards: no transform left behind once it ends */
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .slide { animation: slide .22s ease both; }
 td.font-mono, td .font-mono { white-space: nowrap; }
+
+/* Surfaces */
+.surface { background: var(--color-card); border: 1px solid var(--color-line); border-radius: 14px;
+           box-shadow: 0 1px 0 rgba(13,58,43,.03), 0 1px 3px rgba(13,58,43,.04); }
+.hairline-grid > * + * { border-left: 1px solid var(--color-line); }
+thead th { position: sticky; top: 0; z-index: 1; background: #fafbf9; }
+input:not([type=checkbox]):not([type=radio]), select, textarea { border-color: var(--color-line); }
+input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 3px rgba(21,94,69,.12); border-color: #9fc2b1; }

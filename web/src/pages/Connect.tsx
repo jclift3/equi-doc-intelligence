@@ -13,7 +13,7 @@ function Step({ n, title, done, children, right }: { n: number; title: string; d
         <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", done ? "bg-lime text-forest" : "bg-forest text-white")}>
           {done ? <Check size={13} strokeWidth={3} /> : n}
         </span>
-        <h3 className="flex-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">{title}</h3>
+        <h3 className="flex-1 text-[13.5px] font-semibold text-ink">{title}</h3>
         <div className="text-[12px] text-muted">{right}</div>
       </header>
       <div className="p-5">{children}</div>
@@ -30,8 +30,8 @@ function Preview({ p }: { p: any }) {
         <span className="font-medium text-ink">{p.name}</span>
       </div>
       <div className="mt-2.5 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
-        <span><span className="num font-display text-[26px] font-light text-ink">{p.files}{p.truncated ? "+" : ""}</span> <span className="text-muted">files the app can read</span></span>
-        <span><span className="num font-display text-[26px] font-light text-ink">{p.subfolders}</span> <span className="text-muted">folders inside it, included</span></span>
+        <span><span className="num text-[22px] font-semibold tracking-[-0.02em] text-ink">{p.files}{p.truncated ? "+" : ""}</span> <span className="text-muted">files the app can read</span></span>
+        <span><span className="num text-[22px] font-semibold tracking-[-0.02em] text-ink">{p.subfolders}</span> <span className="text-muted">folders inside it, included</span></span>
       </div>
       {kinds.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{kinds.map(([k, v]) => <Badge key={k}>{v as number} {k}</Badge>)}</div>}
       {p.sample?.length > 0 && (
@@ -183,7 +183,7 @@ export default function Connect() {
           <section className="sticky top-6 rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(40,77,60,0.04)]">
             <header className="flex items-center gap-3 border-b border-line px-5 py-3.5">
               <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", items.length ? "bg-lime text-forest" : "bg-forest text-white")}>3</span>
-              <h3 className="flex-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">Live: new files as they are read</h3>
+              <h3 className="flex-1 text-[13.5px] font-semibold text-ink">Live: new files as they are read</h3>
               {busyN > 0 ? <Badge tone="llm"><Loader2 size={11} className="animate-spin" /> {busyN} in progress</Badge> : items.length > 0 && <Badge tone="ok">up to date</Badge>}
             </header>
             <div className="max-h-[640px] overflow-y-auto">

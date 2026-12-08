@@ -2,7 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApi, usd } from "../lib";
-import { Badge, Card, Loading, Page, Stat, Table } from "../ui";
+import { Badge, Card, Loading, Page, Stat, Stats, Table } from "../ui";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const KINDS: Record<string, string> = {
@@ -30,14 +30,14 @@ export default function Evals() {
   return (
     <Page kicker="Engineering" title="Evals"
       sub="Every eval run is committed as a report and this page is read straight from those reports. The corpus has a known right answer for every value, so each run says what was found, what was wrong, what went to a person and what it cost. When a run exposes a failure, the root cause, the fix and the guard against it are logged.">
-      <div className="grid grid-cols-6 gap-3">
+      <Stats cols={6}>
         <Stat label="Values found" value={`${last.found}/${last.expected_values}`} />
         <Stat label="Wrong values accepted" value={last.auto_accept_precision === 1 ? 0 : "see run"} note="The number that matters most" />
         <Stat label="Sent to a person" value={`${(last.review_rate * 100).toFixed(1)}%`} note={`${(first.review_rate * 100).toFixed(1)}% in run 1`} tone="up" />
         <Stat label="Questions right" value={`${last.questions_right}/${last.questions}`} />
         <Stat label="Eval set" value={`${last.documents} docs`} note={`+${last.expected_values - first.expected_values} values since run 1`} />
         <Stat label="Cost of a full run" value={usd(last.cost_usd)} />
-      </div>
+      </Stats>
       <div className="mt-5 grid grid-cols-5 gap-5">
         <Card className="col-span-3" title="Run history" right={`Latest: ${last.run} · ${last.date} UTC`}>
           <ResponsiveContainer width="100%" height={290}>
@@ -48,7 +48,7 @@ export default function Evals() {
               <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12 }} />
               <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
               <Line name="Values found" dataKey="found" stroke="#194e3b" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
-              <Line name="Questions right" dataKey="questions" stroke="#e0a920" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+              <Line name="Questions right" dataKey="questions" stroke="#c28a1e" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
               <Line name="Handled without a person" dataKey="unattended" stroke="#2f7d5b" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
