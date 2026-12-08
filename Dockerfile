@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr &
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt cryptography
+RUN pip install --no-cache-dir -r requirements.txt
 # the open embedding model for passage search, baked in so the first search does not download 200 MB
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-base-en-v1.5')"
 
