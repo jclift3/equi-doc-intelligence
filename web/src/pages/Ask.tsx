@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowUp, FileText, RotateCcw, ShieldCheck, Sparkles, TrendingUp, Wrench } from "lucide-react";
+import { ArrowUp, BookOpen, Check, FileText, RotateCcw, ShieldCheck, Sparkles, TrendingUp, Wrench } from "lucide-react";
 import { api, post, usd } from "../lib";
 import { AnswerChart } from "../charts";
 import { MatchTag, snippetHtml } from "../search";
@@ -100,8 +100,10 @@ export default function Ask() {
   };
 
   const last = turns.length - 1;
+  const lastA = [...turns].reverse().find((t) => t.a)?.a;
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full">
+    <div className="flex h-full min-w-0 flex-1 flex-col">
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[880px] px-10 pb-10 pt-10">
           <div className="mb-8 flex items-end justify-between">
@@ -122,8 +124,8 @@ export default function Ask() {
               <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                 {starters.map((q) => (
                   <button key={q} onClick={() => send(q)}
-                    className="group flex items-start gap-2.5 rounded-xl border border-line bg-card px-4 py-3 text-left text-[13.5px] text-body transition hover:border-ink hover:shadow-[0_2px_10px_rgba(15,35,25,.06)]">
-                    <Sparkles size={14} className="mt-0.5 shrink-0 text-gold" /><span className="group-hover:text-ink">{q}</span>
+                    className="group flex items-start gap-2.5 rounded-xl border border-line bg-card px-4 py-3 text-left text-[13.5px] text-body shadow-[0_1px_1px_rgba(13,58,43,.03)] transition hover:border-[#9fc2b1] hover:shadow-[0_4px_14px_-6px_rgba(13,58,43,.18)]">
+                    <Sparkles size={14} className="mt-0.5 shrink-0 text-ink-2" /><span className="group-hover:text-ink">{q}</span>
                   </button>
                 ))}
               </div>
@@ -134,7 +136,7 @@ export default function Ask() {
             {turns.map((t, i) => (
               <div key={i} className="rise">
                 <div className="flex justify-end">
-                  <div className="max-w-[80%] rounded-2xl rounded-br-md bg-forest px-4 py-2.5 text-[14px] leading-relaxed text-white">{t.q}</div>
+                  <div className="max-w-[80%] rounded-2xl rounded-br-md bg-forest px-4 py-2.5 text-[14px] leading-relaxed text-white shadow-[0_4px_14px_-6px_rgba(6,25,15,.5)]">{t.q}</div>
                 </div>
 
                 {!t.a && !t.error && (
@@ -155,7 +157,7 @@ export default function Ask() {
                       <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={(u) => u}
                         components={{
                           a: ({ href, children }) => href?.startsWith("#fact-")
-                            ? <button onClick={() => setFact(Number(href.slice(6)))} className="mx-0.5 rounded bg-llm-soft px-1 py-px align-[1px] font-mono text-[10.5px] text-llm hover:bg-llm hover:text-white">{children}</button>
+                            ? <button onClick={() => setFact(Number(href.slice(6)))} className="mx-0.5 rounded bg-[#edf4ef] px-1 py-px align-[1px] font-mono text-[10.5px] font-semibold text-ink-2 ring-1 ring-ink-2/15 hover:bg-ink-2 hover:text-white">{children}</button>
                             : href?.startsWith("#said-") ? <span title={t.a.statements?.find((s: any) => s.id === Number(href.slice(6)))?.quote ?? ""} className="mx-0.5 cursor-help rounded bg-gold-soft px-1 py-px align-[1px] text-[10.5px] font-medium text-gold">{children}</span>
                             : href === "#cite" ? <span title="Listed under Show sources" className="mx-0.5 rounded bg-paper px-1 py-px align-[1px] text-[10.5px] text-faint">{children}</span>
                               : <a href={href} target="_blank" rel="noreferrer" className="underline">{children}</a>,
@@ -195,7 +197,7 @@ export default function Ask() {
                           {t.a.numbers_checked === 1 ? "The number" : `All ${t.a.numbers_checked} numbers`} matched the data{t.a.corrected ? " (after one correction)" : ""}</span>
                       ) : null}
                       <span>{t.a.sources.length} sources</span>
-                      <span className="flex flex-wrap gap-1">{t.a.tools.map((x: any, j: number) => <Badge key={j} tone="llm">{x.tool}</Badge>)}</span>
+                      <span className="flex flex-wrap gap-1">{t.a.tools.map((x: any, j: number) => <span key={j} className="inline-flex items-center gap-1 rounded-md border border-line bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-body"><Check size={10} className="text-up" />{x.tool}</span>)}</span>
                       <span className="ml-auto num">{usd(t.a.cost_usd, 4)}</span>
                     </div>
                     <Details a={t.a} onFact={setFact} />
@@ -230,8 +232,49 @@ export default function Ask() {
           </div>
         </div>
       </div>
+    </div>
+      {lastA && <SourcesRail a={lastA} onFact={setFact} />}
       <Evidence id={fact} onClose={() => setFact(null)} />
     </div>
+  );
+}
+
+/** Everything the latest answer rests on, beside it: the values with their document and page, and the managers' lines. */
+function SourcesRail({ a, onFact }: { a: any; onFact: (id: number) => void }) {
+  const n = a.sources.length + (a.statements?.length ?? 0);
+  return (
+    <aside className="slide hidden w-[340px] shrink-0 overflow-y-auto border-l border-line bg-sidebar xl:block">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-sidebar/95 px-5 py-3.5 backdrop-blur">
+        <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-ink"><BookOpen size={15} className="text-ink-2" /> Sources</span>
+        <span className="rounded-md bg-card px-1.5 py-0.5 text-[11px] text-muted ring-1 ring-line">{n} cited</span>
+      </div>
+      <div className="space-y-2.5 p-4">
+        {n === 0 && <div className="px-1 py-6 text-center text-[12.5px] text-muted">This answer cites no stored value.</div>}
+        {a.sources.slice(0, 40).map((s: any) => (
+          <button key={s.id} onClick={() => onFact(s.id)} className="block w-full rounded-xl border border-line bg-card p-3 text-left transition hover:border-[#9fc2b1] hover:shadow-[0_2px_10px_rgba(13,58,43,.06)]">
+            <div className="flex items-center gap-2">
+              <span className="rounded bg-[#edf4ef] px-1.5 py-px font-mono text-[10.5px] font-semibold text-ink-2">F{s.id}</span>
+              <span className="truncate text-[12px] font-medium text-ink">{s.document}</span>
+              <span className="ml-auto shrink-0 font-mono text-[10.5px] text-faint">p. {s.page}</span>
+            </div>
+            <div className="mt-2 flex items-baseline justify-between gap-3 border-l-2 border-ink-2/30 pl-2.5">
+              <span className="min-w-0 truncate text-[12px] text-muted">{s.fund} · {s.metric} · {s.period}</span>
+              <span className="num shrink-0 text-[13px] font-semibold text-ink">{s.display}</span>
+            </div>
+          </button>
+        ))}
+        {(a.statements ?? []).slice(0, 12).map((s: any) => (
+          <div key={`s${s.id}`} className="rounded-xl border border-line bg-card p-3">
+            <div className="flex items-center gap-2">
+              <span className="rounded bg-gold-soft px-1.5 py-px font-mono text-[10.5px] font-semibold text-gold">S{s.id}</span>
+              <span className="truncate text-[12px] font-medium text-ink">{s.document}</span>
+              {s.page ? <span className="ml-auto shrink-0 font-mono text-[10.5px] text-faint">p. {s.page}</span> : null}
+            </div>
+            <div className="mt-2 border-l-2 border-gold/40 pl-2.5 text-[12.5px] italic leading-relaxed text-body">“{s.quote}”</div>
+          </div>
+        ))}
+      </div>
+    </aside>
   );
 }
 
