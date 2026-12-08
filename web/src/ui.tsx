@@ -1,7 +1,7 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
-import { api, cls, useApi } from "./lib";
+import { Flag, X } from "lucide-react";
+import { api, cls, post, useApi } from "./lib";
 
 export function Page({ title, kicker, sub, actions, children }: { title: string; kicker?: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -112,9 +112,67 @@ export function Spark({ values, span }: { values: number[]; span: number }) {
   );
 }
 
+export const PROBLEMS: Record<string, Record<string, string>> = {
+  ReportedValue: {
+    wrong_value: "The number is wrong",
+    wrong_period: "Right number, wrong month or date",
+    wrong_fund: "Belongs to another fund or share class",
+    not_in_document: "The document doesn't say this",
+    other: "Something else",
+  },
+  Statement: {
+    wrong_answer: "The answer is wrong",
+    not_supported: "The passages don't support it",
+    wrong_fund: "It is about another fund",
+    missed_context: "Misses context elsewhere in the document",
+    other: "Something else",
+  },
+};
+
+/** Flag a value or statement. It is held (out of answers, statistics and alerts) until someone settles the flag. */
+export function FlagForm({ type, id, answers, onDone }: { type: "ReportedValue" | "Statement"; id: number; answers?: string[]; onDone: () => void }) {
+  const [problem, setProblem] = useState(Object.keys(PROBLEMS[type])[0]);
+  const [suggested, setSuggested] = useState("");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try { await post("/flags", { object_type: type, object_id: id, problem, note: note || null, suggested: suggested || null }); onDone(); }
+    catch (e: any) { setErr(String(e.message ?? e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-2.5 rounded-xl border border-tan bg-paper p-4">
+      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Flag an issue</div>
+      <select value={problem} onChange={(e) => setProblem(e.target.value)} className="w-full rounded-lg border border-line bg-card px-3 py-2 text-[13px]">
+        {Object.entries(PROBLEMS[type]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>
+      {answers ? (
+        <select value={suggested} onChange={(e) => setSuggested(e.target.value)} className="w-full rounded-lg border border-line bg-card px-3 py-2 text-[13px]">
+          <option value="">What should the answer be? (optional)</option>
+          {answers.map((a) => <option key={a} value={a}>{a.replace(/_/g, " ")}</option>)}
+        </select>
+      ) : (
+        <input value={suggested} onChange={(e) => setSuggested(e.target.value)} placeholder="What should it be? As shown here, e.g. -1.23% (optional)"
+          className="w-full rounded-lg border border-line bg-card px-3 py-2 font-mono text-[13px]" />
+      )}
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="What did you see? (optional)"
+        className="w-full rounded-lg border border-line bg-card px-3 py-2 text-[13px]" />
+      {err && <div className="text-[12px] text-down">{err}</div>}
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-[11.5px] leading-snug text-muted">It is held out of answers, statistics and alerts until someone settles it.</div>
+        <Button kind="primary" small disabled={busy} onClick={send}><Flag size={13} /> Flag it</Button>
+      </div>
+    </div>
+  );
+}
+
 /** The proof for one value: quote, the source page with the quote highlighted, and every check it went through. */
 export function Evidence({ id, onClose }: { id: number | null; onClose: () => void }) {
-  const { data: f } = useApi<any>(id ? `/facts/${id}` : null);
+  const { data: f, reload } = useApi<any>(id ? `/facts/${id}` : null);
+  const [flagging, setFlagging] = useState(false);
+  useEffect(() => setFlagging(false), [id]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", h);
@@ -139,6 +197,7 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
                 <Badge tone={statusTone(f.status)}>{f.status.replace("_", " ")}</Badge>
                 {f.estimate && <Badge tone="warn">estimate</Badge>}
                 {f.reviewed && <Badge tone="gold">reviewed by a person</Badge>}
+                {f.open_flag && <Badge tone="warn">flagged</Badge>}
                 <span>printed as <span className="font-mono text-ink">{f.printed}</span></span>
               </div>
             </div>
@@ -164,6 +223,13 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
                 ))}
               </div>
             </div>
+            {f.open_flag ? (
+              <div className="rounded-xl border border-tan bg-paper px-4 py-3 text-[12.5px] text-muted">
+                Flagged by a person and held until settled. <a href="#/feedback" onClick={onClose} className="font-medium text-ink underline">Trace and settle it in Feedback</a>
+              </div>
+            ) : f.status === "accepted" && (flagging
+              ? <FlagForm type="ReportedValue" id={id} onDone={() => { setFlagging(false); reload(); }} />
+              : <button onClick={() => setFlagging(true)} className="flex items-center gap-1.5 text-[12.5px] text-muted underline hover:text-ink"><Flag size={13} /> Something wrong with this value? Flag it</button>)}
           </div>
         )}
       </aside>

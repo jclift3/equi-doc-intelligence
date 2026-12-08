@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import { Activity, Bell, ChevronRight, CheckSquare, FileText, FlaskConical, GitCompareArrows, LayoutDashboard, Link2, Network, MessageSquareText, Quote, Table2 } from "lucide-react";
+import { Activity, Bell, ChevronRight, CheckSquare, Flag, FileText, FlaskConical, GitCompareArrows, LayoutDashboard, Link2, Network, MessageSquareText, Quote, Table2 } from "lucide-react";
 import "./styles.css";
 import { cls, useApi } from "./lib";
 import Overview from "./pages/Overview";
@@ -12,6 +12,7 @@ import Managers from "./pages/Managers";
 import Ontology from "./pages/Ontology";
 import Ask from "./pages/Ask";
 import Review from "./pages/Review";
+import Feedback from "./pages/Feedback";
 import Runs from "./pages/Runs";
 import Evals from "./pages/Evals";
 import Documents from "./pages/Documents";
@@ -31,6 +32,7 @@ const NAV = [
   ] },
   { group: "Operations", items: [
     { to: "/review", label: "Review queue", icon: CheckSquare, badge: "review" },
+    { to: "/feedback", label: "Feedback", icon: Flag, badge: "flags" },
     { to: "/documents", label: "Documents", icon: FileText },
     { to: "/connect", label: "Connect", icon: Link2 },
   ] },
@@ -51,7 +53,7 @@ function Crumb() {
 function Shell() {
   const { data } = useApi<any>("/overview", 10000);
   const { data: act } = useActivity(1500);
-  const badges: Record<string, number> = { alerts: data?.alert_count ?? 0, review: data?.counts.review ?? 0 };
+  const badges: Record<string, number> = { alerts: data?.alert_count ?? 0, review: data?.counts.review ?? 0, flags: data?.counts.flags_open ?? 0 };
   return (
     <div className="flex h-full">
       <nav className="flex w-[244px] shrink-0 flex-col border-r border-line bg-sidebar">
@@ -105,6 +107,7 @@ function Shell() {
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/review" element={<Review />} />
+          <Route path="/feedback" element={<Feedback />} />
           <Route path="/documents" element={<Documents />} />
           <Route path="/connect" element={<Connect />} />
           <Route path="/runs" element={<Runs />} />

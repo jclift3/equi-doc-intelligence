@@ -1,18 +1,19 @@
 import { Fragment, useState } from "react";
 import { cls, post, useApi } from "../lib";
-import { Badge, Button, Card, Empty, Loading, Page, Stat, Stats } from "../ui";
+import { Badge, Button, Card, Empty, FlagForm, Loading, Page, Stat, Stats } from "../ui";
 import { AlertTriangle, Quote } from "lucide-react";
 
 const say = (a: string) => a.replace(/_/g, " ");
 const short = (fund: string) => fund.replace(/\s+(Fund|Partners|LP|L\.P\.|Ltd)\.?$/i, "");
 
-type Pick = { fund: string; label: string; question: string; items: any[] };
+type Pick = { fund: string; label: string; question: string; answers?: string[]; items: any[] };
 
 export default function Managers() {
   const { data: d, error, reload } = useApi<any>("/signals");
   const [pick, setPick] = useState<Pick | null>(null);
   const [readout, setReadout] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [flagging, setFlagging] = useState<number | null>(null);
   if (!d) return <Loading error={error} />;
   const funds: any[] = d.funds;
   const alertOn = (q: any, a: string) => q.alert_on.includes(a);
@@ -122,7 +123,7 @@ export default function Managers() {
                             return (
                               <td key={f.fund} className="px-2 py-2">
                                 {items.length === 0 ? <span className="text-faint">·</span> : (
-                                  <button onClick={() => setPick({ fund: f.fund, label: q.label, question: q.question, items })}
+                                  <button onClick={() => { setFlagging(null); setPick({ fund: f.fund, label: q.label, question: q.question, answers: q.answers, items }); }}
                                     className={cls("flex flex-wrap gap-1 rounded-md p-0.5 text-left transition hover:bg-paper", on && "bg-paper ring-1 ring-tan")}>
                                     {items.map((x) => (
                                       <span key={x.id} className={cls("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold",
@@ -157,7 +158,9 @@ export default function Managers() {
                         <div className="text-[11.5px] text-muted">{x.document} · {x.passages?.length > 1 ? `${x.passages.length} passages, each checked` : "1 passage, checked"}
                           {x.settled_by === "second_review" && <span className="ml-2 rounded bg-gold-soft px-1.5 py-px font-medium text-gold" title={x.second_review ?? ""}>settled on second review</span>}
                           {x.settled_by === "person" && <span className="ml-2 rounded bg-gold-soft px-1.5 py-px font-medium text-gold">accepted by a person</span>}
+                          {flagging !== x.id && <button onClick={() => setFlagging(x.id)} className="ml-3 underline hover:text-ink">Flag an issue</button>}
                         </div>
+                        {flagging === x.id && <FlagForm type="Statement" id={x.id} answers={pick.answers} onDone={() => { setFlagging(null); setPick(null); reload(); }} />}
                         {x.related?.length > 0 && (
                           <details className="text-[12.5px] text-muted">
                             <summary className="cursor-pointer hover:text-ink">{x.related.length} more mention{x.related.length > 1 ? "s" : ""} found by keyword (not counted as support)</summary>

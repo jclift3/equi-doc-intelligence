@@ -43,5 +43,5 @@ one without saying why in the pull request.
 ## Where things are
 
 `docintel/pipeline.py` ingestion steps · `extract.py` and `validate.py` numbers · `taxonomy.py` and `signals.py`
-statements · `query.py` and `explore.py` Ask and its tools · `retrieve.py` search · `monitor.py` alerts · `llm.py`, `trace.py`, `observe.py`,
+statements · `query.py` and `explore.py` Ask and its tools · `retrieve.py` search · `monitor.py` alerts · `feedback.py` flags from people, traced and learned from · `llm.py`, `trace.py`, `observe.py`,
 `replay.py` the harness · `api/server.py` the API · `web/src` the app · `evals/` everything that measures it.
