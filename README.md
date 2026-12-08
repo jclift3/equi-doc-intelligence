@@ -8,7 +8,17 @@ numbers**, filterable by fund and date, that you can **ask questions of in plain
 files dropped into the folder are read within seconds. Every value opens the page and line it came
 from, and nothing is trusted because a model said so.
 
-## Run it
+![Overview: a monthly briefing, proof coverage, movers and the alerts that need attention, each with its quote](docs/img/app/overview.png)
+
+## Try it hosted
+
+A hosted demo runs at **https://equi-docintel.fly.dev** (the login is sent separately). The workspace is preloaded
+with 46 documents (the synthetic test set, manager letters and real public factsheets), so every page works with
+no key. To ask questions or read new files, add your own model key under **Account**: it is kept only in your
+session's encrypted cookie, never on disk. You can also connect your own Google Drive folder, read-only.
+How it is deployed and secured: [docs/HOSTING.md](docs/HOSTING.md).
+
+## Run it locally
 
 ```bash
 make web     # first run: creates .venv, installs, copies .env.example to .env, opens http://localhost:8000
@@ -20,7 +30,7 @@ Put a model API key in `.env` (the variable is named in [`.env.example`](.env.ex
 ([OAuth client setup, about five minutes, once](docs/DEEP_DIVE.md#connect-google-drive-about-5-minutes-once)).
 
 ```bash
-make test                                         # 211 tests, about 30 s, no model key
+make test                                         # about 225 tests, about 30 s, no model key
 python -m evals.inject_errors --no-write --gate   # break correct numbers on purpose; no model key
 make live-demo                                    # onboarding and the live feed with a stand-in Drive, no keys
 make eval                                         # numbers, questions and alerts against ground truth, live, about $2
@@ -36,10 +46,13 @@ python -m evals.signals_eval --gate               # what managers wrote, against
 | One table of all performance data, filtered by fund or date | **Data**: every value in one unit and sign convention; filters by fund, month and text; click a value to see its source page |
 | Ask questions such as "Which fund had the best January return?" | **Ask**: the model picks query tools, code does the ranking, every number in the answer is checked against the tools' output |
 | Read a new factsheet as soon as it lands in the folder | Drop a file into the Drive folder: the live feed shows it queued, read and checked, in about 20 seconds from upload |
+| Know what managers *said*, not only what they reported | **Manager letters**: the same set of questions for every letter, key-person and team changes quoted in the manager's words |
+| Fix a wrong value where you see it, and stop it happening again | **Flag it** on any value or statement; **Feedback** traces the cause, the correction is logged, and a repeatable cause proposes a rule |
 
-![The source page for one value: the quoted row highlighted and the printed figure outlined](docs/img/source-highlight.png)
+![Evidence for one value: the manager's sentence, the printed figure and every check it passed](docs/img/app/data-source.png)
 
-*Every value opens its source page with the quoted line highlighted and the printed figure outlined.*
+*Click any value for its evidence: the sentence it was read from, the figure as printed, and each check run in code.
+Here the sign came from the word "lost", and a check confirmed it.*
 
 ## Results, with their denominators
 
@@ -70,8 +83,16 @@ A model proposes; code and a person decide.
    roll forward; a passage written to steer an AI reader is never taken as data.
 3. **Escalate.** What fails goes to a stronger model with the whole document; its answer goes
    back through the same checks.
-4. **A person.** What is still unsettled waits on the **Review** page beside its highlighted
-   source. Every decision is logged and kept as a test case.
+4. **A person.** What is still unsettled waits on the **Review** page beside its source, with the
+   reason it was held. Every decision is logged and kept as a test case.
+5. **Feedback.** Anyone who sees a wrong value or statement flags it where they see it. It is held
+   at once, code gathers its line, checks, run and every value printed the same way, and a person
+   settles it through a logged action. The decision becomes an eval case; a cause that could repeat
+   proposes a rule for the reader or the checks, which changes nothing until a person approves it.
+
+![Review queue: each held value beside its quote and the check that held it](docs/img/app/review.png)
+
+![Feedback: a flagged value with the line it rests on, the code's first guess at the cause, and the settle form](docs/img/app/feedback.png)
 
 Arithmetic (compounding, Sharpe, drawdown, rankings, counts) is always code, never a model.
 
@@ -85,6 +106,8 @@ accepted wrong, and 366 of 386 deliberately wrong answers were stopped
 ([report](evals/results/20261208-094934-main-audit.md)). The questions live in one file,
 [`docintel/taxonomy.py`](docintel/taxonomy.py), so adding one is adding an entry and its labelled answers.
 
+![Manager letters: checked answers, key-person and team changes in the manager's own words](docs/img/app/managers.png)
+
 ![Every manager, the same profile: managers against traits, with the answers that raise an alert marked](docs/img/profile.png)
 
 ## What I would do next
@@ -93,8 +116,9 @@ accepted wrong, and 366 of 386 deliberately wrong answers were stopped
   require the share class in the quote when a page has several. Each fix gets its case in the error-injection eval.
 - **Real documents with an answer key**, at scale: regulatory filings and published factsheets
   cover thousands of managers; private letters come through the allocator's inbox and data room.
-- **Hosted**: Postgres instead of SQLite, documents read in parallel, a web OAuth flow, sign-in on
-  the API, and Drive push notifications instead of polling.
+- **Production hosting**: Postgres instead of SQLite, documents read in parallel, accounts with
+  each client seeing only their own data, and Drive push notifications instead of polling.
+- **The second reviewer drafts the rule** from a settled flag, so a person approves it instead of writing it.
 - **A master list of funds and share classes**, so identity does not rest on names.
 
 ## Read more
@@ -102,5 +126,6 @@ accepted wrong, and 366 of 386 deliberately wrong answers were stopped
 - [The long version](docs/DEEP_DIVE.md): every result run by run, the app page by page, the
   ontology, how search works, tracing and replay of every model call, and models as configuration.
 - [Who it is for and why](docs/PRODUCT.md): the user, the bet, what I chose not to build.
+- [The hosted demo](docs/HOSTING.md): logins, per-session keys, deploy steps.
 - [Eval reports](evals/results/): every run, dated, including the ones that found my own mistakes.
 - [`CLAUDE.md`](CLAUDE.md): the rules a coding agent must keep in this repository.
