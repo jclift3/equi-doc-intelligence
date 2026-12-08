@@ -6,6 +6,7 @@ to web/dist and served from here, so one process serves both.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import math
 import os
@@ -39,6 +40,9 @@ init_db()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if settings.hosted:  # nobody's Google sign-in is here yet: a watcher starts when a signed-in browser picks a folder
+        with session_scope() as s:
+            set_state(s, "drive_folder_id", None)
     sync()  # start watching the Drive folder
 
     def index():  # passages and vectors for search, off the request path
@@ -54,6 +58,11 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Fund Document Intelligence", lifespan=lifespan)
+if settings.hosted:  # sign-in, keys and Google sign-in per browser (api/hosted.py); its routes go first
+    from api import hosted
+
+    app.add_middleware(hosted.SessionMiddleware)
+    app.include_router(hosted.router)
 LABELS = {k: v.label for k, v in METRICS.items()}
 _sync = None
 _jobs: dict[str, dict] = {}
@@ -61,7 +70,7 @@ _jobs: dict[str, dict] = {}
 
 def sync():
     global _sync
-    if _sync is None and os.getenv("DOCINTEL_NO_SYNC") != "1":
+    if _sync is None and os.getenv("DOCINTEL_NO_SYNC") != "1" and not settings.hosted:
         from docintel.sync import BackgroundSync
 
         _sync = BackgroundSync()
@@ -145,6 +154,7 @@ def overview():
                  **(_sync.status() if _sync else {})},
         "runs": observe.summary(rs),
         "has_key": llm.has_key(),
+        "hosted": settings.hosted,
     })
 
 
@@ -296,7 +306,7 @@ def ask_stream(q: Question):
             events.put({"type": "error", "error": f"{type(e).__name__}: {e}"})
         events.put(None)
 
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()  # with this request's key
 
     def gen():
         while (e := events.get()) is not None:
@@ -615,7 +625,7 @@ def _job(name: str, fn) -> dict:
         except Exception as e:
             job.update(state="failed", detail=f"{type(e).__name__}: {e}")
 
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()  # with the caller's key
     return job
 
 
@@ -715,6 +725,11 @@ def connect():
         out["last_report"] = {"seen": r.seen, "ingested": r.ingested, "errors": r.errors, "recovered": r.recovered}
     out["watch"] = _sync.status() if _sync else None
     out["has_key"] = llm.has_key()
+    out["hosted"] = settings.hosted
+    if settings.hosted:
+        from docintel.connectors import gdrive
+
+        out["has_client_file"] = gdrive.web_client_config() is not None
     return clean(out)
 
 
@@ -777,15 +792,46 @@ def set_folder(f: Folder):
 
     with session_scope() as s:
         set_state(s, "drive_folder_id", gdrive.folder_id_from(f.folder) if f.folder else None)
+    if settings.hosted and f.folder:  # the watcher runs as this browser: its Google sign-in and its model key
+        _start_session_watcher()
     if sync():
         sync().trigger()  # the folder is listed straight away; new files show in the live feed as they are read
     return {"ok": True}
 
 
+def _stop_thread() -> None:
+    global _sync
+    if _sync is not None:
+        _sync.stop()
+        _sync = None
+
+
+def _stop_watcher() -> None:
+    """Stop watching and forget the folder (the browser that chose it signed out or disconnected Drive)."""
+    _stop_thread()
+    with session_scope() as s:
+        set_state(s, "drive_folder_id", None)
+
+
+def _start_session_watcher() -> None:
+    global _sync
+    from api import hosted
+    from docintel.sync import BackgroundSync
+
+    hosted.claim_watcher(_stop_thread, _stop_watcher)
+    _sync = BackgroundSync()  # created inside this request, so its thread carries this browser's credentials
+
+
 @app.post("/api/connect/disconnect")
-def disconnect():
+def disconnect(back: bool = False):
     from docintel.connectors import gdrive
 
+    if settings.hosted:
+        from api import hosted
+        from fastapi.responses import RedirectResponse
+
+        hosted.disconnect_drive()
+        return RedirectResponse("/account?msg=Drive+disconnected.", 303) if back else {"ok": True}
     gdrive.disconnect()
     return {"ok": True}
 
@@ -839,6 +885,8 @@ async def upload(files: list[UploadFile]):
     from docintel import activity
 
     payload = [(f.filename or "upload", await f.read(), f.content_type or "") for f in files]
+    if settings.hosted and any(len(d) > MAX_UPLOAD_BYTES for _, d, _ in payload):
+        raise HTTPException(413, f"Files up to {MAX_UPLOAD_BYTES // 2**20} MB each on the hosted demo")
     for name, _, _ in payload:  # in the feed at once, before the first one is read
         activity.note(activity.key("upload", name), name=name, source="Upload", stage="queued")
 
@@ -851,12 +899,14 @@ async def upload(files: list[UploadFile]):
                 pass  # recorded in the feed; the rest of the batch carries on
         return f"Read {n} of {len(payload)} files"
 
-    _uploads.put(run)
+    ctx = contextvars.copy_context()  # read with the key of the browser that uploaded
+    _uploads.put(lambda: ctx.run(run))
     _upload_worker()
     return {"ok": True, "queued": len(payload)}
 
 
 _uploads: "queue.Queue" = queue.Queue()
+MAX_UPLOAD_BYTES = 25 * 2**20
 _upload_thread: threading.Thread | None = None
 
 

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import contextvars
 import logging
 import threading
 import time
@@ -153,7 +154,10 @@ class BackgroundSync:
         self._force = True
         self._stop = threading.Event()
         self._wake = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True, name="drive-sync")
+        # The watcher works with the credentials and model key of whoever started it (on the hosted app, one
+        # signed-in browser); on a laptop the context is empty and the token file and .env are used.
+        self._thread = threading.Thread(target=contextvars.copy_context().run, args=(self._run,), daemon=True,
+                                        name="drive-sync")
         if start:
             self._thread.start()
 

@@ -55,6 +55,10 @@ class Settings:
     sync_interval_seconds: int = int(os.getenv("SYNC_INTERVAL_SECONDS", "300"))
     # Escalate to the stronger model when more than this share of values fail checks.
     escalation_failure_ratio: float = float(os.getenv("ESCALATION_FAILURE_RATIO", "0.0"))
+    # The hosted demo (DOCINTEL_HOSTED=1): sign-in required, each browser brings its own model key and Google
+    # sign-in, and nothing falls back to this machine's Drive token. See api/hosted.py and docs/HOSTING.md.
+    hosted: bool = os.getenv("DOCINTEL_HOSTED") == "1"
+    public_url: str = os.getenv("PUBLIC_URL", "").rstrip("/")
 
 
 settings = Settings()

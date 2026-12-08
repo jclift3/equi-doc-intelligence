@@ -13,9 +13,12 @@ same for every provider. Swappable for a fake in tests via ``set_client``.
 
 from __future__ import annotations
 
+import contextvars
+import hashlib
 import time
 import os
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol, TypeVar
 
@@ -55,7 +58,7 @@ def is_transient(e: Exception) -> bool:
         return True
     if isinstance(e, LLMError):
         return False
-    for client in _clients.values():
+    for client in [*_clients.values(), *list(_session_clients.values())[-1:]]:
         check = getattr(client, "is_transient", None)
         if check and check(e):
             return True
@@ -233,11 +236,16 @@ class LLMClient(Protocol):
 
 
 class AnthropicLLM:
-    def __init__(self) -> None:
+    def __init__(self, api_key: str | None = None) -> None:
         import anthropic  # imported here so the core does not depend on any one vendor's SDK
 
         self._sdk = anthropic
-        self._client = anthropic.Anthropic(max_retries=0, timeout=300)  # retries are ours, so they are logged
+        # retries are ours, so they are logged. api_key None means the environment variable.
+        self._client = anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=300)
+
+    def check(self) -> None:
+        """One cheap call that fails on a bad key: list a single model."""
+        self._client.models.list(limit=1)
 
     def is_transient(self, e: Exception) -> bool:
         a = self._sdk
@@ -293,19 +301,78 @@ def _stats(model: str, resp: Any, t0: float) -> CallStats:
 # Providers
 # --------------------------------------------------------------------------- #
 
-_PROVIDERS: dict[str, Callable[[], LLMClient]] = {"anthropic": AnthropicLLM}
+_PROVIDERS: dict[str, Callable[..., LLMClient]] = {"anthropic": AnthropicLLM}  # factory(api_key=None)
 _PREFIXES: dict[str, str] = {"claude-": "anthropic"}  # bare model names that imply a provider
 _KEY_ENV: dict[str, str] = {"anthropic": "ANTHROPIC_API_KEY"}  # the variable each adapter reads its key from
 _clients: dict[str, LLMClient] = {}
 _override: LLMClient | None = None
 
 
-def has_key(model: str = "") -> bool:
-    """Whether the provider that serves ``model`` (default: the extraction route) has a key configured."""
+# --------------------------------------------------------------------------- #
+# Keys a person brought with them (the hosted demo)
+# --------------------------------------------------------------------------- #
+# On the hosted app each signed-in browser can bring its own model key. The API puts it here for the length of one
+# request (and copies it into any background work that request starts); it is never written to disk, the database
+# or a trace. With no key here, the provider's environment variable is used, as on a laptop.
+
+_session_keys: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar("docintel_model_keys", default=None)
+_session_clients: "OrderedDict[tuple[str, str], LLMClient]" = OrderedDict()
+_session_lock = threading.Lock()
+MAX_SESSION_CLIENTS = 64
+
+
+def use_keys(keys: dict[str, str] | None) -> contextvars.Token:
+    """Model keys for the current request, by provider: ``{"anthropic": "..."}``. Returns a token for ``reset_keys``."""
+    return _session_keys.set({k: v for k, v in (keys or {}).items() if v} or None)
+
+
+def reset_keys(token: contextvars.Token) -> None:
+    _session_keys.reset(token)
+
+
+def session_key(provider: str) -> str | None:
+    return (_session_keys.get() or {}).get(provider)
+
+
+def key_source(model: str = "") -> str | None:
+    """Where the key for ``model``'s provider comes from: "session", "server" or None (no key)."""
     from .config import settings
 
-    env = _KEY_ENV.get(provider_of(model or settings.models.extract))
-    return bool(env and os.getenv(env))
+    name = provider_of(model or settings.models.extract)
+    if session_key(name):
+        return "session"
+    env = _KEY_ENV.get(name)
+    return "server" if env and os.getenv(env) else None
+
+
+def has_key(model: str = "") -> bool:
+    """Whether the provider that serves ``model`` (default: the extraction route) has a key: brought or configured."""
+    return key_source(model) is not None
+
+
+def check_key(provider: str, key: str) -> None:
+    """Raise if ``key`` does not work for ``provider``. One call that costs nothing (a model listing)."""
+    if provider not in _PROVIDERS:
+        raise LLMError(f"unknown provider '{provider}'")
+    client = _PROVIDERS[provider](api_key=key)
+    check = getattr(client, "check", None)
+    if check is None:
+        raise LLMError(f"provider '{provider}' cannot check a key")
+    check()
+
+
+def _session_client(name: str, key: str) -> LLMClient:
+    """One client per brought key, kept by a hash of the key (the key itself is not a dictionary key anywhere)."""
+    ident = (name, hashlib.sha256(key.encode()).hexdigest())
+    with _session_lock:
+        client = _session_clients.get(ident)
+        if client is None:
+            client = _session_clients[ident] = _PROVIDERS[name](api_key=key)
+            while len(_session_clients) > MAX_SESSION_CLIENTS:
+                _session_clients.popitem(last=False)
+        else:
+            _session_clients.move_to_end(ident)
+        return client
 
 
 def register_provider(name: str, factory: Callable[[], LLMClient], prefixes: tuple[str, ...] = (),
@@ -340,6 +407,13 @@ def get_client(model: str = "") -> LLMClient:
     name = provider_of(model)
     if name not in _PROVIDERS:
         raise LLMError(f"no provider '{name}' is registered for model '{model}' (known: {sorted(_PROVIDERS)})")
+    key = session_key(name)
+    if key:
+        return _session_client(name, key)
+    from .config import settings
+
+    if settings.hosted and not os.getenv(_KEY_ENV.get(name, ""), ""):
+        raise LLMError("No model key yet. Add your own under Account (bottom left); it is kept only for your session.")
     if name not in _clients:
         _clients[name] = _PROVIDERS[name]()
     return _clients[name]

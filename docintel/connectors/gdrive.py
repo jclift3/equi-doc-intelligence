@@ -11,7 +11,10 @@ have; a hosted deployment would swap the poll for them and keep everything else.
 
 from __future__ import annotations
 
+import contextvars
 import io
+import json
+import os
 import re
 from datetime import datetime
 
@@ -42,7 +45,81 @@ class DriveNotConnected(RuntimeError):
     pass
 
 
+# On the hosted app each signed-in browser connects its own Google account through the web sign-in below. The API puts
+# that browser's credentials here for one request (and copies them into the watcher it starts). Hosted, nothing falls
+# back to a token file on the server.
+_session_creds: contextvars.ContextVar[Credentials | None] = contextvars.ContextVar("docintel_drive_creds", default=None)
+
+
+def use_credentials(creds: Credentials | None) -> contextvars.Token:
+    return _session_creds.set(creds)
+
+
+def reset_credentials(token: contextvars.Token) -> None:
+    _session_creds.reset(token)
+
+
+def web_client_config() -> dict | None:
+    """The OAuth client for the hosted sign-in: a "Web application" client JSON, from GOOGLE_OAUTH_CLIENT_JSON (the
+    JSON itself, e.g. a Fly secret) or from the client file. None when neither holds a web client."""
+    raw = os.getenv("GOOGLE_OAUTH_CLIENT_JSON")
+    if not raw and settings.google_client_secrets.exists():
+        raw = settings.google_client_secrets.read_text()
+    try:
+        cfg = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return cfg if cfg and "web" in cfg else None
+
+
+def redirect_uri() -> str:
+    return f"{settings.public_url}/api/connect/oauth/callback"
+
+
+def web_sign_in_url() -> tuple[str, str, str | None]:
+    """Start the hosted sign-in: (url to send the browser to, state, PKCE verifier). State and verifier are kept by
+    the caller (in the browser's encrypted session) and handed back to ``web_finish``."""
+    from google_auth_oauthlib.flow import Flow
+
+    cfg = web_client_config()
+    if cfg is None:
+        raise FileNotFoundError("No Google web OAuth client is configured (GOOGLE_OAUTH_CLIENT_JSON).")
+    flow = Flow.from_client_config(cfg, SCOPES, redirect_uri=redirect_uri(), autogenerate_code_verifier=True)
+    url, state = flow.authorization_url(access_type="offline", prompt="consent")
+    return url, state, flow.code_verifier
+
+
+def web_finish(code: str, state: str, verifier: str | None) -> Credentials:
+    """Trade the code Google sent back for credentials."""
+    from google_auth_oauthlib.flow import Flow
+
+    flow = Flow.from_client_config(web_client_config(), SCOPES, redirect_uri=redirect_uri(), state=state,
+                                   code_verifier=verifier, autogenerate_code_verifier=False)
+    flow.fetch_token(code=code)
+    return flow.credentials
+
+
+def credentials_from(saved: dict) -> Credentials:
+    """Rebuild credentials from what the session keeps (tokens and expiry only; the client secret stays server-side)."""
+    web = (web_client_config() or {}).get("web", {})
+    expiry = saved.get("expiry")
+    return Credentials(token=saved.get("token"), refresh_token=saved.get("refresh_token"),
+                       token_uri=web.get("token_uri", "https://oauth2.googleapis.com/token"),
+                       client_id=web.get("client_id"), client_secret=web.get("client_secret"), scopes=SCOPES,
+                       expiry=datetime.fromisoformat(expiry).replace(tzinfo=None) if expiry else None)
+
+
+def to_saved(creds: Credentials) -> dict:
+    return {"token": creds.token, "refresh_token": creds.refresh_token,
+            "expiry": creds.expiry.isoformat() if creds.expiry else None}
+
+
 def load_credentials() -> Credentials | None:
+    creds = _session_creds.get()
+    if creds is not None or settings.hosted:
+        if creds is not None and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+        return creds if creds is not None and creds.valid else None
     path = settings.google_token_path
     if not path.exists():
         return None
