@@ -5,14 +5,14 @@ import { api, cls, useApi } from "./lib";
 
 export function Page({ title, kicker, sub, actions, children }: { title: string; kicker?: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-[1280px] px-10 pb-20 pt-9 rise">
-      <div className="mb-7 flex items-end justify-between gap-6">
-        <div>
-          {kicker && <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-gold">{kicker}</div>}
-          <h1 className="text-[44px] font-light leading-[1.1]">{title}</h1>
-          {sub && <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-muted">{sub}</p>}
+    <div className="mx-auto max-w-[1320px] px-10 pb-20 pt-8 rise">
+      <div className="mb-7 flex items-end justify-between gap-6 border-b border-line pb-6">
+        <div className="min-w-0">
+          {kicker && !["Portfolio", "Operations", "Engineering"].includes(kicker) && <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-0.5 text-[11.5px] font-medium text-muted"><span className="h-1.5 w-1.5 rounded-full bg-ink-2" />{kicker}</div>}
+          <h1 className="text-[36px] font-normal leading-[1.1]">{title}</h1>
+          {sub && <p className="mt-2 max-w-[760px] text-[13.5px] leading-relaxed text-muted">{sub}</p>}
         </div>
-        {actions}
+        {actions && <div className="shrink-0">{actions}</div>}
       </div>
       {children}
     </div>
@@ -21,10 +21,10 @@ export function Page({ title, kicker, sub, actions, children }: { title: string;
 
 export function Card({ title, right, children, className, pad = true }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={cls("rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(40,77,60,0.04)]", className)}>
+    <section className={cls("surface overflow-hidden", className)}>
       {(title || right) && (
-        <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
-          <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">{title}</h3>
+        <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
+          <h3 className="text-[13.5px] font-semibold tracking-[-0.005em] text-ink">{title}</h3>
           <div className="text-[12px] text-muted">{right}</div>
         </header>
       )}
@@ -35,36 +35,43 @@ export function Card({ title, right, children, className, pad = true }: { title?
 
 export function Stat({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: "up" | "down" | "warn" }) {
   return (
-    <div className="rounded-2xl border border-line bg-card px-5 py-4">
-      <div className="text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted">{label}</div>
-      <div className="num mt-1.5 font-display text-[34px] font-light leading-none">{value}</div>
-      {note && <div className={cls("mt-2 text-[12px]", tone === "down" ? "text-down" : tone === "up" ? "text-up" : tone === "warn" ? "text-warn" : "text-muted")}>{note}</div>}
+    <div className="min-w-0 bg-card px-5 py-4">
+      <div className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
+        {tone && <span className={cls("h-1.5 w-1.5 rounded-full", tone === "down" ? "bg-down" : tone === "up" ? "bg-up" : "bg-warn")} />}{label}
+      </div>
+      <div className="num mt-2 text-[28px] font-semibold leading-none tracking-[-0.025em] text-ink">{value}</div>
+      {note && <div className={cls("mt-2 truncate text-[12px]", tone === "down" ? "text-down" : tone === "up" ? "text-up" : tone === "warn" ? "text-warn" : "text-faint")}>{note}</div>}
     </div>
   );
 }
 
+/** A row of figures in one panel, divided by hairlines. */
+export function Stats({ children, cols = 6 }: { children: ReactNode; cols?: number }) {
+  return <div className="surface grid overflow-hidden hairline-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{children}</div>;
+}
+
 const TONES: Record<string, string> = {
-  ok: "bg-up-soft text-up", up: "bg-up-soft text-up", error: "bg-down-soft text-down", failed: "bg-down-soft text-down",
-  high: "bg-down-soft text-down", warn: "bg-warn-soft text-warn", medium: "bg-warn-soft text-warn", recovered: "bg-warn-soft text-warn",
-  retry: "bg-warn-soft text-warn", llm: "bg-llm-soft text-llm", gold: "bg-gold-soft text-gold", info: "bg-[#eeece6] text-muted", low: "bg-[#eeece6] text-muted",
+  ok: "bg-up-soft text-up ring-up/15", up: "bg-up-soft text-up ring-up/15", error: "bg-down-soft text-down ring-down/15", failed: "bg-down-soft text-down ring-down/15",
+  high: "bg-down-soft text-down ring-down/15", warn: "bg-warn-soft text-warn ring-warn/15", medium: "bg-warn-soft text-warn ring-warn/15", recovered: "bg-warn-soft text-warn ring-warn/15",
+  retry: "bg-warn-soft text-warn ring-warn/15", llm: "bg-llm-soft text-llm ring-llm/15", gold: "bg-gold-soft text-gold ring-gold/15", info: "bg-[#f0f2ee] text-muted ring-black/5", low: "bg-[#f0f2ee] text-muted ring-black/5",
 };
 export function Badge({ tone = "info", children }: { tone?: string; children: ReactNode }) {
-  return <span className={cls("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold", TONES[tone] ?? TONES.info)}>{children}</span>;
+  return <span className={cls("inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset", TONES[tone] ?? TONES.info)}>{children}</span>;
 }
 
 /** A real, publicly available document (or a fund read from one), as opposed to the synthetic demo. */
 export function PublicTag({ title }: { title?: string }) {
-  return <span title={title ?? "From a real, publicly available document"} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-forest px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-lime">Real public</span>;
+  return <span title={title ?? "From a real, publicly available document"} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-forest px-1.5 py-0.5 text-[10.5px] font-semibold tracking-[0.02em] text-lime">Real public</span>;
 }
 
 export const statusTone = (s: string) =>
   s === "processed" || s === "accepted" ? "ok" : s === "needs_review" ? "warn" : s === "failed" || s === "rejected" ? "error" : "info";
 
 export function Button({ children, onClick, kind = "ghost", disabled, small }: { children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost" | "danger"; disabled?: boolean; small?: boolean }) {
-  const k = kind === "primary" ? "bg-lime text-forest hover:brightness-95 border-lime uppercase tracking-wide font-semibold" : kind === "danger" ? "border-line text-down hover:bg-down-soft" : "border-line bg-card text-ink hover:bg-[#f1eee6]";
+  const k = kind === "primary" ? "border-forest bg-forest text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12)] hover:bg-ink" : kind === "danger" ? "border-line bg-card text-down hover:bg-down-soft" : "border-line bg-card text-ink shadow-[0_1px_1px_rgba(13,58,43,.04)] hover:bg-[#f3f5f1]";
   return (
     <button disabled={disabled} onClick={onClick}
-      className={cls("inline-flex items-center gap-1.5 rounded-lg border font-medium transition disabled:opacity-40", small ? "px-2.5 py-1 text-[12px]" : "px-3.5 py-2 text-[13px]", k)}>
+      className={cls("inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:opacity-40", small ? "px-2.5 py-1 text-[12px]" : "px-3.5 py-2 text-[13px]", k)}>
       {children}
     </button>
   );
@@ -75,16 +82,16 @@ export function Table({ head, children, dense }: { head: ReactNode[]; children: 
     <div className="overflow-x-auto">
       <table className={cls("w-full border-collapse text-left", dense ? "text-[12.5px]" : "text-[13px]")}>
         <thead>
-          <tr>{head.map((h, i) => <th key={i} className="whitespace-nowrap border-b border-line px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-muted">{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={i} className="whitespace-nowrap border-b border-line bg-[#fafbf9] px-4 py-2 text-[11.5px] font-medium text-muted">{h}</th>)}</tr>
         </thead>
-        <tbody className="[&_td]:border-b [&_td]:border-line/70 [&_td]:px-4 [&_td]:py-2.5 [&_tr:last-child_td]:border-0">{children}</tbody>
+        <tbody className="[&_td]:border-b [&_td]:border-line/70 [&_td]:px-4 [&_td]:py-2.5 [&_tr]:transition-colors [&_tr:hover]:bg-[#f9faf8] [&_tr:last-child_td]:border-0">{children}</tbody>
       </table>
     </div>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center text-[13px] text-muted">{children}</div>;
+  return <div className="rounded-[14px] border border-dashed border-[#d5d9d2] bg-card/50 px-6 py-12 text-center text-[13px] text-muted">{children}</div>;
 }
 
 export function Loading({ error }: { error?: string | null }) {
@@ -96,10 +103,10 @@ export function Spark({ values, span }: { values: number[]; span: number }) {
   const w = 7, gap = 2, h = 26, mid = h / 2;
   return (
     <svg width={values.length * (w + gap)} height={h} aria-hidden>
-      <line x1={0} x2={values.length * (w + gap)} y1={mid} y2={mid} stroke="#e4e0d5" />
+      <line x1={0} x2={values.length * (w + gap)} y1={mid} y2={mid} stroke="#e5e7e1" />
       {values.map((v, i) => {
         const len = Math.max(1, (Math.abs(v) / span) * (mid - 1));
-        return <rect key={i} x={i * (w + gap)} y={v >= 0 ? mid - len : mid} width={w} height={len} rx={1.5} fill={v >= 0 ? "#2f7d5b" : "#b93a32"} opacity={v === 0 ? 0.25 : 0.9} />;
+        return <rect key={i} x={i * (w + gap)} y={v >= 0 ? mid - len : mid} width={w} height={len} rx={1.5} fill={v >= 0 ? "#157347" : "#c03a2b"} opacity={v === 0 ? 0.25 : 0.9} />;
       })}
     </svg>
   );
@@ -117,17 +124,17 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
   // Rendered into <body>: inside a page, an animated ancestor would become the panel's containing block and the
   // panel would scroll away with the page (blank white panel after scrolling).
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end bg-ink/25" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-forest/20 backdrop-blur-[1px]" onClick={onClose}>
       <aside className="slide h-full w-[560px] overflow-y-auto border-l border-line bg-card shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-card px-6 py-4">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold">Evidence · F{id}</div>
+          <div className="text-[12px] font-semibold text-ink">Evidence <span className="font-mono text-faint">F{id}</span></div>
           <button onClick={onClose} className="rounded-md p-1 text-muted hover:bg-paper"><X size={18} /></button>
         </div>
         {!f ? <Loading /> : (
           <div className="space-y-5 p-6">
             <div>
               <div className="text-[13px] text-muted">{f.fund}{f.share_class ? ` · ${f.share_class}` : ""} · {f.metric_label} · {f.period}</div>
-              <div className="num mt-1 font-display text-[40px] font-light leading-none">{f.display}</div>
+              <div className="num mt-1.5 text-[36px] font-semibold leading-none tracking-[-0.03em] text-ink">{f.display}</div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 <Badge tone={statusTone(f.status)}>{f.status.replace("_", " ")}</Badge>
                 {f.estimate && <Badge tone="warn">estimate</Badge>}
@@ -136,17 +143,17 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
               </div>
             </div>
             <div>
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Verbatim quote · {f.document}, {f.document.endsWith(".csv") ? "row" : "page"} {f.page}</div>
+              <div className="mb-1.5 text-[12px] font-medium text-muted">Verbatim quote · {f.document}, {f.document.endsWith(".csv") ? "row" : "page"} {f.page}</div>
               <blockquote className="rounded-xl border-l-[3px] border-tan bg-paper px-4 py-3 font-mono text-[12.5px] leading-relaxed">{f.quote}</blockquote>
             </div>
             {f.has_page_image && (
               <div>
-                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">On the page</div>
+                <div className="mb-1.5 text-[12px] font-medium text-muted">On the page</div>
                 <img src={`/api/facts/${id}/page.png`} className="w-full rounded-xl border border-line" alt="Source page with the quote highlighted" />
               </div>
             )}
             <div>
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Checks run in code</div>
+              <div className="mb-1.5 text-[12px] font-medium text-muted">Checks run in code</div>
               <div className="divide-y divide-line/70 rounded-xl border border-line">
                 {f.checks.length === 0 && <div className="px-4 py-3 text-[12.5px] text-muted">No checks recorded.</div>}
                 {f.checks.map((c: any) => (

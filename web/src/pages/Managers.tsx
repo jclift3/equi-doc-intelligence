@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { cls, post, useApi } from "../lib";
-import { Badge, Button, Card, Empty, Loading, Page, Stat } from "../ui";
+import { Badge, Button, Card, Empty, Loading, Page, Stat, Stats } from "../ui";
+import { AlertTriangle, Quote } from "lucide-react";
 
 const say = (a: string) => a.replace(/_/g, " ");
 const short = (fund: string) => fund.replace(/\s+(Fund|Partners|LP|L\.P\.|Ltd)\.?$/i, "");
@@ -16,6 +17,9 @@ export default function Managers() {
   const funds: any[] = d.funds;
   const alertOn = (q: any, a: string) => q.alert_on.includes(a);
   const matter = d.themes.filter((t: any) => d.questions.find((q: any) => q.key === t.key)?.alert_on.includes(t.answer));
+  const people = funds.flatMap((f) => ["key_person_event", "team_change"].flatMap((k) =>
+    (f.answers[k] ?? []).filter((x: any) => x.answer === "yes").slice(0, 1).map((x: any) => ({ ...x, fund: f.fund, key: k, label: d.questions.find((q: any) => q.key === k)?.label ?? k }))))
+    .filter((x: any, i: number, all: any[]) => all.findIndex((y) => y.quote === x.quote) === i).slice(0, 6);
   const quoteOf = (id: number) => funds.flatMap((f) => Object.values(f.answers).flat() as any[]).find((x) => x.id === id);
 
   const decide = async (id: number, action: string) => { await post(`/signals/${id}`, { action }); reload(); };
@@ -33,11 +37,30 @@ export default function Managers() {
         <Empty>No letters have been read yet. Load the sample documents from Connect, or drop a manager letter into the Drive folder.</Empty>
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-3 gap-4">
+          <Stats cols={3}>
             <Stat label="Checked answers" value={d.counts.accepted} note={`from ${d.counts.documents_read} documents`} />
             <Stat label="Settled on second review" value={d.counts.second_review} note="held by a check, then resolved with the whole document" />
             <Stat label="Waiting for a person" value={d.counts.held} note={d.counts.held ? "an answer the checks doubted" : "nothing held"} tone={d.counts.held ? "warn" : undefined} />
-          </div>
+          </Stats>
+
+          {people.length > 0 && (
+            <section className="overflow-hidden rounded-[14px] border border-down/20 bg-gradient-to-r from-down-soft to-card">
+              <div className="flex items-center gap-2 px-5 py-3">
+                <AlertTriangle size={15} className="text-down" />
+                <h3 className="text-[13.5px] font-semibold text-down">Key-person and team changes</h3>
+                <span className="text-[12px] text-muted">· from each manager's latest letter, in their words</span>
+              </div>
+              <div className="grid grid-cols-2 bg-card/80 [&>*]:border-t [&>*]:border-down/10 [&>*:nth-child(odd)]:border-r">
+                {people.map((x: any) => (
+                  <button key={x.id} onClick={() => setPick({ fund: x.fund, label: x.label, question: d.questions.find((q: any) => q.key === x.key)?.question ?? x.label, items: [x] })} className="px-5 py-3.5 text-left transition hover:bg-card">
+                    <div className="flex items-center gap-2 text-[12.5px]"><span className="font-semibold text-ink">{short(x.fund)}</span><span className="text-muted">· {x.label}</span></div>
+                    <div className="mt-1.5 line-clamp-2 border-l-2 border-down/30 pl-2.5 text-[12.5px] italic leading-relaxed text-body">“{x.quote}”</div>
+                    <div className="mt-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] text-ink-2"><Quote size={10} /> {x.document}{x.page ? ` · p. ${x.page}` : ""}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           {readout && (
             <Card title="Readout" right="Written only from the checked answers below. A sentence that cites none is dropped.">
@@ -62,7 +85,7 @@ export default function Managers() {
               <div className="grid grid-cols-2 gap-x-10 gap-y-3">
                 {matter.map((t: any) => (
                   <div key={t.key + t.answer} className="flex items-baseline gap-3">
-                    <span className="num w-7 shrink-0 text-right font-display text-[26px] font-light leading-none">{t.funds.length}</span>
+                    <span className="num w-7 shrink-0 text-right text-[22px] font-semibold tracking-[-0.02em] leading-none text-ink">{t.funds.length}</span>
                     <div>
                       <div className="text-[13.5px] font-semibold">{t.label}{t.answer !== "yes" ? `: ${say(t.answer)}` : ""}</div>
                       <div className="text-[12.5px] text-muted">{t.funds.map(short).join(", ")}</div>
@@ -89,7 +112,7 @@ export default function Managers() {
                 <tbody>
                   {Object.entries(d.groups as Record<string, string>).map(([g, glabel]) => (
                     <Fragment key={g}>
-                      <tr><td colSpan={funds.length + 1} className="bg-paper/60 px-5 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">{glabel}</td></tr>
+                      <tr><td colSpan={funds.length + 1} className="bg-[#fafbf9] px-5 py-1.5 text-[12px] font-medium text-muted">{glabel}</td></tr>
                       {d.questions.filter((q: any) => q.group === g).map((q: any) => (
                         <tr key={q.key} className="border-b border-line/60 last:border-0">
                           <td className="px-5 py-2.5 font-medium" title={q.question}>{q.label}</td>
@@ -103,7 +126,7 @@ export default function Managers() {
                                     className={cls("flex flex-wrap gap-1 rounded-md p-0.5 text-left transition hover:bg-paper", on && "bg-paper ring-1 ring-tan")}>
                                     {items.map((x) => (
                                       <span key={x.id} className={cls("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                                        alertOn(q, x.answer) ? "bg-down-soft text-down" : x.answer === "no" || x.answer === "unchanged" ? "bg-[#eeece6] text-muted" : "bg-up-soft text-up")}>{say(x.answer)}{x.passages?.length > 1 ? <span className="ml-1 font-normal opacity-70">×{x.passages.length}</span> : null}</span>
+                                        alertOn(q, x.answer) ? "bg-down-soft text-down" : x.answer === "no" || x.answer === "unchanged" ? "bg-[#f0f2ee] text-muted" : "bg-up-soft text-up")}>{say(x.answer)}{x.passages?.length > 1 ? <span className="ml-1 font-normal opacity-70">×{x.passages.length}</span> : null}</span>
                                     ))}
                                   </button>
                                 )}

@@ -37,7 +37,7 @@ function Detail({ id, onChange }: { id: number; onChange: () => void }) {
         <Button onClick={rerun} disabled={busy}><RotateCw size={14} className={busy ? "animate-spin" : ""} /> Re-run extraction</Button>
       </div>
       <div>
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Model calls</div>
+        <div className="mb-1.5 text-[12px] font-medium text-muted">Model calls</div>
         <div className="rounded-xl border border-line">
           <Table dense head={["Step", "Model", "Prompt", "Tokens in / out", "Cost", "Latency", ""]}>
             {d.calls.map((c: any, i: number) => (
@@ -49,7 +49,7 @@ function Detail({ id, onChange }: { id: number; onChange: () => void }) {
         </div>
       </div>
       <div>
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{d.values.length} extracted values</div>
+        <div className="mb-1.5 text-[12px] font-medium text-muted">{d.values.length} extracted values</div>
         <div className="max-h-80 overflow-y-auto rounded-xl border border-line">
           <Table dense head={["Fund", "Metric", "Period", "Value", "Printed", "Status", "Page"]}>
             {d.values.map((v: any) => (
@@ -108,13 +108,13 @@ export default function Documents() {
             </div>
             <div className="max-h-[700px] divide-y divide-line/70 overflow-y-auto">
               {hits ? hits.map((h) => (
-                <button key={h.document_id} onClick={() => setSel(h.document_id)} className={cls("block w-full px-5 py-3 text-left", h.document_id === active ? "bg-lime/50" : "hover:bg-paper/70")}>
+                <button key={h.document_id} onClick={() => setSel(h.document_id)} className={cls("block w-full px-5 py-3 text-left", h.document_id === active ? "bg-[#edf4ef] shadow-[inset_3px_0_0_#155e45]" : "hover:bg-[#f8f9f7]")}>
                   <div className="flex items-baseline gap-2"><span className="truncate text-[13px] font-medium">{h.document}</span>{byId.get(h.document_id)?.public && <PublicTag />}{h.page && <span className="shrink-0 text-[11px] text-faint">p. {h.page}</span>}<MatchTag by={h.matched_by} /></div>
                   <div className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-muted" dangerouslySetInnerHTML={{ __html: snippetHtml(h.snippet) }} />
                   {byId.get(h.document_id) && <div className="mt-1 text-[11px] text-faint">{byId.get(h.document_id).values} values</div>}
                 </button>
               )) : shown.map((x) => (
-                <button key={x.id} onClick={() => setSel(x.id)} className={cls("block w-full px-5 py-3 text-left", x.id === active ? "bg-lime/50" : "hover:bg-paper/70")}>
+                <button key={x.id} onClick={() => setSel(x.id)} className={cls("block w-full px-5 py-3 text-left", x.id === active ? "bg-[#edf4ef] shadow-[inset_3px_0_0_#155e45]" : "hover:bg-[#f8f9f7]")}>
                   <div className="flex items-center gap-2"><span className="truncate text-[13px] font-medium">{x.public?.fund ?? x.name}</span>{x.public && <PublicTag title={x.public.url} />}</div>
                   {x.public && <div className="mt-0.5 truncate text-[11.5px] text-faint">{x.public.kind} · {x.name}</div>}
                   <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted">

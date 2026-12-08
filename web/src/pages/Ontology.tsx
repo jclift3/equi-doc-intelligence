@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cls, post, useApi } from "../lib";
-import { Badge, Button, Card, Empty, Loading, Page, Stat, Table } from "../ui";
+import { Badge, Button, Card, Empty, Loading, Page, Stat, Stats, Table } from "../ui";
 
 type Ref = { type: string; id: number; title: string };
 
@@ -23,7 +23,7 @@ function ObjectView({ at, go }: { at: Ref; go: (r: Ref) => void }) {
       </div>
       {Object.entries(o.links as Record<string, Ref[]>).filter(([, v]) => v.length).map(([name, refs]) => (
         <div key={name} className="mt-4">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{name} · {refs.length}</div>
+          <div className="mb-1.5 text-[12px] font-medium text-muted">{name} · {refs.length}</div>
           <div className="flex flex-wrap gap-1.5">
             {refs.slice(0, 40).map((r) => (
               <button key={r.type + r.id} onClick={() => go(r)}
@@ -35,13 +35,13 @@ function ObjectView({ at, go }: { at: Ref; go: (r: Ref) => void }) {
       ))}
       {o.actions.length > 0 && (
         <div className="mt-4 flex items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Actions</span>
+          <span className="text-[12px] font-medium text-muted">Actions</span>
           {o.actions.map((a: string) => <Button key={a} small kind={a.startsWith("reject") ? "ghost" : "primary"} onClick={() => act(a)}>{a.replace(/_/g, " ")}</Button>)}
         </div>
       )}
       {o.history.length > 0 && (
         <div className="mt-4 text-[12.5px] text-muted">
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em]">Action log</div>
+          <div className="mb-1 text-[12px] font-medium text-muted">Action log</div>
           {o.history.map((h: any, i: number) => (
             <div key={i}>{h.at?.slice(0, 16).replace("T", " ")} · {h.actor} · <b className="text-ink">{h.action.replace(/_/g, " ")}</b> · {show(h.before)} → {show(h.after)}</div>
           ))}
@@ -62,13 +62,13 @@ export default function Ontology() {
   return (
     <Page kicker="Portfolio" title="Ontology"
       sub="What exists, how it links, and what a person may do to it. Every value, statement and mention of a person carries the line it rests on, and every action is logged with who, when, before and after.">
-      <div className="grid grid-cols-5 gap-3">
+      <Stats cols={5}>
         <Stat label="Object types" value={sch.objects.length} />
         <Stat label="Link types" value={sch.links.length} />
         <Stat label="Traits" value={sch.traits.length} note="The questions a statement answers" />
         <Stat label="Actions" value={sch.actions.length} note="The only way a person changes an object" />
         <Stat label="Functions" value={sch.functions.length} note="Computed in code" />
-      </div>
+      </Stats>
 
       <Card title="Which funds depend on a named person, and has anything happened to them?" className="mt-5" pad={false}>
         {!people?.length ? <div className="p-5"><Empty>No named people read yet. Load the demo letters, or reprocess a letter, to fill this.</Empty></div> : (
