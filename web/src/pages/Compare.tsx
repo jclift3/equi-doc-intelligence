@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { cls, useApi } from "../lib";
 import { Badge, Card, Empty, Loading, Page, Table } from "../ui";
@@ -96,8 +96,8 @@ export default function Compare() {
       <Card className="mt-5" title="Terms" right="As each fund's documents state them. A blank is a term no document states, not a zero. Click a row for the quotes." pad={false}>
         <Table dense head={["Fund", ...TERMS.map((t) => t[1]), "Max wait"]}>
           {d.terms.map((e: any, i: number) => (
-            <>
-              <tr key={i} onClick={() => setTerm(term === i ? null : i)} className="cursor-pointer hover:bg-paper/70">
+            <Fragment key={i}>
+              <tr onClick={() => setTerm(term === i ? null : i)} className="cursor-pointer hover:bg-paper/70">
                 <td className="whitespace-nowrap font-medium">{e.fund}{e.share_class ? ` (${e.share_class})` : ""}</td>
                 {TERMS.map(([m]) => { const t = e.terms[m]; return <td key={m} className="num whitespace-nowrap">{t ? `${m === "min_investment" && t.currency ? t.currency + " " : ""}${t.display}` : ""}</td>; })}
                 <td className="num">{e.liquidity?.max_days_from_request_to_dealing_date != null ? `${e.liquidity.max_days_from_request_to_dealing_date} d` : ""}</td>
@@ -111,7 +111,7 @@ export default function Compare() {
                     ))}
                   </div></td></tr>
               )}
-            </>
+            </Fragment>
           ))}
         </Table>
       </Card>
