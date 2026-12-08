@@ -417,20 +417,24 @@ def score_qa(gt: dict) -> dict:
     rows = []
     for g in gold_questions(gt):
         t0 = time.perf_counter()
+        errored = False
         try:
             a = ask(g["q"])
             text, cost, cites, trace = a.text, a.cost_usd, len(a.fact_ids), a.trace
             unverified, corrected = a.unverified, a.corrected
         except Exception as e:  # report, don't crash the run
             text, cost, cites, trace = f"ERROR {e}", 0.0, 0, []
-            unverified, corrected = [], False
+            unverified, corrected, errored = [], False, True
         returned = {i for t in trace for i in t.get("fact_ids", [])}
         bad_cites = sorted(cited_ids(text) - returned)
-        rows.append({"question": g["q"], "tier": g.get("tier"), "correct": grade(g, text), "cited_facts": cites, "uncited_ids": bad_cites[:20],
+        rows.append({"question": g["q"], "tier": g.get("tier"), "correct": not errored and grade(g, text), "errored": errored, "cited_facts": cites, "uncited_ids": bad_cites[:20],
                      "unverified_numbers": unverified, "corrected": corrected,
                      "cost_usd": round(cost, 4), "latency_s": round(time.perf_counter() - t0, 1), "answer": text})
     n = sum(r["correct"] for r in rows)
+    # An answer that never came back is wrong, whatever its error text happens to contain ("credit" once
+    # matched an expected word and an outage scored as a right answer).
     return {"summary": {"questions": len(rows), "correct": n, "accuracy": round(n / len(rows), 4),
+                        "errored": sum(r["errored"] for r in rows),
                         "answers_citing_ids_no_tool_returned": sum(bool(r["uncited_ids"]) for r in rows),
                         "answers_with_unverified_numbers": sum(bool(r["unverified_numbers"]) for r in rows),
                         "answers_corrected_by_verifier": sum(bool(r["corrected"]) for r in rows),
@@ -701,7 +705,9 @@ def to_markdown(run: dict) -> str:
         lines += ["", "## Question answering", "", f"Accuracy: {q['correct']}/{q['questions']} ({q['accuracy']:.0%}), cost ${q['cost_usd']}. "
                   f"Answers citing an id no tool returned: {q.get('answers_citing_ids_no_tool_returned', 'n/a')}. "
                   f"Answers left with a number no tool returned: {q.get('answers_with_unverified_numbers', 'n/a')} "
-                  f"(first drafts corrected by the answer check: {q.get('answers_corrected_by_verifier', 'n/a')})", "",
+                  f"(first drafts corrected by the answer check: {q.get('answers_corrected_by_verifier', 'n/a')})"
+                  + (f". **{q['errored']} questions got no answer (the model call failed); this run does not measure Ask.**"
+                     if q.get("errored") else ""), "",
                   "| question | correct | cited facts | answer |", "|---|---|---|---|"]
         for r in run["qa"]["rows"]:
             ans = r["answer"].replace("\n", " ")[:300]
