@@ -145,7 +145,7 @@ export function DropAnywhere() {
   }, []);
   if (!over) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-forest/70 backdrop-blur-[2px]">
+    <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-forest/70 backdrop-blur-[2px]">
       <div className="rounded-3xl border-2 border-dashed border-lime px-16 py-12 text-center text-white">
         <FileUp size={36} className="mx-auto text-lime" />
         <div className="mt-4 font-display text-[30px] font-light !text-white">Drop to read these documents</div>

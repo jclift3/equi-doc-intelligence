@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { api, cls, useApi } from "./lib";
 
@@ -113,8 +114,10 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
     return () => window.removeEventListener("keydown", h);
   }, [onClose]);
   if (!id) return null;
-  return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-ink/25" onClick={onClose}>
+  // Rendered into <body>: inside a page, an animated ancestor would become the panel's containing block and the
+  // panel would scroll away with the page (blank white panel after scrolling).
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex justify-end bg-ink/25" onClick={onClose}>
       <aside className="slide h-full w-[560px] overflow-y-auto border-l border-line bg-card shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-card px-6 py-4">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold">Evidence · F{id}</div>
@@ -157,7 +160,8 @@ export function Evidence({ id, onClose }: { id: number | null; onClose: () => vo
           </div>
         )}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
