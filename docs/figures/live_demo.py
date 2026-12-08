@@ -38,13 +38,13 @@ def main() -> None:
     drive = Path(args.drive)
     if drive.exists():
         shutil.rmtree(drive)
-    (drive / "Equi test - fund docs").mkdir(parents=True)
-    for name in ("Board materials 2026", "Tax documents", "Fund docs - archive 2025", "Equi DD - Halcyon"):
+    (drive / "Fund docs - managers").mkdir(parents=True)
+    for name in ("Board materials 2026", "Tax documents", "Fund docs - archive 2025", "DD - Halcyon"):
         (drive / name).mkdir()
     for n in ("Northbrook_GM_Factsheet_Sep2026.pdf", "Northbrook_GM_Factsheet_Oct2026.pdf", "Meridian_Letter_August_2026.pdf",
               "Meridian_Letter_September_2026.pdf", "Juniper_HCO_Factsheet_Oct2026.pdf", "office_holiday_party.pdf"):
-        shutil.copy(CORPUS / n, drive / "Equi test - fund docs" / n)
-    (drive / "Equi test - fund docs" / "allocation model.xlsx").write_bytes(b"not read")
+        shutil.copy(CORPUS / n, drive / "Fund docs - managers" / n)
+    (drive / "Fund docs - managers" / "allocation model.xlsx").write_bytes(b"not read")
 
     from docintel import llm
     from docintel.connectors import gdrive
