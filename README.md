@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml)
 
-Equi take-home, Option A. Connect a Google Drive folder of messy fund documents (factsheets,
+Connect a Google Drive folder of messy fund documents (factsheets,
 statements, letters, scans, forwarded emails, spreadsheets) and get **one table of every fund's
 numbers**, filterable by fund and date, that you can **ask questions of in plain English**. New
 files dropped into the folder are read within seconds. Every value opens the page and line it came
@@ -27,15 +27,15 @@ make eval                                         # numbers, questions and alert
 python -m evals.signals_eval --gate               # what managers wrote, against hand labels, live, about $2
 ```
 
-## The brief, and where to see it
+## What it does, and where to see it
 
-| Equi asked for | Where to see it in 30 seconds |
+| What you need | Where to see it in 30 seconds |
 |---|---|
-| Connect Google Drive with OAuth and watch a folder | **Connect**: sign in (read-only scope), search for the folder, preview what it holds |
-| 20 messy PDFs, HTML emails and CSVs from different managers, no parser per document | **Documents**: 23 test documents in different layouts, including two scans, an email and three CSVs |
-| A table of all extracted performance data, filtered by fund or date | **Data**: every value in one unit and sign convention; filters by fund, month and text; click a value to see its source page |
-| Ask "Which fund had the best January return?" | **Ask**: the model picks query tools, code does the ranking, every number in the answer is checked against the tools' output |
-| A new factsheet lands in the folder and is processed automatically | Drop a file into the Drive folder: the live feed shows it queued, read and checked, in about 20 seconds from upload |
+| Connect a Google Drive folder and keep watching it | **Connect**: sign in (read-only scope), search for the folder, preview what it holds |
+| Read messy PDFs, HTML emails and CSVs from many managers, with no parser per document | **Documents**: 23 test documents in different layouts, including two scans, an email and three CSVs |
+| One table of all performance data, filtered by fund or date | **Data**: every value in one unit and sign convention; filters by fund, month and text; click a value to see its source page |
+| Ask questions such as "Which fund had the best January return?" | **Ask**: the model picks query tools, code does the ranking, every number in the answer is checked against the tools' output |
+| Read a new factsheet as soon as it lands in the folder | Drop a file into the Drive folder: the live feed shows it queued, read and checked, in about 20 seconds from upload |
 
 ![The source page for one value: the quoted row highlighted and the printed figure outlined](docs/img/source-highlight.png)
 
@@ -100,8 +100,7 @@ accepted wrong, and 366 of 386 deliberately wrong answers were stopped
 ## Read more
 
 - [The long version](docs/DEEP_DIVE.md): every result run by run, the app page by page, the
-  ontology, how search works, tracing and replay of every model call, models as configuration,
-  and how this maps to how Equi builds.
+  ontology, how search works, tracing and replay of every model call, and models as configuration.
 - [Who it is for and why](docs/PRODUCT.md): the user, the bet, what I chose not to build.
 - [Eval reports](evals/results/): every run, dated, including the ones that found my own mistakes.
 - [`CLAUDE.md`](CLAUDE.md): the rules a coding agent must keep in this repository.

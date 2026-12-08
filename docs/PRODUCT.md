@@ -4,7 +4,7 @@
 
 ## The short version
 
-Document Intelligence is a fund database that fills itself from the documents managers already send, and shows the sentence behind every number. It is built for an allocator: anyone who holds several managers and receives their documents every month. That is Equi's own investment team first, and then the family offices and advisory firms Equi serves.
+Document Intelligence is a fund database that fills itself from the documents managers already send, and shows the sentence behind every number. It is built for an allocator: anyone who holds several managers and receives their documents every month. That means a fund-of-funds firm's own investment team first, and then the family offices and advisory firms it serves.
 
 The bet is that trust, not extraction, decides whether this gets used. An allocator will forgive a tool that says "I am not sure about this one, please look." It will not forgive a wrong return in an investor letter. So the model only proposes values. Code checks each one against the source, and anything that fails a check waits for a person.
 
@@ -12,26 +12,26 @@ On the test corpus of 23 documents that design accepts 367 to 368 of 370 values 
 
 The same design reads what managers say, not only what they report. Every letter is asked the same set of narrow questions with fixed answers (did they cut risk, has a key person left, is there a gate), each answer has to quote every line it rests on, and a second, separate check decides whether each line supports it. The answers add up to a profile of each manager: the same traits for every fund. What passes becomes rows, so "which of our managers cut risk this month" is a count and not a reading exercise. Which model does the reading is a setting. The questions and the checks are the product.
 
-The second bet is that the database matters more than the chat box. Once returns, assets and terms are stored with proof, the memo builder (Option B) and manager monitoring (Option C) are views on the same data, and so is client reporting.
+The second bet is that the database matters more than the chat box. Once returns, assets and terms are stored with proof, allocator memos and manager monitoring are views on the same data, and so is client reporting.
 
 ## Who uses it, and for what job
 
-The brief names no user. It describes one: "I connect my Google Drive, point it at a folder with 20 messy PDFs from different fund managers." That person is an allocator, and there are two kinds of allocator around Equi.
+The user connects a Google Drive and points it at a folder of messy PDFs from many fund managers. That person is an allocator, and there are two kinds.
 
-Equi's postings describe Equi-branded funds and white-label fund-of-funds products for multi-family offices and advisory firms. They say this role builds "internal and external applications" and should "ingest multi-format investment data and parse it into both human- and machine-digestible formats." So the same product has an internal user and an external one.
+A fund-of-funds firm runs its own funds and often white-label products for multi-family offices and advisory firms. Its investment team needs manager data it can defend; its clients need one view of everything they hold. So the same product has an internal user and an external one.
 
-|  | Equi's investment team | Equi's clients (family offices, advisors) |
+|  | The firm's investment team | The firm's clients (family offices, advisors) |
 | --- | --- | --- |
-| Their documents | Factsheets, letters and statements from every manager Equi tracks or holds | Statements and reports from Equi's funds and from the other managers they hold |
+| Their documents | Factsheets, letters and statements from every manager the firm tracks or holds | Statements and reports from the firm's funds and from the other managers they hold |
 | The job | "Keep our manager data current without retyping, and tell me what changed" | "Show me my whole alternatives book in one place, and let me answer my own client's question in a minute" |
-| What they do today | An analyst retypes figures into a tracking spreadsheet | A spreadsheet, or nothing, and an email to Equi when a question comes up |
+| What they do today | An analyst retypes figures into a tracking spreadsheet | A spreadsheet, or nothing, and an email to the firm when a question comes up |
 | Why they would use it | Hours back every month, and figures they can defend in an investor letter | A view no single manager gives them, and fewer emails to wait on |
-| What it is worth to Equi | Each new white-label client adds reporting work without adding analysts | A reason to choose and stay with Equi: the client's data lives here |
+| What it is worth to the firm | Each new white-label client adds reporting work without adding analysts | A reason to choose and stay with the firm: the client's data lives here |
 | What it needs beyond this build | Shared sign-in, Postgres, a job queue | Accounts, each client seeing only their own data, a stricter bar before a number is shown, a simpler screen |
 
-**Start inside, then open it up.** The internal team is the right first user because they see the most documents, can correct mistakes, and will tolerate a review queue. Their corrections become the test set that makes the product safe to put in front of a client. The client version is the larger prize, and it is the same core with accounts on top: the brief's own choice of per-user Google sign-in points that way.
+**Start inside, then open it up.** The internal team is the right first user because they see the most documents, can correct mistakes, and will tolerate a review queue. Their corrections become the test set that makes the product safe to put in front of a client. The client version is the larger prize, and it is the same core with accounts on top, and per-user Google sign-in already points that way.
 
-The pages already map to both. Overview, Alerts and Ask are what a client would see. Review queue, Runs and Evals stay with Equi, because the people who stand behind the numbers should be the ones who check them.
+The pages already map to both. Overview, Alerts and Ask are what a client would see. Review queue, Runs and Evals stay with the firm, because the people who stand behind the numbers should be the ones who check them.
 
 ## Why people would actually use it
 
@@ -56,16 +56,16 @@ Each choice below gave something up. The last column says what would make me cha
 | Scanned documents | A vision read plus an independent OCR read that must agree | Slower, and the source highlight does not work on scans | When scans are more than a small share of volume |
 | Models | A cheaper model first, with one fallback to a stronger model when the output is unusable | A little extra latency on hard documents | When evals show the cheaper model costing accuracy |
 | Failure handling | Retry transient errors with backoff, cap attempts at 3 per document, keep the trace when the data rolls back | A document can sit failed until the next sync | When volume needs a real job queue |
-| Storage and stack | SQLite behind SQLAlchemy, Python core, FastAPI, React | Not Equi's stack of Postgres, TypeScript and Next.js | Day one in production: the database is a connection string, and the React pages port to Next.js |
+| Storage and stack | SQLite behind SQLAlchemy, Python core, FastAPI, React | Not a hosted stack such as Postgres, TypeScript and Next.js | Day one in production: the database is a connection string, and the React pages port to Next.js |
 | Drive connection | Desktop sign-in; Drive's changes feed asked every 5 seconds | One user, and a few seconds of delay | Before a second user: web sign-in, push notifications, per-user access |
 | Fund identity | Match by name, with a remembered alias when a person merges two | A renamed fund needs one manual merge | When the fund list passes a few dozen: stable identifiers |
 | Test data | A synthetic corpus with planted traps and known answers, plus 16 real public fund documents read end to end (no answer key; a read-through found 2 of 96 accepted statements wrong), of which 3 factsheets were checked by hand (17 of 17 values) | Synthetic documents are cleaner than real ones | First week with real documents: label 50 and add them to the eval set |
 
-**Left out on purpose:** user accounts and permissions, email and manager-portal ingestion, holdings and position data, benchmark and market data, and any write-back to Drive. Each is real work that a production version needs. None of them changes whether the core idea works, and that was the thing to prove in a week.
+**Left out on purpose:** user accounts and permissions, email and manager-portal ingestion, holdings and position data, benchmark and market data, and any write-back to Drive. Each is real work that a production version needs. None of them changes whether the core idea works, and that was the thing to prove first.
 
 ## Where it breaks today
 
-These are the limits a reviewer would find, stated before they find them.
+These are the known limits, stated up front.
 
 - **Reworded questions.** "What did Meridian say about its short book?" is answered from the set of questions and from passage search. Search ranks the right passage first for 25 of 36 test questions; reworded ones are the weak spot (7 of 12 held-out questions first).
 - **One user.** There are no accounts and no sign-in on the API. One Drive is connected through a desktop sign-in, and new files are found by asking Drive's changes feed every few seconds.
@@ -93,9 +93,9 @@ Fit here has a plain test: two months after the team starts using it, has the tr
 
 **What to build, in order**
 
-1. **Weeks 1 to 2: real documents.** Run Equi's last three months of manager documents through it. Label 50 by hand, add them to the eval set, and fix what fails. Move to Postgres and shared sign-in.
+1. **Weeks 1 to 2: real documents.** Run the firm's last three months of manager documents through it. Label 50 by hand, add them to the eval set, and fix what fails. Move to Postgres and shared sign-in.
 2. **Weeks 3 to 6: replace the spreadsheet.** Add email ingestion, since many manager documents arrive as attachments. Add export to the formats the team already reports in. Add stable fund identifiers.
-3. **Weeks 6 to 10: monitoring and memos on the same data.** Option C is mostly here already: six alert rules run on stored values, and what remains is Slack delivery and alerts set in plain English. Option B adds market data and a memo draft where every figure links to its source, using the same evidence model.
+3. **Weeks 6 to 10: monitoring and memos on the same data.** Manager monitoring is mostly here already: six alert rules run on stored values, and what remains is Slack delivery and alerts set in plain English. Allocator memos add market data and a memo draft where every figure links to its source, using the same evidence model.
 4. **After that: the client version.** Accounts, per-client data, and a read-only view of Overview, Alerts and Ask. This ships only once the wrong-value rate has held at zero on real documents for a full quarter.
 
 The order matters. Each step is useful alone, and each one produces the labelled data and the trust that the next one depends on.

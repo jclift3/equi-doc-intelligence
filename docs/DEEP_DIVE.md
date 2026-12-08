@@ -8,7 +8,7 @@ Point it at a Google Drive folder full of messy manager documents. You get back 
 queryable table of fund performance, and every number in it links to the page and
 sentence it came from.
 
-*Equi take-home, Option A. Built so options B and C reuse the same core.*
+*Built so that memos and manager monitoring can reuse the same core.*
 
 ![Messy fund documents in. A table you can trust out. 369 of 370 numbers found in 23 test documents, 0 wrong numbers let through, 5 cents per document](img/hero.png)
 
@@ -31,9 +31,9 @@ sentence it came from.
 
 ## Who this is for, and the bet behind it
 
-The brief describes its user as someone who points the app at "20 messy PDFs from different
-fund managers." That is an allocator. Around Equi there are two: Equi's own investment team,
-and the family offices and advisory firms that Equi builds fund-of-funds products for.
+The user is an allocator: someone who points the app at a folder of messy PDFs from many
+fund managers. There are two kinds: a firm's own investment team, and the family offices and
+advisory firms it builds fund-of-funds products for.
 
 - **The bet: trust decides adoption, not extraction.** An allocator forgives a tool that says
   "I am not sure, please look." Nobody forgives a wrong return in an investor letter. So the
@@ -42,12 +42,12 @@ and the family offices and advisory firms that Equi builds fund-of-funds product
   involved, none wrong, and about 5 cents a document.
 - **No new behaviour.** Managers keep sending documents and the team keeps dropping them in
   Drive. A product that needs a portal or manual uploads loses to the spreadsheet.
-- **Start inside, then open it up.** Equi's team is the first user: they see the most
+- **Start inside, then open it up.** The internal investment team is the first user: they see the most
   documents and their corrections become the test set. The client-facing version is the same
   core with accounts on top, showing Overview, Alerts and Ask, while Review, Runs and Evals
   stay with the people who stand behind the numbers.
-- **The database is the product.** Once values are stored with proof, memos (Option B),
-  monitoring (Option C) and client reporting are views on the same data.
+- **The database is the product.** Once values are stored with proof, memos,
+  manager monitoring and client reporting are views on the same data.
 
 The full reasoning, the trade-offs with what each one cost, where it breaks today, and what
 I would measure to know it is working are in **[docs/PRODUCT.md](PRODUCT.md)**.
@@ -347,7 +347,7 @@ scope (`drive.readonly`), and it keeps the token locally in `data/`.
 
 ## In detail: evals, ontology, search, tracing and models
 
-These sections were in the README. They moved here so the README can lead with the brief.
+These sections go deeper than the README.
 
 ### The ontology
 
@@ -463,9 +463,9 @@ was in one question, which says the question needs work, not the reader. (These 
 reviewer switched off to isolate the reader; with it on, 82 of 82 were found.)
 
 
-### How this maps to how Equi builds
+### Engineering principles, and where each one lives
 
-| Equi's principle | Where it is in this repository |
+| Principle | Where it is in this repository |
 |---|---|
 | Agents do the work; people make the calls that matter | Four steps above: only what code, the judge and the second reviewer cannot settle reaches a person. People also approve every rule before a reader may use it. |
 | If we can't measure it, we don't ship it | Eval suites written for this project, with hand labels and planted errors; floors in `evals/gate.json`; the key-free evals gate every push in CI. |
@@ -542,7 +542,7 @@ below the floor. The live evals run with `--gate` before a prompt, a model or a 
 |---|---|---|
 | Find the numbers in a factsheet, letter or statement | LLM | Layouts and wording vary without limit |
 | Number formats, units, dates | Code | Must be exact and identical every time |
-| Decide whether a value is trusted | Code | The model can't grade its own homework |
+| Decide whether a value is trusted | Code | A model should not check its own work |
 | Parse a CSV | LLM maps headers once, then pandas does every row | The model never retypes 500 numbers |
 | Read a year-by-month return grid | Code finds it and reads every cell; the LLM says whose it is (fund, class, net or benchmark) | A 130-cell grid retyped by a model gets truncated or skipped; a grid whose columns are uncertain is left to the model |
 | Decide which names are the same fund | Code (token rules + alias table), with people merging | A wrong merge silently corrupts data |
@@ -704,13 +704,13 @@ In order of what would most improve trust in the numbers:
 8. **Attribution checks.** Check that the fund and share class a value is filed under are named
    near its quote, the largest remaining gap in the error-injection eval.
 
-## Extending to options B and C
+## Extending to memos and manager monitoring
 
-Options B and C reuse the shared core: connectors → parse → extract → validate → facts.
+Both reuse the shared core: connectors → parse → extract → validate → facts.
 
-- **Option B** adds a market-data connector, so the comparison layer that already computes
+- **Allocator memos** add a market-data connector, so the comparison layer that already computes
   volatility, drawdown and Sharpe can add beta and alpha against benchmarks. It also adds a
   memo writer whose claims cite fact IDs and computed statistics, the same way Ask does now.
-- **Option C** is mostly built: the six alert rules in `docintel/monitor.py` already run over
+- **Manager monitoring** is mostly built: the six alert rules in `docintel/monitor.py` already run over
   the facts time series and are scored in the evals. What's left is a Slack connector that
   posts new alerts, a "seen" state per alert, and per-fund thresholds.
