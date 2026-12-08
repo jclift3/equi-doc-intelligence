@@ -41,8 +41,10 @@ init_db()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.hosted:  # nobody's Google sign-in is here yet: a watcher starts when a signed-in browser picks a folder
+        from docintel.sync import set_watched_folders
+
         with session_scope() as s:
-            set_state(s, "drive_folder_id", None)
+            set_watched_folders(s, [])
     sync()  # start watching the Drive folder
 
     def index():  # passages and vectors for search, off the request path
@@ -139,9 +141,12 @@ def overview():
     cur = current_facts(facts_frame(False))
     alerts = alert_dicts() if not cur.empty else []
     glance, latest = glance_frame(cur)
+    from docintel.sync import watched_folders
+
     with session_scope() as s:
-        folder = get_state(s, "drive_folder_id") or settings.drive_folder_id
+        ids = watched_folders(s)
         last = get_state(s, "last_sync:gdrive")
+    folder = ids[0] if ids else None
     rs = observe.runs(300)
     return clean({
         "counts": c, "alerts": alerts[:4], "alert_count": len(alerts), "high_alerts": sum(a["severity"] == "high" for a in alerts),
@@ -151,7 +156,7 @@ def overview():
             "Last 12 months": "last_12", "Fund AUM": "aum", "Months behind": "months_behind"}).assign(
             public=lambda x: x["fund"].isin(public_funds())).to_dict("records"),
         "documents": documents()[:6],
-        "sync": {"folder": folder, "last": last, "interval": settings.watch_poll_seconds, "error": getattr(_sync, "last_error", None),
+        "sync": {"folder": folder, "folders": len(ids), "last": last, "interval": settings.watch_poll_seconds, "error": getattr(_sync, "last_error", None),
                  **(_sync.status() if _sync else {})},
         "runs": observe.summary(rs),
         "has_key": llm.has_key(),
@@ -787,9 +792,13 @@ def connect():
         creds = gdrive.load_credentials()
     except Exception as e:
         creds, out["token_error"] = None, str(e)
+    from docintel.sync import folder_names, watched_folders
+
     with session_scope() as s:
-        out["folder"] = get_state(s, "drive_folder_id") or settings.drive_folder_id or None
+        ids, names = watched_folders(s), folder_names(s)
         out["last_sync"] = get_state(s, "last_sync:gdrive")
+    out["folder"] = ids[0] if ids else None
+    out["watched"] = [{"id": i, "name": names.get(i)} for i in ids]  # nothing in Drive is read outside these
     out["connected"] = creds is not None  # folders to choose from come from /api/connect/folders, on demand
     r = getattr(_sync, "last_report", None)
     if r:
@@ -848,6 +857,7 @@ def activity_feed():
 
 class Folder(BaseModel):
     folder: str | None = None
+    name: str | None = None
 
 
 @app.post("/api/connect/oauth")
@@ -858,16 +868,47 @@ def oauth():
 
 
 @app.post("/api/connect/folder")
-def set_folder(f: Folder):
+def add_folder(f: Folder):
+    """Watch one more folder (one per fund, say). Only the folders on this list are ever listed or read."""
     from docintel.connectors import gdrive
+    from docintel.sync import set_watched_folders, watched_folders
 
+    if not f.folder:
+        raise HTTPException(400, "Which folder?")
+    fid = gdrive.folder_id_from(f.folder)
     with session_scope() as s:
-        set_state(s, "drive_folder_id", gdrive.folder_id_from(f.folder) if f.folder else None)
-    if settings.hosted and f.folder:  # the watcher runs as this browser: its Google sign-in and its model key
+        ids = watched_folders(s)
+        if settings.hosted and _another_browsers_watcher():  # their folders are not this browser's to read
+            ids = []
+        set_watched_folders(s, [*ids, fid], {fid: f.name} if f.name else None)
+    _restart_watcher()
+    return {"ok": True}
+
+
+@app.post("/api/connect/folder/remove")
+def remove_folder(f: Folder):
+    """Stop watching a folder. Its documents leave the workspace on the next pass, as a file deleted from Drive does."""
+    from docintel.connectors import gdrive
+    from docintel.sync import set_watched_folders, watched_folders
+
+    fid = gdrive.folder_id_from(f.folder or "")
+    with session_scope() as s:
+        set_watched_folders(s, [i for i in watched_folders(s) if i != fid])
+    _restart_watcher()
+    return {"ok": True}
+
+
+def _another_browsers_watcher() -> bool:
+    from api import hosted
+
+    return hosted.watcher_owner() not in (None, hosted.current().sid)
+
+
+def _restart_watcher() -> None:
+    if settings.hosted:  # the watcher runs as this browser: its Google sign-in and its model key
         _start_session_watcher()
     if sync():
-        sync().trigger()  # the folder is listed straight away; new files show in the live feed as they are read
-    return {"ok": True}
+        sync().trigger()  # the folders are listed straight away; new files show in the live feed as they are read
 
 
 def _stop_thread() -> None:
@@ -879,9 +920,11 @@ def _stop_thread() -> None:
 
 def _stop_watcher() -> None:
     """Stop watching and forget the folder (the browser that chose it signed out or disconnected Drive)."""
+    from docintel.sync import set_watched_folders
+
     _stop_thread()
     with session_scope() as s:
-        set_state(s, "drive_folder_id", None)
+        set_watched_folders(s, [])
 
 
 def _start_session_watcher() -> None:
