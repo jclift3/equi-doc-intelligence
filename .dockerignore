@@ -1,0 +1,12 @@
+.git
+.venv
+**/__pycache__
+.env
+.env.*
+credentials.json
+google-web-client.json
+data/
+web/node_modules/
+.pytest_cache
+evals/results/*.db*
+docs/figures/html/

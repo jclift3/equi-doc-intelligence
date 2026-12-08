@@ -70,7 +70,8 @@ function Shell() {
         </div>
         <div className="border-t border-white/10 px-6 py-4 text-[11.5px] leading-relaxed text-white/45">
           {data && <WatchStatus sync={{ ...data.sync, ...(act?.watch ?? {}) }} />}
-          {data && !data.has_key && <div className="mt-1 text-lime">No API key set: browsing works, ingesting and Ask don't.</div>}
+          {data && !data.has_key && <div className="mt-1 text-lime">{data.hosted ? "No model key yet: browsing works. Add yours under Account to Ask and read files." : "No API key set: browsing works, ingesting and Ask don't."}</div>}
+          {data?.hosted && <div className="mt-2 flex gap-3"><a className="text-white/70 hover:text-white" href="/account">Account</a><a className="text-white/70 hover:text-white" href="/logout">Sign out</a></div>}
         </div>
       </nav>
       <main className="h-full flex-1 overflow-y-auto">

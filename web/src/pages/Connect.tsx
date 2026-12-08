@@ -115,7 +115,7 @@ export default function Connect() {
   const showPicker = d.connected && (choosing || !d.folder);
   return (
     <Page kicker="Operations" title="Connect" sub="Point the app at a Google Drive folder. Anything added to it, or to a folder inside it, is read within seconds and goes through the same checks. You can also drop files anywhere in the app.">
-      {!d.has_key && <div className="mb-5 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">No model key is set on this machine, so new files will be found but not read. Add one to .env and restart.</div>}
+      {!d.has_key && <div className="mb-5 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">{d.hosted ? <>No model key yet, so new files will be found but not read. <a className="underline" href="/account">Add yours</a>; it is kept for your session only.</> : "No model key is set on this machine, so new files will be found but not read. Add one to .env and restart."}</div>}
       <div className="grid grid-cols-12 gap-5">
         <div className="col-span-7 space-y-5">
           <Step n={1} title="Connect Google Drive" done={d.connected}
@@ -125,9 +125,9 @@ export default function Connect() {
             ) : (
               <div className="space-y-3">
                 <p className="text-[13px] text-muted">One sign-in with Google. Access is read-only.</p>
-                {!d.has_client_file && <div className="rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] text-warn">No OAuth client file found. See the README, Google OAuth setup.</div>}
+                {!d.has_client_file && <div className="rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{d.hosted ? "Google sign-in is not configured on this deployment yet." : "No OAuth client file found. See the README, Google OAuth setup."}</div>}
                 {d.token_error && <div className="rounded-lg bg-down-soft px-3 py-2 text-[12.5px] text-down">{d.token_error}</div>}
-                <Button kind="primary" disabled={!d.has_client_file || busy === "oauth"} onClick={() => job("oauth", () => post("/connect/oauth"))}>
+                <Button kind="primary" disabled={!d.has_client_file || busy === "oauth"} onClick={() => d.hosted ? (window.location.href = "/api/connect/oauth/start") : job("oauth", () => post("/connect/oauth"))}>
                   {busy === "oauth" ? "Finish the Google sign-in in the tab that opened…" : "Connect Google Drive"}
                 </Button>
               </div>

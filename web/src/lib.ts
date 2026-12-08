@@ -5,6 +5,7 @@ export async function api<T = any>(path: string, init?: RequestInit): Promise<T>
   if (!r.ok) {
     let msg = `${r.status}`;
     try { msg = (await r.json()).detail ?? msg; } catch {}
+    if (r.status === 401 && msg === "Sign in first") window.location.href = "/login"; // hosted demo: session ended
     throw new Error(msg);
   }
   return r.json();
