@@ -89,7 +89,7 @@ export default function Managers() {
                 <tbody>
                   {Object.entries(d.groups as Record<string, string>).map(([g, glabel]) => (
                     <Fragment key={g}>
-                      <tr><td colSpan={funds.length + 1} className="bg-paper/60 px-5 py-1.5 text-[12px] font-medium text-muted">{glabel}</td></tr>
+                      <tr><td colSpan={funds.length + 1} className="bg-[#fafbf9] px-5 py-1.5 text-[12px] font-medium text-muted">{glabel}</td></tr>
                       {d.questions.filter((q: any) => q.group === g).map((q: any) => (
                         <tr key={q.key} className="border-b border-line/60 last:border-0">
                           <td className="px-5 py-2.5 font-medium" title={q.question}>{q.label}</td>
@@ -103,7 +103,7 @@ export default function Managers() {
                                     className={cls("flex flex-wrap gap-1 rounded-md p-0.5 text-left transition hover:bg-paper", on && "bg-paper ring-1 ring-tan")}>
                                     {items.map((x) => (
                                       <span key={x.id} className={cls("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                                        alertOn(q, x.answer) ? "bg-down-soft text-down" : x.answer === "no" || x.answer === "unchanged" ? "bg-[#eeece6] text-muted" : "bg-up-soft text-up")}>{say(x.answer)}{x.passages?.length > 1 ? <span className="ml-1 font-normal opacity-70">×{x.passages.length}</span> : null}</span>
+                                        alertOn(q, x.answer) ? "bg-down-soft text-down" : x.answer === "no" || x.answer === "unchanged" ? "bg-[#f0f2ee] text-muted" : "bg-up-soft text-up")}>{say(x.answer)}{x.passages?.length > 1 ? <span className="ml-1 font-normal opacity-70">×{x.passages.length}</span> : null}</span>
                                     ))}
                                   </button>
                                 )}

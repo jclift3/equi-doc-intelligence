@@ -1,9 +1,9 @@
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 
 /** Inline charts for Ask answers. The server builds every number; this only draws them. */
-export const PALETTE = ["#155e45", "#c28a1e", "#3756d4", "#c03a2b", "#6f9a3a", "#8a6bb8", "#c9b69a", "#2a8d8f", "#d97757", "#5b6770"];
+export const PALETTE = ["#155e45", "#c28a1e", "#3756d4", "#c03a2b", "#6f9a3a", "#8a6bb8", "#cfd5cc", "#2a8d8f", "#d97757", "#5b6770"];
 const axis = { fontSize: 11, fill: "#6a6a66" };
-const tip = { borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12, boxShadow: "0 4px 16px rgba(15,35,25,.08)" };
+const tip = { borderRadius: 12, border: "1px solid #e5e7e1", fontSize: 12, boxShadow: "0 4px 16px rgba(15,35,25,.08)" };
 /** "Larkspur Relative Value Fund II" -> "Larkspur Relative Value II"; long names keep their first two words and any numeral. */
 export function short(n: string) {
   const w = n.replace(/\b(Fund|Program|Portfolio)\b/g, "").replace(/\s+/g, " ").trim().split(" ");
@@ -45,10 +45,10 @@ export function AnswerChart({ c }: { c: any }) {
         {c.type === "line" ? (
           <LineChart data={c.points} margin={{ top: 8, right: 16, left: -6, bottom: 0 }}>
             <CartesianGrid stroke="#eeeae0" vertical={false} />
-            <XAxis dataKey="x" tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} minTickGap={24} />
+            <XAxis dataKey="x" tick={axis} tickLine={false} axisLine={{ stroke: "#e5e7e1" }} minTickGap={24} />
             <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}${unit}`} domain={["auto", "auto"]} width={56} />
-            {unit === "%" && <ReferenceLine y={0} stroke="#c9b69a" />}
-            {!unit && c.note?.includes("100") && <ReferenceLine y={100} stroke="#c9b69a" strokeDasharray="3 3" />}
+            {unit === "%" && <ReferenceLine y={0} stroke="#cfd5cc" />}
+            {!unit && c.note?.includes("100") && <ReferenceLine y={100} stroke="#cfd5cc" strokeDasharray="3 3" />}
             <Tooltip contentStyle={tip} formatter={(v: any) => fmt(Number(v))} />
             {c.series.length > 1 && <Legend iconType="plainline" wrapperStyle={{ fontSize: 11.5, paddingTop: 6 }} formatter={(v) => short(v)} />}
             {c.series.map((s: string, i: number) => (
@@ -61,23 +61,23 @@ export function AnswerChart({ c }: { c: any }) {
             <CartesianGrid stroke="#eeeae0" horizontal={false} />
             <XAxis type="number" tick={axis} tickLine={false} axisLine={false} tickFormatter={(v) => `${+Number(v).toFixed(2)}${unit}`}
               ticks={ticks} domain={ticks ? [ticks[0], ticks[ticks.length - 1]] : undefined} />
-            <YAxis type="category" dataKey="label" tick={{ ...axis, fill: "#194e3b" }} tickLine={false} axisLine={false} width={170} tickFormatter={pretty} />
-            <ReferenceLine x={0} stroke="#c9b69a" />
-            <Tooltip cursor={{ fill: "rgba(223,249,186,.35)" }} contentStyle={tip} formatter={(_v: any, _n: any, p: any) => p.payload.display ?? fmt(p.payload.value)} />
+            <YAxis type="category" dataKey="label" tick={{ ...axis, fill: "#155e45" }} tickLine={false} axisLine={false} width={170} tickFormatter={pretty} />
+            <ReferenceLine x={0} stroke="#cfd5cc" />
+            <Tooltip cursor={{ fill: "rgba(21,94,69,.06)" }} contentStyle={tip} formatter={(_v: any, _n: any, p: any) => p.payload.display ?? fmt(p.payload.value)} />
             <Bar dataKey="value" radius={[0, 6, 6, 0]} barSize={18} isAnimationActive animationDuration={500}>
-              {c.bars.map((b: any, i: number) => <Cell key={i} fill={b.value < 0 ? "#b93a32" : "#194e3b"} />)}
+              {c.bars.map((b: any, i: number) => <Cell key={i} fill={b.value < 0 ? "#c03a2b" : "#155e45"} />)}
               <LabelList dataKey="display" content={(p: any) => <BarLabel {...p} payload={c.bars[p.index]} />} />
             </Bar>
           </BarChart>
         ) : (
           <ScatterChart margin={{ top: 10, right: 80, left: -6, bottom: 4 }}>
             <CartesianGrid stroke="#eeeae0" />
-            <XAxis type="number" dataKey="x" name={c.x_label} tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} unit="%" domain={[0, "auto"]} />
+            <XAxis type="number" dataKey="x" name={c.x_label} tick={axis} tickLine={false} axisLine={{ stroke: "#e5e7e1" }} unit="%" domain={[0, "auto"]} />
             <YAxis type="number" dataKey="y" name={c.y_label} tick={axis} tickLine={false} axisLine={false} unit="%" />
-            <ReferenceLine y={0} stroke="#c9b69a" />
+            <ReferenceLine y={0} stroke="#cfd5cc" />
             <Tooltip cursor={false} contentStyle={tip} formatter={(v: any) => `${v}%`} />
-            <Scatter data={c.points} fill="#194e3b" isAnimationActive={false}>
-              <LabelList dataKey="label" position="right" style={{ fontSize: 11, fill: "#194e3b" }} formatter={(v: any) => short(String(v))} />
+            <Scatter data={c.points} fill="#155e45" isAnimationActive={false}>
+              <LabelList dataKey="label" position="right" style={{ fontSize: 11, fill: "#155e45" }} formatter={(v: any) => short(String(v))} />
             </Scatter>
           </ScatterChart>
         )}

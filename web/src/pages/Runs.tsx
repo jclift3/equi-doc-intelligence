@@ -78,7 +78,7 @@ export default function Runs() {
               <div className="max-h-[640px] overflow-y-auto">
                 <Table dense head={["", "Run", "When", "Time", "Calls", "Retries", "Cost"]}>
                   {rows.map((r: any) => (
-                    <tr key={r.trace_id} onClick={() => setSel(r.trace_id)} className={cls("cursor-pointer", r.trace_id === active ? "bg-lime/50" : "hover:bg-paper/70")}>
+                    <tr key={r.trace_id} onClick={() => setSel(r.trace_id)} className={cls("cursor-pointer", r.trace_id === active ? "bg-[#edf4ef] shadow-[inset_3px_0_0_#155e45]" : "hover:bg-[#f8f9f7]")}>
                       <td><Badge tone={r.outcome}>{r.outcome}</Badge></td>
                       <td className="max-w-[300px]"><div className="truncate font-medium" title={r.label}>{r.label}</div>
                         {r.error && <div className="truncate text-[11.5px] text-down" title={r.error}>{r.error}</div>}</td>

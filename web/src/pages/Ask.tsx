@@ -204,7 +204,7 @@ export default function Ask() {
                       <div className="mt-5 flex flex-wrap gap-2">
                         {t.followups!.map((f) => (
                           <button key={f} onClick={() => send(f)}
-                            className="rise flex items-center gap-1.5 rounded-full border border-ink/15 bg-lime/60 px-3.5 py-1.5 text-[12.5px] text-ink transition hover:border-ink hover:bg-lime">
+                            className="rise flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-[12.5px] text-ink transition hover:border-[#9fc2b1] hover:bg-[#edf4ef]">
                             {/chart|plot|trend/i.test(f) ? <TrendingUp size={12} /> : <Sparkles size={12} />} {f}
                           </button>
                         ))}
@@ -221,7 +221,7 @@ export default function Ask() {
 
       <div className="border-t border-line bg-paper/90 backdrop-blur">
         <div className="mx-auto max-w-[880px] px-10 py-4">
-          <div className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(40,77,60,0.04)] focus-within:border-[#9fc2b1] focus-within:shadow-[0_0_0_3px_rgba(21,94,69,.10)]">
+          <div className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-[0_1px_2px_rgba(21,94,69,0.04)] focus-within:border-[#9fc2b1] focus-within:shadow-[0_0_0_3px_rgba(21,94,69,.10)]">
             <textarea ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
               placeholder={turns.length ? "Ask a follow-up" : "Ask about the ingested documents"}

@@ -71,7 +71,7 @@ export function Button({ children, onClick, kind = "ghost", disabled, small }: {
   const k = kind === "primary" ? "border-forest bg-forest text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12)] hover:bg-ink" : kind === "danger" ? "border-line bg-card text-down hover:bg-down-soft" : "border-line bg-card text-ink shadow-[0_1px_1px_rgba(13,58,43,.04)] hover:bg-[#f3f5f1]";
   return (
     <button disabled={disabled} onClick={onClick}
-      className={cls("inline-flex items-center gap-1.5 rounded-lg border font-medium transition disabled:opacity-40", small ? "px-2.5 py-1 text-[12px]" : "px-3.5 py-2 text-[13px]", k)}>
+      className={cls("inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:opacity-40", small ? "px-2.5 py-1 text-[12px]" : "px-3.5 py-2 text-[13px]", k)}>
       {children}
     </button>
   );
@@ -82,7 +82,7 @@ export function Table({ head, children, dense }: { head: ReactNode[]; children: 
     <div className="overflow-x-auto">
       <table className={cls("w-full border-collapse text-left", dense ? "text-[12.5px]" : "text-[13px]")}>
         <thead>
-          <tr>{head.map((h, i) => <th key={i} className="whitespace-nowrap border-b border-line px-4 py-2 text-[11.5px] font-medium text-muted">{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={i} className="whitespace-nowrap border-b border-line bg-[#fafbf9] px-4 py-2 text-[11.5px] font-medium text-muted">{h}</th>)}</tr>
         </thead>
         <tbody className="[&_td]:border-b [&_td]:border-line/70 [&_td]:px-4 [&_td]:py-2.5 [&_tr]:transition-colors [&_tr:hover]:bg-[#f9faf8] [&_tr:last-child_td]:border-0">{children}</tbody>
       </table>

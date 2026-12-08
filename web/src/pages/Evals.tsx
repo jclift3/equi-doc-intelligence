@@ -43,13 +43,13 @@ export default function Evals() {
           <ResponsiveContainer width="100%" height={290}>
             <LineChart data={series} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
               <CartesianGrid stroke="#eeeae0" vertical={false} />
-              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} interval={0} angle={-25} textAnchor="end" height={54} />
+              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e5e7e1" }} interval={0} angle={-25} textAnchor="end" height={54} />
               <YAxis domain={[75, 100]} tick={axis} tickLine={false} axisLine={false} unit="%" />
-              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12 }} />
+              <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e5e7e1", fontSize: 12 }} />
               <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
-              <Line name="Values found" dataKey="found" stroke="#194e3b" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+              <Line name="Values found" dataKey="found" stroke="#155e45" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
               <Line name="Questions right" dataKey="questions" stroke="#c28a1e" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
-              <Line name="Handled without a person" dataKey="unattended" stroke="#2f7d5b" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+              <Line name="Handled without a person" dataKey="unattended" stroke="#3f9a6e" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
           <p className="mt-2 text-[12px] leading-relaxed text-muted">Each dip is the eval set getting harder or a change being caught: run 4 added the hard tier, run 9 added fund terms, run 11 added alerts. Each was fixed before the next run.</p>
@@ -58,9 +58,9 @@ export default function Evals() {
           <ResponsiveContainer width="100%" height={290}>
             <BarChart data={series} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
               <CartesianGrid stroke="#eeeae0" vertical={false} />
-              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e4e0d5" }} interval={0} angle={-25} textAnchor="end" height={54} />
+              <XAxis dataKey="run" tick={axis} tickLine={false} axisLine={{ stroke: "#e5e7e1" }} interval={0} angle={-25} textAnchor="end" height={54} />
               <YAxis tick={axis} tickLine={false} axisLine={false} />
-              <Tooltip cursor={{ fill: "#f5f4ef" }} contentStyle={{ borderRadius: 12, border: "1px solid #e4e0d5", fontSize: 12 }} />
+              <Tooltip cursor={{ fill: "#f5f6f3" }} contentStyle={{ borderRadius: 12, border: "1px solid #e5e7e1", fontSize: 12 }} />
               <Bar name="Values" dataKey="values" fill="#23634c" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>

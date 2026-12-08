@@ -8,9 +8,9 @@ const looksLikeLink = (s: string) => /drive\.google\.com|\/folders\/|[?&]id=/.te
 
 function Step({ n, title, done, children, right }: { n: number; title: string; done?: boolean; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(40,77,60,0.04)]">
+    <section className="rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(21,94,69,0.04)]">
       <header className="flex items-center gap-3 border-b border-line px-5 py-3.5">
-        <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", done ? "bg-lime text-forest" : "bg-forest text-white")}>
+        <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", done ? "bg-up text-white" : "bg-forest text-white")}>
           {done ? <Check size={13} strokeWidth={3} /> : n}
         </span>
         <h3 className="flex-1 text-[13.5px] font-semibold text-ink">{title}</h3>
@@ -77,7 +77,7 @@ function FolderPicker({ current, onSaved }: { current?: string | null; onSaved: 
           {list?.length === 0 && <div className="px-3 py-2.5 text-[12.5px] text-muted">No folder matches “{q}”.</div>}
           {list?.map((f) => (
             <button key={f.id} onClick={() => setPick(f.id)}
-              className={cls("flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] hover:bg-[#f8f7f2]", pick === f.id && "bg-lime/40")}>
+              className={cls("flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] hover:bg-[#f8f9f7]", pick === f.id && "bg-[#edf4ef]")}>
               <FolderOpen size={14} className="shrink-0 text-ink-2" />
               <span className="flex-1 truncate text-ink">{f.name}</span>
               {f.id === current && <Badge tone="ok">watching</Badge>}
@@ -180,9 +180,9 @@ export default function Connect() {
         </div>
 
         <div className="col-span-5">
-          <section className="sticky top-6 rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(40,77,60,0.04)]">
+          <section className="sticky top-6 rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(21,94,69,0.04)]">
             <header className="flex items-center gap-3 border-b border-line px-5 py-3.5">
-              <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", items.length ? "bg-lime text-forest" : "bg-forest text-white")}>3</span>
+              <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", items.length ? "bg-up text-white" : "bg-forest text-white")}>3</span>
               <h3 className="flex-1 text-[13.5px] font-semibold text-ink">Live: new files as they are read</h3>
               {busyN > 0 ? <Badge tone="llm"><Loader2 size={11} className="animate-spin" /> {busyN} in progress</Badge> : items.length > 0 && <Badge tone="ok">up to date</Badge>}
             </header>

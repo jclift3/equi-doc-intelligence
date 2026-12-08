@@ -65,7 +65,7 @@ export default function Overview() {
           <Card className="mt-5" title="Funds at a glance" right="YTD is blank unless every month from January is on file" pad={false}>
             <Table head={["Fund", "Strategy", "Latest", "Return", "YTD", "Last 12 months", "Fund AUM"]}>
               {d.funds.map((f: any) => (
-                <tr key={f.fund} className="hover:bg-paper/60">
+                <tr key={f.fund} className="hover:bg-[#f9faf8]">
                   <td className="font-medium"><span className="inline-flex items-center gap-2">{f.fund}{f.public && <PublicTag />}</span></td>
                   <td className="capitalize text-muted">{f.strategy}</td>
                   <td className="num text-muted">{f.latest_month}</td>

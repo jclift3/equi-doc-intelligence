@@ -22,16 +22,16 @@ export const ago = (iso?: string | null) => {
 
 const ACTIVE = ["detected", "queued", "downloading", "reading"];
 const STAGE: Record<string, { label: string; tone: string }> = {
-  detected: { label: "New", tone: "bg-[#eeece6] text-muted" },
-  queued: { label: "Queued", tone: "bg-[#eeece6] text-muted" },
+  detected: { label: "New", tone: "bg-[#f0f2ee] text-muted" },
+  queued: { label: "Queued", tone: "bg-[#f0f2ee] text-muted" },
   downloading: { label: "Fetching", tone: "bg-llm-soft text-llm" },
   reading: { label: "Reading", tone: "bg-llm-soft text-llm" },
   done: { label: "Done", tone: "bg-up-soft text-up" },
   review: { label: "Some held for review", tone: "bg-warn-soft text-warn" },
-  skipped: { label: "Skipped", tone: "bg-[#eeece6] text-muted" },
-  duplicate: { label: "Already read", tone: "bg-[#eeece6] text-muted" },
-  unchanged: { label: "Unchanged", tone: "bg-[#eeece6] text-muted" },
-  removed: { label: "Removed", tone: "bg-[#eeece6] text-muted" },
+  skipped: { label: "Skipped", tone: "bg-[#f0f2ee] text-muted" },
+  duplicate: { label: "Already read", tone: "bg-[#f0f2ee] text-muted" },
+  unchanged: { label: "Unchanged", tone: "bg-[#f0f2ee] text-muted" },
+  removed: { label: "Removed", tone: "bg-[#f0f2ee] text-muted" },
   failed: { label: "Failed", tone: "bg-down-soft text-down" },
 };
 
@@ -83,7 +83,7 @@ export function FeedRow({ i, compact }: { i: any; compact?: boolean }) {
     </div>
   );
   return i.document_id && !ACTIVE.includes(i.stage) && i.stage !== "removed"
-    ? <Link to={`/documents?doc=${i.document_id}`} className="block hover:bg-[#f8f7f2]">{body}</Link>
+    ? <Link to={`/documents?doc=${i.document_id}`} className="block hover:bg-[#f8f9f7]">{body}</Link>
     : body;
 }
 
@@ -119,7 +119,7 @@ export function LiveDock({ data }: { data: any }) {
           {recent.slice(0, 12).map((i) => <FeedRow key={i.key + i.seq} i={i} compact />)}
         </div>
       )}
-      {open && <Link to="/connect" className="block border-t border-line px-4 py-2 text-[12px] font-medium text-ink-2 hover:bg-[#f8f7f2]">Open the live feed</Link>}
+      {open && <Link to="/connect" className="block border-t border-line px-4 py-2 text-[12px] font-medium text-ink-2 hover:bg-[#f8f9f7]">Open the live feed</Link>}
     </div>
   );
 }
