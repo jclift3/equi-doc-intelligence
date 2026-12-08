@@ -67,12 +67,12 @@ def test_an_action_is_declared_validated_and_logged_with_before_and_after(seeded
         done = s.scalar(select(Signal).where(Signal.status == "accepted")).id
     view = c.get(f"/api/objects/Statement/{held}").json()
     assert view["actions"] == ["accept_statement", "reject_statement"] and "Evidenced" in view["interfaces"] and view["links"]["said in"]
-    assert c.get(f"/api/objects/Statement/{done}").json()["actions"] == []  # nothing to decide on a settled statement
+    assert c.get(f"/api/objects/Statement/{done}").json()["actions"] == ["flag_statement"]  # settled: a person can only flag it
     assert c.post(f"/api/objects/Statement/{done}/actions/reject_statement", json={}).status_code == 422
     assert c.post(f"/api/objects/Statement/{held}/actions/accept_statement", json={"params": {"answer": "maybe"}}).status_code == 422
     assert c.post(f"/api/objects/Fund/{held}/actions/accept_statement", json={}).status_code == 404  # an action belongs to its type
     after = c.post(f"/api/objects/Statement/{held}/actions/accept_statement", json={}).json()
-    assert after["properties"]["status"] == "accepted" and after["actions"] == []
+    assert after["properties"]["status"] == "accepted" and after["actions"] == ["flag_statement"]
     h = after["history"][0]
     assert h["action"] == "accept_statement" and h["before"]["status"] == "needs_review" and h["after"] == {**h["before"], "status": "accepted", "settled_by": "person"}
     with session_scope() as s:

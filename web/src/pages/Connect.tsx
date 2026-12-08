@@ -8,12 +8,12 @@ const looksLikeLink = (s: string) => /drive\.google\.com|\/folders\/|[?&]id=/.te
 
 function Step({ n, title, done, children, right }: { n: number; title: string; done?: boolean; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(40,77,60,0.04)]">
+    <section className="rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(21,94,69,0.04)]">
       <header className="flex items-center gap-3 border-b border-line px-5 py-3.5">
-        <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", done ? "bg-lime text-forest" : "bg-forest text-white")}>
+        <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", done ? "bg-up text-white" : "bg-forest text-white")}>
           {done ? <Check size={13} strokeWidth={3} /> : n}
         </span>
-        <h3 className="flex-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">{title}</h3>
+        <h3 className="flex-1 text-[13.5px] font-semibold text-ink">{title}</h3>
         <div className="text-[12px] text-muted">{right}</div>
       </header>
       <div className="p-5">{children}</div>
@@ -30,8 +30,8 @@ function Preview({ p }: { p: any }) {
         <span className="font-medium text-ink">{p.name}</span>
       </div>
       <div className="mt-2.5 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px]">
-        <span><span className="num font-display text-[26px] font-light text-ink">{p.files}{p.truncated ? "+" : ""}</span> <span className="text-muted">files the app can read</span></span>
-        <span><span className="num font-display text-[26px] font-light text-ink">{p.subfolders}</span> <span className="text-muted">folders inside it, included</span></span>
+        <span><span className="num text-[22px] font-semibold tracking-[-0.02em] text-ink">{p.files}{p.truncated ? "+" : ""}</span> <span className="text-muted">files the app can read</span></span>
+        <span><span className="num text-[22px] font-semibold tracking-[-0.02em] text-ink">{p.subfolders}</span> <span className="text-muted">folders inside it, included</span></span>
       </div>
       {kinds.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{kinds.map(([k, v]) => <Badge key={k}>{v as number} {k}</Badge>)}</div>}
       {p.sample?.length > 0 && (
@@ -77,7 +77,7 @@ function FolderPicker({ current, onSaved }: { current?: string | null; onSaved: 
           {list?.length === 0 && <div className="px-3 py-2.5 text-[12.5px] text-muted">No folder matches “{q}”.</div>}
           {list?.map((f) => (
             <button key={f.id} onClick={() => setPick(f.id)}
-              className={cls("flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] hover:bg-[#f8f7f2]", pick === f.id && "bg-lime/40")}>
+              className={cls("flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] hover:bg-[#f8f9f7]", pick === f.id && "bg-[#edf4ef]")}>
               <FolderOpen size={14} className="shrink-0 text-ink-2" />
               <span className="flex-1 truncate text-ink">{f.name}</span>
               {f.id === current && <Badge tone="ok">watching</Badge>}
@@ -115,7 +115,7 @@ export default function Connect() {
   const showPicker = d.connected && (choosing || !d.folder);
   return (
     <Page kicker="Operations" title="Connect" sub="Point the app at a Google Drive folder. Anything added to it, or to a folder inside it, is read within seconds and goes through the same checks. You can also drop files anywhere in the app.">
-      {!d.has_key && <div className="mb-5 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">No model key is set on this machine, so new files will be found but not read. Add one to .env and restart.</div>}
+      {!d.has_key && <div className="mb-5 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">{d.hosted ? <>No model key yet, so new files will be found but not read. <a className="underline" href="/account">Add yours</a>; it is kept for your session only.</> : "No model key is set on this machine, so new files will be found but not read. Add one to .env and restart."}</div>}
       <div className="grid grid-cols-12 gap-5">
         <div className="col-span-7 space-y-5">
           <Step n={1} title="Connect Google Drive" done={d.connected}
@@ -125,9 +125,9 @@ export default function Connect() {
             ) : (
               <div className="space-y-3">
                 <p className="text-[13px] text-muted">One sign-in with Google. Access is read-only.</p>
-                {!d.has_client_file && <div className="rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] text-warn">No OAuth client file found. See the README, Google OAuth setup.</div>}
+                {!d.has_client_file && <div className="rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] text-warn">{d.hosted ? "Google sign-in is not configured on this deployment yet." : "No OAuth client file found. See the README, Google OAuth setup."}</div>}
                 {d.token_error && <div className="rounded-lg bg-down-soft px-3 py-2 text-[12.5px] text-down">{d.token_error}</div>}
-                <Button kind="primary" disabled={!d.has_client_file || busy === "oauth"} onClick={() => job("oauth", () => post("/connect/oauth"))}>
+                <Button kind="primary" disabled={!d.has_client_file || busy === "oauth"} onClick={() => d.hosted ? (window.location.href = "/api/connect/oauth/start") : job("oauth", () => post("/connect/oauth"))}>
                   {busy === "oauth" ? "Finish the Google sign-in in the tab that opened…" : "Connect Google Drive"}
                 </Button>
               </div>
@@ -180,10 +180,10 @@ export default function Connect() {
         </div>
 
         <div className="col-span-5">
-          <section className="sticky top-6 rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(40,77,60,0.04)]">
+          <section className="sticky top-6 rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(21,94,69,0.04)]">
             <header className="flex items-center gap-3 border-b border-line px-5 py-3.5">
-              <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", items.length ? "bg-lime text-forest" : "bg-forest text-white")}>3</span>
-              <h3 className="flex-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">Live: new files as they are read</h3>
+              <span className={cls("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold", items.length ? "bg-up text-white" : "bg-forest text-white")}>3</span>
+              <h3 className="flex-1 text-[13.5px] font-semibold text-ink">Live: new files as they are read</h3>
               {busyN > 0 ? <Badge tone="llm"><Loader2 size={11} className="animate-spin" /> {busyN} in progress</Badge> : items.length > 0 && <Badge tone="ok">up to date</Badge>}
             </header>
             <div className="max-h-[640px] overflow-y-auto">

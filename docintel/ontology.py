@@ -106,8 +106,17 @@ OBJECTS: dict[str, ObjectType] = {o.name: o for o in (
     ObjectType("PersonMention", "Person mentions", "What one document says about one person.", db.PersonLink,
                lambda l: f"{l.person.name}: {l.relation.replace('_', ' ')}" + (f", {l.event}" if l.event != "none" else ""),
                (Prop("relation", "choice"), Prop("event", "choice"), Prop("role", "text"), Prop("period_end", "date"), *_EV), ("Evidenced",)),
-    ObjectType("Rule", "Rules", "Guidance the second reviewer proposed for a trait. It reaches the first reader only once approved.", db.Lesson,
-               lambda l: l.text[:80], (Prop("key", "choice", "the trait"), Prop("text", "text"), Prop("status", "choice"))),
+    ObjectType("Rule", "Rules", "Guidance proposed for a trait or a metric, by the second reviewer or by a person settling a flag. "
+               "It reaches the first reader only once approved; a rule that asks for a check is work for an engineer.", db.Lesson,
+               lambda l: l.text[:80], (Prop("key", "choice", "the trait, or metric:<name> for numbers"), Prop("text", "text"),
+                                       Prop("status", "choice"), Prop("source", "choice", "second_review or person_flag"),
+                                       Prop("target", "choice", "guide (given to the reader) or check (to be written in code)"))),
+    ObjectType("Flag", "Flags", "A person's report that a value or statement looks wrong. It holds the item until settled; "
+               "settling corrects it, records the cause, keeps an eval case and may propose a rule.", db.Flag,
+               lambda f: f"{f.object_type} {f.object_id}: {f.problem.replace('_', ' ')}",
+               (Prop("problem", "choice"), Prop("note", "text"), Prop("suggested", "text"), Prop("status", "choice", "open or settled"),
+                Prop("outcome", "choice", "corrected, removed or correct_as_is"), Prop("cause", "choice"),
+                Prop("before", "text"), Prop("after", "text"))),
 )}
 
 # A Trait is defined in code (docintel/taxonomy.py), not stored: it is part of the schema, and listed with it.
@@ -150,6 +159,16 @@ LINKS: tuple[LinkType, ...] = (
     LinkType("of", "ReportedValue", "Fund", False, "The fund it belongs to.", lambda s, f: [f.fund]),
     LinkType("statements", "Document", "Statement", True, "The statements read from this document.", lambda s, d: list(d.signals)),
     LinkType("values", "Document", "ReportedValue", True, "The numbers read from this document.", lambda s, d: list(d.facts)[:200]),
+    LinkType("flags", "ReportedValue", "Flag", True, "Issues people raised about this value.",
+             lambda s, f: _all(s, db.Flag, db.Flag.object_type == "ReportedValue", db.Flag.object_id == f.id)),
+    LinkType("flags", "Statement", "Flag", True, "Issues people raised about this statement.",
+             lambda s, g: _all(s, db.Flag, db.Flag.object_type == "Statement", db.Flag.object_id == g.id)),
+    LinkType("on", "Flag", "ReportedValue", False, "The value flagged.",
+             lambda s, x: _all(s, db.Fact, db.Fact.id == x.object_id) if x.object_type == "ReportedValue" else []),
+    LinkType("on", "Flag", "Statement", False, "The statement flagged.",
+             lambda s, x: _all(s, db.Signal, db.Signal.id == x.object_id) if x.object_type == "Statement" else []),
+    LinkType("proposed", "Flag", "Rule", False, "The rule settling it proposed.",
+             lambda s, x: _all(s, db.Lesson, db.Lesson.id == x.lesson_id) if x.lesson_id else []),
 )
 
 
@@ -227,6 +246,30 @@ def _rule(status):
     return apply
 
 
+def _flag(type_name):
+    def apply(s, o, p):
+        from . import feedback
+
+        try:
+            feedback.raise_flag(s, type_name, o, p)
+        except feedback.FlagRefused as e:
+            raise ActionRefused(str(e))
+    return apply
+
+
+def _settle_flag(s, f, p):
+    from . import feedback
+
+    try:
+        feedback.settle(s, f, p, actor=p.get("_actor", "person"))
+    except feedback.FlagRefused as e:
+        raise ActionRefused(str(e))
+
+
+def _flag_state(f) -> dict:
+    return {"status": f.status, "outcome": f.outcome, "cause": f.cause, "after": f.after, "lesson_id": f.lesson_id}
+
+
 ACTIONS: dict[str, ActionType] = {a.name: a for a in (
     ActionType("accept_statement", "Statement", "Accept a held statement, optionally with a corrected answer from the question's list.",
                (Prop("answer", "choice", "a corrected answer; omit to accept as read"),), _held, _accept_statement, _stmt_state),
@@ -241,6 +284,18 @@ ACTIONS: dict[str, ActionType] = {a.name: a for a in (
                (), lambda l: l.status == "proposed", _rule("approved"), lambda l: {"status": l.status}),
     ActionType("reject_rule", "Rule", "Reject a proposed rule. The reader never sees it.",
                (), lambda l: l.status == "proposed", _rule("rejected"), lambda l: {"status": l.status}),
+    ActionType("flag_value", "ReportedValue", "Report that an accepted value looks wrong. It is held until the flag is settled.",
+               (Prop("problem", "choice"), Prop("note", "text"), Prop("suggested", "text", "what it should be, as shown in the app")),
+               lambda f: f.status == "accepted", _flag("ReportedValue"), _value_state),
+    ActionType("flag_statement", "Statement", "Report that an accepted statement looks wrong. It is held until the flag is settled.",
+               (Prop("problem", "choice"), Prop("note", "text"), Prop("suggested", "choice", "the answer it should be")),
+               lambda g: g.status == "accepted", _flag("Statement"), _stmt_state),
+    ActionType("settle_flag", "Flag", "Settle a flag: correct, remove or keep the item (each through its own action, logged), "
+               "record the cause, keep the decision as an eval case, and optionally propose a rule for a person to approve.",
+               (Prop("outcome", "choice", "corrected, removed or correct_as_is"), Prop("corrected", "text", "the right value or answer"),
+                Prop("cause", "choice", "reading, checks, source, setup or not_an_error"),
+                Prop("rule", "text", "for a reading or checks cause: the rule that would stop it happening again")),
+               lambda f: f.status == "open", _settle_flag, _flag_state),
 )}
 
 FUNCTIONS: tuple[FunctionType, ...] = (
@@ -263,7 +318,7 @@ def apply_action(s: Session, name: str, object_id: int, params: dict | None = No
     if not a.available(obj):
         raise ActionRefused(f"{name} is not available: this {a.on} is not waiting for it")
     before = a.state(obj)
-    a.apply(s, obj, params or {})
+    a.apply(s, obj, {**(params or {}), "_actor": actor})
     after = a.state(obj)
     s.add(db.ActionLog(action=name, object_type=a.on, object_id=object_id, actor=actor, params=params or {}, before=before, after=after))
     return {"before": before, "after": after}

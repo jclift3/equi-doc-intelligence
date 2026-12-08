@@ -6,6 +6,7 @@ to web/dist and served from here, so one process serves both.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import math
 import os
@@ -27,7 +28,7 @@ from docintel import llm, monitor, observe
 from docintel import public as public_docs
 from docintel.config import ROOT, hide_model_names, settings
 from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
-from docintel.db import Document, ExtractionRun, Fact, Fund, get_state, init_db, session_scope, set_state
+from docintel.db import Document, ExtractionRun, Fact, Flag, Fund, get_state, init_db, session_scope, set_state
 from docintel.normalize import format_value
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
                             tool_fund_terms, tool_reported_vs_computed)
@@ -39,6 +40,9 @@ init_db()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if settings.hosted:  # nobody's Google sign-in is here yet: a watcher starts when a signed-in browser picks a folder
+        with session_scope() as s:
+            set_state(s, "drive_folder_id", None)
     sync()  # start watching the Drive folder
 
     def index():  # passages and vectors for search, off the request path
@@ -54,6 +58,11 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Fund Document Intelligence", lifespan=lifespan)
+if settings.hosted:  # sign-in, keys and Google sign-in per browser (api/hosted.py); its routes go first
+    from api import hosted
+
+    app.add_middleware(hosted.SessionMiddleware)
+    app.include_router(hosted.router)
 LABELS = {k: v.label for k, v in METRICS.items()}
 _sync = None
 _jobs: dict[str, dict] = {}
@@ -61,7 +70,7 @@ _jobs: dict[str, dict] = {}
 
 def sync():
     global _sync
-    if _sync is None and os.getenv("DOCINTEL_NO_SYNC") != "1":
+    if _sync is None and os.getenv("DOCINTEL_NO_SYNC") != "1" and not settings.hosted:
         from docintel.sync import BackgroundSync
 
         _sync = BackgroundSync()
@@ -94,6 +103,7 @@ def counts() -> dict:
             "accepted": s.scalar(select(func.count()).select_from(Fact).where(Fact.status == "accepted")),
             "review": s.scalar(select(func.count()).select_from(Fact).where(Fact.status == "needs_review")),
             "cost_usd": s.scalar(select(func.coalesce(func.sum(ExtractionRun.cost_usd), 0.0))),
+            "flags_open": s.scalar(select(func.count()).select_from(Flag).where(Flag.status == "open")),
         }
 
 
@@ -145,6 +155,7 @@ def overview():
                  **(_sync.status() if _sync else {})},
         "runs": observe.summary(rs),
         "has_key": llm.has_key(),
+        "hosted": settings.hosted,
     })
 
 
@@ -182,7 +193,15 @@ def fact(fact_id: int):
             "allowed": METRICS[f.metric].allowed or None,
             "checks": [{"check": k, "ok": v["ok"], "detail": v.get("detail", "")} for k, v in (f.checks or {}).items()],
             "has_page_image": bool(path and f.document.name.lower().endswith(".pdf") and f.page and Path(path).exists()),
+            "open_flag": _open_flag_id(s, "ReportedValue", f.id),
         })
+
+
+def _open_flag_id(s, object_type: str, object_id: int) -> int | None:
+    from docintel.feedback import open_flag
+
+    f = open_flag(s, object_type, object_id)
+    return f.id if f else None
 
 
 @app.get("/api/facts/{fact_id}/page.png")
@@ -296,7 +315,7 @@ def ask_stream(q: Question):
             events.put({"type": "error", "error": f"{type(e).__name__}: {e}"})
         events.put(None)
 
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()  # with this request's key
 
     def gen():
         while (e := events.get()) is not None:
@@ -419,13 +438,9 @@ def signals_readout():
 
 def _keep_as_eval_case(s, kind: str, doc, key: str, proposed, expected, decision: str, checks: dict | None, quote) -> None:
     """A person's decision is a label. Keep it, with the trace of the run that produced the item, as a test case."""
-    from docintel.db import EvalCase, TraceEvent
+    from docintel.feedback import keep_as_eval_case
 
-    tid = s.scalar(select(TraceEvent.trace_id).where(TraceEvent.document_id == doc.id).order_by(TraceEvent.id.desc()).limit(1))
-    why = "; ".join(f"{k}: {v.get('detail', '')}" for k, v in (checks or {}).items() if isinstance(v, dict) and not v.get("ok", True))
-    s.add(EvalCase(kind=kind, document_name=doc.name, content_hash=doc.content_hash, key=key,
-                   proposed=None if proposed is None else str(proposed), expected=None if expected is None else str(expected),
-                   decision=decision, reason_held=why or None, quote=quote, trace_id=tid, decided_by="reviewer"))
+    keep_as_eval_case(s, kind, doc, key, proposed, expected, decision, checks, quote)
 
 
 class SignalDecision(BaseModel):
@@ -510,6 +525,72 @@ def decide(fact_id: int, d: Decision):
         _keep_as_eval_case(s, "fact", f.document, f"{f.fund.name}|{f.metric}|{f.period_end}", before,
                            None if d.action == "reject" else now, decision, f.checks, f.source_quote)
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
+# Feedback: a person flags a value or statement; settling it corrects, traces the cause and may propose a rule
+# --------------------------------------------------------------------------- #
+
+class FlagRequest(BaseModel):
+    object_type: str  # ReportedValue | Statement
+    object_id: int
+    problem: str
+    note: str | None = None
+    suggested: str | None = None
+
+
+class Settle(BaseModel):
+    outcome: str  # corrected | removed | correct_as_is
+    cause: str | None = None
+    corrected: str | None = None
+    rule: str | None = None
+
+
+def _flag_row(s, f) -> dict:
+    from docintel import feedback
+    from docintel.db import Lesson
+
+    l = s.get(Lesson, f.lesson_id) if f.lesson_id else None
+    return {"id": f.id, "object_type": f.object_type, "object_id": f.object_id, "problem": f.problem,
+            "problem_label": feedback.PROBLEMS.get(f.object_type, {}).get(f.problem, f.problem), "note": f.note,
+            "suggested": f.suggested, "status": f.status, "outcome": f.outcome, "cause": f.cause, "before": f.before, "after": f.after,
+            "eval_case_id": f.eval_case_id, "created_at": f.created_at, "settled_at": f.settled_at,
+            "rule": None if l is None else {"id": l.id, "text": l.text, "status": l.status, "target": l.target, "key": l.key},
+            "trace": feedback.trace(s, f)}
+
+
+@app.post("/api/flags")
+def raise_flag(r: FlagRequest):
+    """Flag a value or a statement. It is held (out of answers, statistics and alerts) until the flag is settled."""
+    from docintel import feedback
+
+    action = {"ReportedValue": "flag_value", "Statement": "flag_statement"}.get(r.object_type)
+    if action is None:
+        raise HTTPException(422, "object_type must be ReportedValue or Statement")
+    with session_scope() as s:
+        _act(s, action, r.object_id, {"problem": r.problem, "note": r.note, "suggested": r.suggested})
+        f = feedback.open_flag(s, r.object_type, r.object_id)
+        return clean(_flag_row(s, f))
+
+
+@app.get("/api/flags")
+def list_flags():
+    from docintel import feedback
+    from docintel.db import Flag
+
+    with session_scope() as s:
+        flags = list(s.scalars(select(Flag).order_by(Flag.status.desc(), Flag.id.desc()).limit(200)))  # open first
+        return clean({"flags": [_flag_row(s, f) for f in flags], "summary": feedback.summary(s),
+                      "problems": feedback.PROBLEMS, "causes": feedback.CAUSES, "learnable": feedback.LEARNABLE})
+
+
+@app.post("/api/flags/{flag_id}/settle")
+def settle_flag(flag_id: int, r: Settle):
+    from docintel.db import Flag
+
+    with session_scope() as s:
+        _act(s, "settle_flag", flag_id, r.model_dump())
+        return clean(_flag_row(s, s.get(Flag, flag_id)))
 
 
 @app.get("/api/ontology")
@@ -615,7 +696,7 @@ def _job(name: str, fn) -> dict:
         except Exception as e:
             job.update(state="failed", detail=f"{type(e).__name__}: {e}")
 
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()  # with the caller's key
     return job
 
 
@@ -715,6 +796,11 @@ def connect():
         out["last_report"] = {"seen": r.seen, "ingested": r.ingested, "errors": r.errors, "recovered": r.recovered}
     out["watch"] = _sync.status() if _sync else None
     out["has_key"] = llm.has_key()
+    out["hosted"] = settings.hosted
+    if settings.hosted:
+        from docintel.connectors import gdrive
+
+        out["has_client_file"] = gdrive.web_client_config() is not None
     return clean(out)
 
 
@@ -777,15 +863,46 @@ def set_folder(f: Folder):
 
     with session_scope() as s:
         set_state(s, "drive_folder_id", gdrive.folder_id_from(f.folder) if f.folder else None)
+    if settings.hosted and f.folder:  # the watcher runs as this browser: its Google sign-in and its model key
+        _start_session_watcher()
     if sync():
         sync().trigger()  # the folder is listed straight away; new files show in the live feed as they are read
     return {"ok": True}
 
 
+def _stop_thread() -> None:
+    global _sync
+    if _sync is not None:
+        _sync.stop()
+        _sync = None
+
+
+def _stop_watcher() -> None:
+    """Stop watching and forget the folder (the browser that chose it signed out or disconnected Drive)."""
+    _stop_thread()
+    with session_scope() as s:
+        set_state(s, "drive_folder_id", None)
+
+
+def _start_session_watcher() -> None:
+    global _sync
+    from api import hosted
+    from docintel.sync import BackgroundSync
+
+    hosted.claim_watcher(_stop_thread, _stop_watcher)
+    _sync = BackgroundSync()  # created inside this request, so its thread carries this browser's credentials
+
+
 @app.post("/api/connect/disconnect")
-def disconnect():
+def disconnect(back: bool = False):
     from docintel.connectors import gdrive
 
+    if settings.hosted:
+        from api import hosted
+        from fastapi.responses import RedirectResponse
+
+        hosted.disconnect_drive()
+        return RedirectResponse("/account?msg=Drive+disconnected.", 303) if back else {"ok": True}
     gdrive.disconnect()
     return {"ok": True}
 
@@ -839,6 +956,8 @@ async def upload(files: list[UploadFile]):
     from docintel import activity
 
     payload = [(f.filename or "upload", await f.read(), f.content_type or "") for f in files]
+    if settings.hosted and any(len(d) > MAX_UPLOAD_BYTES for _, d, _ in payload):
+        raise HTTPException(413, f"Files up to {MAX_UPLOAD_BYTES // 2**20} MB each on the hosted demo")
     for name, _, _ in payload:  # in the feed at once, before the first one is read
         activity.note(activity.key("upload", name), name=name, source="Upload", stage="queued")
 
@@ -851,12 +970,14 @@ async def upload(files: list[UploadFile]):
                 pass  # recorded in the feed; the rest of the batch carries on
         return f"Read {n} of {len(payload)} files"
 
-    _uploads.put(run)
+    ctx = contextvars.copy_context()  # read with the key of the browser that uploaded
+    _uploads.put(lambda: ctx.run(run))
     _upload_worker()
     return {"ok": True, "queued": len(payload)}
 
 
 _uploads: "queue.Queue" = queue.Queue()
+MAX_UPLOAD_BYTES = 25 * 2**20
 _upload_thread: threading.Thread | None = None
 
 

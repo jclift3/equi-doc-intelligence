@@ -5,6 +5,7 @@ export async function api<T = any>(path: string, init?: RequestInit): Promise<T>
   if (!r.ok) {
     let msg = `${r.status}`;
     try { msg = (await r.json()).detail ?? msg; } catch {}
+    if (r.status === 401 && msg === "Sign in first") window.location.href = "/login"; // hosted demo: session ended
     throw new Error(msg);
   }
   return r.json();
@@ -52,5 +53,5 @@ export function heat(v: number | null | undefined, span = 5): { background?: str
   if (v == null) return {};
   const x = Math.max(-1, Math.min(1, v / span));
   const a = 0.1 + Math.abs(x) * 0.75;
-  return { background: x >= 0 ? `rgba(47,125,91,${a})` : `rgba(185,58,50,${a})`, color: Math.abs(x) > 0.55 ? "#fff" : "#194e3b" };
+  return { background: x >= 0 ? `rgba(21,115,71,${a})` : `rgba(192,58,43,${a})`, color: Math.abs(x) > 0.55 ? "#fff" : "#0d3a2b" };
 }

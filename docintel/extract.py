@@ -22,7 +22,7 @@ from .parsing import ParsedDocument
 from .schemas import METRICS, CsvMapping, MetricKind, DocumentClassification, DocumentExtraction
 from .validate import Candidate
 
-PROMPT_VERSION = "2026-12-04.6"
+PROMPT_VERSION = "2026-12-08.7"  # .7: approved notes from flags can be appended
 NO_GRIDS_NOTE = "Return grids found by code (see rule 10): none. Extract every monthly and YTD figure yourself."
 MAX_TEXT_CHARS = 400_000
 
@@ -100,6 +100,7 @@ class LLMStep:
     stats: CallStats | None
     output: dict | None
     error: str | None = None
+    prompt_version: str | None = None  # PROMPT_VERSION, plus "+r<n>" when n approved notes were given
 
 
 def _content_for(parsed: ParsedDocument, raw: bytes, name: str, grids: list[Grid] | None = None) -> list[dict]:
@@ -134,15 +135,24 @@ def classify(parsed: ParsedDocument, raw: bytes, name: str, model: str) -> tuple
     return out, LLMStep("classify", model, stats, out.model_dump())
 
 
-def extract(parsed: ParsedDocument, raw: bytes, name: str, model: str, step: str = "extract") -> tuple[DocumentExtraction, LLMStep]:
+def extract_system(notes: list[str] | None = None) -> str:
+    """The extraction instructions, plus any notes a person approved after settling a flag (docintel/feedback.py)."""
+    if not notes:
+        return EXTRACT_SYSTEM
+    return EXTRACT_SYSTEM + "\nNotes from review, each approved by a person after a value was flagged and corrected:\n" + \
+        "\n".join(f"- {n}" for n in notes) + "\n"
+
+
+def extract(parsed: ParsedDocument, raw: bytes, name: str, model: str, step: str = "extract",
+            notes: list[str] | None = None) -> tuple[DocumentExtraction, LLMStep]:
     out, stats = llm_parse(
         model=model,
-        system=EXTRACT_SYSTEM,
+        system=extract_system(notes),
         content=_content_for(parsed, raw, name, find_grids(parsed)),
         output=DocumentExtraction,
         effort="medium",
     )
-    return out, LLMStep(step, model, stats, out.model_dump())
+    return out, LLMStep(step, model, stats, out.model_dump(), prompt_version=PROMPT_VERSION + (f"+r{len(notes)}" if notes else ""))
 
 
 def extraction_to_candidates(ex: DocumentExtraction, grids: list[Grid] | None = None) -> list[Candidate]:

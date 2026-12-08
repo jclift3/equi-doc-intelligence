@@ -15,3 +15,5 @@ evals/results/*.db-shm
 evals/results/*.db-wal
 data.bak-*/
 web/node_modules/
+google-web-client.json
+deploy/seed/

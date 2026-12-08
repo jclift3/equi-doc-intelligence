@@ -22,16 +22,16 @@ export const ago = (iso?: string | null) => {
 
 const ACTIVE = ["detected", "queued", "downloading", "reading"];
 const STAGE: Record<string, { label: string; tone: string }> = {
-  detected: { label: "New", tone: "bg-[#eeece6] text-muted" },
-  queued: { label: "Queued", tone: "bg-[#eeece6] text-muted" },
+  detected: { label: "New", tone: "bg-[#f0f2ee] text-muted" },
+  queued: { label: "Queued", tone: "bg-[#f0f2ee] text-muted" },
   downloading: { label: "Fetching", tone: "bg-llm-soft text-llm" },
   reading: { label: "Reading", tone: "bg-llm-soft text-llm" },
   done: { label: "Done", tone: "bg-up-soft text-up" },
   review: { label: "Some held for review", tone: "bg-warn-soft text-warn" },
-  skipped: { label: "Skipped", tone: "bg-[#eeece6] text-muted" },
-  duplicate: { label: "Already read", tone: "bg-[#eeece6] text-muted" },
-  unchanged: { label: "Unchanged", tone: "bg-[#eeece6] text-muted" },
-  removed: { label: "Removed", tone: "bg-[#eeece6] text-muted" },
+  skipped: { label: "Skipped", tone: "bg-[#f0f2ee] text-muted" },
+  duplicate: { label: "Already read", tone: "bg-[#f0f2ee] text-muted" },
+  unchanged: { label: "Unchanged", tone: "bg-[#f0f2ee] text-muted" },
+  removed: { label: "Removed", tone: "bg-[#f0f2ee] text-muted" },
   failed: { label: "Failed", tone: "bg-down-soft text-down" },
 };
 
@@ -83,7 +83,7 @@ export function FeedRow({ i, compact }: { i: any; compact?: boolean }) {
     </div>
   );
   return i.document_id && !ACTIVE.includes(i.stage) && i.stage !== "removed"
-    ? <Link to={`/documents?doc=${i.document_id}`} className="block hover:bg-[#f8f7f2]">{body}</Link>
+    ? <Link to={`/documents?doc=${i.document_id}`} className="block hover:bg-[#f8f9f7]">{body}</Link>
     : body;
 }
 
@@ -119,7 +119,7 @@ export function LiveDock({ data }: { data: any }) {
           {recent.slice(0, 12).map((i) => <FeedRow key={i.key + i.seq} i={i} compact />)}
         </div>
       )}
-      {open && <Link to="/connect" className="block border-t border-line px-4 py-2 text-[12px] font-medium text-ink-2 hover:bg-[#f8f7f2]">Open the live feed</Link>}
+      {open && <Link to="/connect" className="block border-t border-line px-4 py-2 text-[12px] font-medium text-ink-2 hover:bg-[#f8f9f7]">Open the live feed</Link>}
     </div>
   );
 }
@@ -148,7 +148,7 @@ export function DropAnywhere() {
     <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-forest/70 backdrop-blur-[2px]">
       <div className="rounded-3xl border-2 border-dashed border-lime px-16 py-12 text-center text-white">
         <FileUp size={36} className="mx-auto text-lime" />
-        <div className="mt-4 font-display text-[30px] font-light !text-white">Drop to read these documents</div>
+        <div className="mt-4 font-display text-[30px] font-normal !text-white">Drop to read these documents</div>
         <div className="mt-1 text-[13px] text-white/70">Same pipeline and the same checks as a file added to the Drive folder</div>
       </div>
     </div>
@@ -159,18 +159,18 @@ export function DropAnywhere() {
 export function WatchStatus({ sync }: { sync: any }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
-  if (!sync?.folder) return <Link to="/connect" className="flex items-center gap-2 text-white/60 hover:text-white"><FolderOpen size={13} /> Choose a Drive folder to watch</Link>;
+  if (!sync?.folder) return <Link to="/connect" className="flex items-center gap-2 font-medium text-ink hover:text-ink-2"><FolderOpen size={13} /> Choose a Drive folder to watch</Link>;
   const live = !sync.error && sync.state !== "idle";
   return (
     <div>
-      <div className="flex items-center gap-2 text-white/75">
+      <div className="flex items-center gap-2 font-medium text-ink">
         <span className="relative flex h-2 w-2">
-          {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime opacity-60" />}
-          <span className={cls("relative inline-flex h-2 w-2 rounded-full", live ? "bg-lime" : "bg-[#e0a920]")} />
+          {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-up opacity-40" />}
+          <span className={cls("relative inline-flex h-2 w-2 rounded-full", live ? "bg-up" : "bg-warn")} />
         </span>
         <span className="truncate">Watching {sync.folder_name ? `“${sync.folder_name}”` : "Drive"}</span>
       </div>
-      <div className="mt-0.5 pl-4 text-white/40">{sync.state === "syncing" ? "reading new files…" : sync.last_check ? `checked ${ago(sync.last_check)}, every ${sync.poll_seconds ?? sync.interval}s` : "starting…"}</div>
+      <div className="mt-0.5 pl-4 text-faint">{sync.state === "syncing" ? "reading new files…" : sync.last_check ? `checked ${ago(sync.last_check)}, every ${sync.poll_seconds ?? sync.interval}s` : "starting…"}</div>
     </div>
   );
 }
