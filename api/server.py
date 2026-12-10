@@ -601,6 +601,14 @@ def ontology_schema():
     return ontology.schema()
 
 
+@app.get("/api/ontology/counts")
+def ontology_counts():
+    from docintel import ontology
+
+    with session_scope() as s:
+        return ontology.counts(s)
+
+
 @app.get("/api/ontology/key-people")
 def ontology_key_people():
     from docintel import ontology

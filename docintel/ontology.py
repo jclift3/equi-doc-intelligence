@@ -100,7 +100,7 @@ OBJECTS: dict[str, ObjectType] = {o.name: o for o in (
                 Prop("share_class", "text"), Prop("source_quote", "passages"), Prop("checks", "checks"), Prop("status", "choice")),
                ("Evidenced", "Reviewable")),
     ObjectType("Statement", "Statements", "A manager's answer to one trait question, in one document.", db.Signal,
-               lambda g: f"{BY_KEY[g.key].label if g.key in BY_KEY else g.key}: {g.answer}",
+               lambda g: f"{BY_KEY[g.key].label if g.key in BY_KEY else g.key}: {g.answer}" + (f" ({g.period_end:%b %Y})" if g.period_end else ""),
                (Prop("key", "choice", "the trait"), Prop("answer", "choice"), Prop("period_end", "date"), Prop("evidence", "passages"),
                 Prop("settled_by", "choice"), *_EV), ("Evidenced", "Reviewable")),
     ObjectType("PersonMention", "Person mentions", "What one document says about one person.", db.PersonLink,
@@ -343,8 +343,30 @@ def schema() -> dict:
     }
 
 
+def state(type_name: str, obj) -> str:
+    """One word a drawing can colour by: held or rejected for anything reviewable, what happened to a person in a
+    mention, open for a flag. Empty when there is nothing to say."""
+    if type_name == "PersonMention":
+        return obj.event if obj.event != "none" else ("key_person" if obj.relation == "key_person" else "")
+    if type_name == "Flag":
+        return "open" if obj.status == "open" else ""
+    if type_name == "Rule":
+        return "proposed" if obj.status == "proposed" else ""
+    st = getattr(obj, "status", None) if "Reviewable" in OBJECTS[type_name].interfaces else None
+    return {"needs_review": "held", "rejected": "rejected"}.get(st or "", "")
+
+
 def ref(type_name: str, obj) -> dict:
-    return {"type": type_name, "id": obj.id, "title": OBJECTS[type_name].title(obj)}
+    return {"type": type_name, "id": obj.id, "title": OBJECTS[type_name].title(obj), "state": state(type_name, obj)}
+
+
+def counts(s: Session) -> dict:
+    """How many objects of each type exist now, so the map can draw the model at the weight the data gives it."""
+    from sqlalchemy import func
+
+    out = {name: s.scalar(select(func.count()).select_from(o.model)) or 0 for name, o in OBJECTS.items()}
+    out["Trait"] = len(SIGNALS)
+    return out
 
 
 def get_object(s: Session, type_name: str, object_id: int) -> dict | None:
@@ -378,6 +400,6 @@ def key_person_exposure(s: Session) -> list[dict]:
     out = []
     for l in s.scalars(select(db.PersonLink).where(db.PersonLink.status == "accepted", db.PersonLink.document_id.in_(_live_docs()))):
         if l.relation == "key_person" or l.event in ("departed", "joined", "promoted"):
-            out.append({"person": l.person.name, "fund": l.fund.name if l.fund else None, "relation": l.relation, "event": l.event,
+            out.append({"mention_id": l.id, "person_id": l.person_id, "fund_id": l.fund_id, "person": l.person.name, "fund": l.fund.name if l.fund else None, "relation": l.relation, "event": l.event,
                         "role": l.role, "period": _d(l.period_end), "document": l.document.name, "quote": l.quote, "page": l.page})
     return sorted(out, key=lambda r: (r["event"] != "departed", r["fund"] or "", r["person"]))

@@ -49,6 +49,10 @@ def test_people_and_managers_become_objects_linked_to_funds_and_the_key_person_q
         assert mgr["links"]["runs"][0]["id"] == fid
         exposure = ontology.key_person_exposure(s)
         assert len(exposure) == 1 and exposure[0]["person"] == "Daniel Okafor" and exposure[0]["event"] == "departed" and exposure[0]["quote"]
+        assert exposure[0]["fund_id"] == fid and exposure[0]["mention_id"] and exposure[0]["person_id"]  # the map can open each end
+        assert f["links"]["people"][0]["state"] == "departed"  # one word a drawing can colour by
+        n = ontology.counts(s)
+        assert n["Person"] == 2 and n["Manager"] == 1 and n["Fund"] >= 1 and n["Trait"] == len(ontology.schema()["traits"])
         assert len(ontology.list_objects(s, "Person")) == 2 and len(ontology.list_objects(s, "Manager")) == 1
 
 

@@ -47,6 +47,7 @@ python -m evals.signals_eval --gate               # what managers wrote, against
 | Ask questions such as "Which fund had the best January return?" | **Ask**: the model picks query tools, code does the ranking, every number in the answer is checked against the tools' output |
 | Read a new factsheet as soon as it lands in the folder | Drop a file into the Drive folder: the live feed shows it queued, read and checked, in about 20 seconds from upload |
 | Know what managers *said*, not only what they reported | **Manager letters**: the same set of questions for every letter, key-person and team changes quoted in the manager's words |
+| Ask which funds depend on someone who just left | **Ontology**: the model as a map, key people linked to their funds, and any object as a graph you can click through |
 | Fix a wrong value where you see it, and stop it happening again | **Flag it** on any value or statement; **Feedback** traces the cause, the correction is logged, and a repeatable cause proposes a rule |
 
 ![Evidence for one value: the manager's sentence, the printed figure and every check it passed](docs/img/app/data-source.png)
@@ -112,6 +113,17 @@ answers were stopped; a second reviewer repaired 351 of those and let none back 
 ![Manager letters: checked answers, key-person and team changes in the manager's own words](docs/img/app/managers.png)
 
 ![Every manager, the same profile: managers against traits, with the answers that raise an alert marked](docs/img/profile.png)
+
+### Follow the links
+
+Managers, funds, people, letters, values and statements are one connected model, an ontology, so "which funds depend
+on someone who just left?" is a walk along links rather than a text search. The **Ontology** page draws it: the model
+itself with how many of each thing exist now, the named people and the funds that depend on them with each line's quote,
+and any object as a graph you can click through, each step showing the line it rests on and the actions a person may take.
+
+![The model: object types and their links, with live counts, the shared Evidenced interface, and the actions and functions each type carries](docs/img/app/ontology-map.png)
+
+![Key people: who each fund depends on and what happened to them, every line quoted from its letter](docs/img/app/ontology-people.png)
 
 ## What I would do next
 
