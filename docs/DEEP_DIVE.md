@@ -356,7 +356,7 @@ business thinks in, and it includes the verbs as well as the nouns. The model fo
 Palantir uses for Foundry: object types with properties, link types between them, interfaces that
 several types share, actions a person may take, and functions that compute.
 
-![The ontology: Manager runs Fund; Person is a key person of Fund; Documents describe funds; Reported values, Statements and Person mentions are each evidenced by a line in a document; actions and functions are declared alongside](img/ontology.png)
+![The ontology in the app: object types and their links with live counts; Reported values, Statements and Person mentions share the Evidenced interface; each type shows its actions and functions](img/app/ontology-map.png)
 
 - **Objects and links.** Manager, Fund, Person, Document, Reported value, Statement, Person mention,
   Rule, with Trait as the definition a statement answers. People are first-class: the reader names
@@ -370,6 +370,27 @@ several types share, actions a person may take, and functions that compute.
   action log with who, when, before and after. There is no other way for a person to change an object.
 - **Functions.** Compounded return, Sharpe, drawdown, correlation and counts across managers are
   code attached to the objects, never a model's arithmetic.
+
+The app's **Ontology** page is drawn from that declaration: its links, counts, actions and functions come from the code, not from a hand-made picture.
+Hover a type to light up its links; pick one to read its properties, links, actions and functions. Pick **Trait** to
+see the set of questions grouped by category, the start of the profile that can grow to hundreds of traits.
+Below it, the people every fund depends on are drawn as a network, and any object opens as a graph of its neighbours:
+click a point to step to it, and the path keeps where you came from. Starting at Halcyon, two clicks reach the
+departed key person and the letter that says so, with the checked line beside it.
+
+Above the map, one real letter is played step by step: the page with its line marked, the checks that found it,
+the person and fund it links to, the traits it answers, and the alert a person then acts on. Below it, the whole
+portfolio is drawn as one 3D graph (statements cluster around the traits they answer, so what different managers said
+pulls together); picking a question such as "who said they cut risk?" lights the links it follows and lists the funds it
+reaches with the lines they rest on. Three layouts were first tried in Google Stitch
+([3D network](img/redesign/ontology-stitch-3d.png), [letter to decision](img/redesign/ontology-stitch-story.png),
+[one fund](img/redesign/ontology-stitch-fund.png)); the letter-to-decision flow and the question panel come from there.
+
+![The whole portfolio as one graph, walking two questions](img/app/ontology-graph-3d.gif)
+
+![Any object as a graph: a person mention one step from its fund, with its quote, its checks and its links](img/app/ontology-explore.png)
+
+![Trait selected: the set of questions grouped by category, with the ones that raise an alert marked](img/app/ontology-traits.png)
 
 It is all declared as data in one file, [`docintel/ontology.py`](../docintel/ontology.py), so the
 schema can be served (`GET /api/ontology`), any object can be opened with its links, available
