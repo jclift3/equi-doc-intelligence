@@ -8,7 +8,7 @@ numbers**, filterable by fund and date, that you can **ask questions of in plain
 files dropped into the folder are read within seconds. Every value opens the page and line it came
 from, and nothing is trusted because a model said so.
 
-**Video walkthrough (5 min):** VIDEO_LINK_HERE · **Hosted demo:** https://equi-docintel.fly.dev (login sent separately)
+**Video walkthrough (5 min):** [Watch on Google Drive](https://drive.google.com/file/d/1XuuWgU_btYo51uFLH0eaKOoeyup1anAm/view) · **Hosted demo:** https://equi-docintel.fly.dev (login sent separately)
 
 ![Overview: a monthly briefing, proof coverage, movers and the alerts that need attention, each with its quote](docs/img/app/overview.png)
 
