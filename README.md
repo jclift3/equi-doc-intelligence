@@ -118,10 +118,13 @@ answers were stopped; a second reviewer repaired 351 of those and let none back 
 
 Managers, funds, people, letters, values and statements are one connected model, an ontology, so "which funds depend
 on someone who just left?" is a walk along links rather than a text search. The **Ontology** page draws it: the model
-itself with how many of each thing exist now, the named people and the funds that depend on them with each line's quote,
-and any object as a graph you can click through, each step showing the line it rests on and the actions a person may take.
+itself with how many of each thing exist now, one real letter played step by step from page to decision, the whole
+portfolio as a 3D graph where a question lights up the path it walks, the named people and the funds that depend on them
+with each line's quote, and any object as a graph you can click through.
 
-![The model: object types and their links, with live counts, the shared Evidenced interface, and the actions and functions each type carries](docs/img/app/ontology-map.png)
+![From a letter to a decision: one real letter played step by step, from the quoted line and its checks to the person, the fund, the traits it answers and the alert a person acts on](docs/img/app/ontology-flow.gif)
+
+![The whole portfolio as one graph: picking a question lights the links it follows and lists the funds it reaches with the lines they rest on](docs/img/app/ontology-graph-3d.gif)
 
 ![Key people: who each fund depends on and what happened to them, every line quoted from its letter](docs/img/app/ontology-people.png)
 

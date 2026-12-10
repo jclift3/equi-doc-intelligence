@@ -53,6 +53,12 @@ def test_people_and_managers_become_objects_linked_to_funds_and_the_key_person_q
         assert f["links"]["people"][0]["state"] == "departed"  # one word a drawing can colour by
         n = ontology.counts(s)
         assert n["Person"] == 2 and n["Manager"] == 1 and n["Fund"] >= 1 and n["Trait"] == len(ontology.schema()["traits"])
+        g = ontology.graph(s)
+        ids = {x["id"] for x in g["nodes"]}
+        assert all(l["source"] in ids and l["target"] in ids for l in g["links"])  # no dangling links
+        okafor = [x for x in g["nodes"] if x["type"] == "PersonMention"]
+        assert len(okafor) == 1 and okafor[0]["state"] == "departed" and okafor[0]["quote"]  # only the checked mention, with its line
+        assert {"Person:%d" % exposure[0]["person_id"], f"Fund:{fid}"} <= ids
         assert len(ontology.list_objects(s, "Person")) == 2 and len(ontology.list_objects(s, "Manager")) == 1
 
 

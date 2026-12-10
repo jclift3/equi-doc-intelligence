@@ -609,6 +609,14 @@ def ontology_counts():
         return ontology.counts(s)
 
 
+@app.get("/api/ontology/graph")
+def ontology_graph():
+    from docintel import ontology
+
+    with session_scope() as s:
+        return clean(ontology.graph(s))
+
+
 @app.get("/api/ontology/key-people")
 def ontology_key_people():
     from docintel import ontology

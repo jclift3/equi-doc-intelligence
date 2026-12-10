@@ -1,8 +1,12 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { cls, post, useApi } from "../lib";
 import { Badge, Button, Card, Empty, Loading, Page } from "../ui";
 
 type Ref = { type: string; id: number; title: string; state?: string };
+
+// The 3D view pulls in a graphics library; load it only when the page is opened.
+const Graph3D = lazy(() => import("./OntologyGraph3D"));
+import OntologyFlow from "./OntologyFlow";
 
 const show = (v: any) => (v == null || v === "" ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 const human = (s: string) => s.replace(/_/g, " ");
@@ -610,11 +614,22 @@ export default function Ontology() {
   return (
     <Page kicker="Portfolio" title="Ontology"
       sub="The things an allocator thinks in, the links between them, and the only actions a person may take. Every value, statement and mention of a person carries the line it rests on, so a question can follow links instead of searching text.">
+      {people && people.length > 0 && (
+        <Card title="From a letter to a decision" className="mb-5" pad={false} right="One real letter, played step by step: click any object to open it below">
+          <OntologyFlow people={people} traits={sch.traits} open={open} />
+        </Card>
+      )}
+
       <Card title="The model" right={<span>{sch.objects.length} object types · {sch.links.length} links · {sch.actions.length} actions · {sch.functions.length} functions · {sch.traits.length} traits</span>} pad={false}>
         <div className="grid grid-cols-[minmax(0,1fr)_360px]">
           <div className="border-r border-line bg-paper/60 p-4"><SchemaMap sch={sch} counts={counts} at={type} setAt={setType} /></div>
           <div className="max-h-[560px] overflow-y-auto p-5"><TypePanel sch={sch} t={type} counts={counts} explore={(t) => { setPick(t); explorerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }} /></div>
         </div>
+      </Card>
+
+      <Card title="The whole portfolio, as one graph" className="mt-5" pad={false}
+        right={<span>{"Every manager, fund, person, letter and statement, linked; traits pull together what different managers said"}</span>}>
+        <Suspense fallback={<div className="h-[560px]"><Loading /></div>}><Graph3D open={open} /></Suspense>
       </Card>
 
       <Card title="Which funds depend on a named person, and has anything happened to them?" className="mt-5" pad={false}

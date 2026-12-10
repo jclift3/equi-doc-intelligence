@@ -378,6 +378,16 @@ Below it, the people every fund depends on are drawn as a network, and any objec
 click a point to step to it, and the path keeps where you came from. Starting at Halcyon, two clicks reach the
 departed key person and the letter that says so, with the checked line beside it.
 
+Above the map, one real letter is played step by step: the page with its line marked, the checks that found it,
+the person and fund it links to, the traits it answers, and the alert a person then acts on. Below it, the whole
+portfolio is drawn as one 3D graph (statements cluster around the traits they answer, so what different managers said
+pulls together); picking a question such as "who said they cut risk?" lights the links it follows and lists the funds it
+reaches with the lines they rest on. Three layouts were first tried in Google Stitch
+([3D network](img/redesign/ontology-stitch-3d.png), [letter to decision](img/redesign/ontology-stitch-story.png),
+[one fund](img/redesign/ontology-stitch-fund.png)); the letter-to-decision flow and the question panel come from there.
+
+![The whole portfolio as one graph, walking two questions](img/app/ontology-graph-3d.gif)
+
 ![Any object as a graph: a person mention one step from its fund, with its quote, its checks and its links](img/app/ontology-explore.png)
 
 ![Trait selected: the set of questions grouped by category, with the ones that raise an alert marked](img/app/ontology-traits.png)
