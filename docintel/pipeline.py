@@ -214,7 +214,7 @@ def _validate(
 ) -> list[Candidate]:
     for c in cands:
         check_value(c, parsed_pages, has_text, as_of=as_of, ocr_pages=ocr_pages)
-    check_document(cands)
+    check_document(cands, parsed_pages)
     return cands
 
 

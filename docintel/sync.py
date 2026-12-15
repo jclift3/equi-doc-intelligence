@@ -18,7 +18,6 @@ from .config import settings
 from .db import get_state, init_db, session_scope, set_state
 from sqlalchemy import select
 
-from .pipeline import ingest_bytes
 
 log = logging.getLogger("docintel.sync")
 
@@ -298,7 +297,7 @@ def main() -> None:
 
         conn = LocalFolder(args.local)
     else:
-        from .connectors.gdrive import DriveFolder, folder_id_from
+        from .connectors.gdrive import folder_id_from
 
         if args.folder:
             with session_scope() as s:

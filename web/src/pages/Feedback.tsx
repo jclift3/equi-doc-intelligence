@@ -87,7 +87,7 @@ function OpenFlag({ f, causes, learnable, onDone }: { f: any; causes: Record<str
             {t.run ? (
               <div className="text-[12.5px] leading-relaxed text-muted">
                 Step <span className="font-mono text-ink">{t.run.step}</span> · prompt <span className="font-mono text-ink">{t.run.prompt_version}</span>
-                {t.run.trace_id && <> · run <a className="font-mono text-ink underline" href="#/runs">{t.run.trace_id}</a></>}
+                {t.run.trace_id && <> · run <a className="font-mono text-ink underline" href={`#/runs?trace=${t.run.trace_id}`}>{t.run.trace_id}</a></>}
                 {t.calls.length > 0 && <div className="mt-1">{t.calls.length} stored model call{t.calls.length > 1 ? "s" : ""}, each replayable: <span className="font-mono text-ink">python -m docintel.replay {t.calls[t.calls.length - 1].id}</span></div>}
               </div>
             ) : <div className="text-[12.5px] text-muted">No run recorded for this document.</div>}

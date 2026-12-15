@@ -40,7 +40,7 @@ def seed(reset: bool = False) -> str:
     rows = con.execute("SELECT id, raw_bytes_path FROM documents WHERE raw_bytes_path IS NOT NULL").fetchall()
     for doc_id, path in rows:  # absolute paths from the machine the seed was made on
         con.execute("UPDATE documents SET raw_bytes_path = ? WHERE id = ?", (str(DATA / "files" / Path(path).name), doc_id))
-    con.execute("DELETE FROM sync_state WHERE key = 'drive_folder_id' OR key LIKE 'last_sync:gdrive%'")
+    con.execute("DELETE FROM sync_state WHERE key IN ('drive_folder_id', 'drive_folder_names') OR key LIKE 'last_sync:gdrive%'")
     con.commit()
     con.close()
     tmp.rename(DB)

@@ -28,9 +28,12 @@ def calls(limit: int = 50, trace_id: str | None = None) -> list[dict]:
 
 
 def _row(c: ModelCall, full: bool = False) -> dict:
+    from .config import model_tier
+
     d = {"id": c.id, "trace_id": c.trace_id, "workflow": c.workflow, "step": c.step, "kind": c.kind, "model": c.model,
-         "attempt": c.attempt, "status": c.status, "at": c.at, "latency_ms": c.latency_ms, "input_tokens": c.input_tokens,
-         "output_tokens": c.output_tokens, "cost_usd": c.cost_usd, "error": c.error, "replay_of": c.replay_of}
+         "tier": model_tier(c.model), "attempt": c.attempt, "status": c.status, "at": c.at, "latency_ms": c.latency_ms,
+         "input_tokens": c.input_tokens, "output_tokens": c.output_tokens, "cost_usd": c.cost_usd, "error": c.error,
+         "replay_of": c.replay_of}
     if full:
         d.update(request=c.request, response=c.response)
     return d

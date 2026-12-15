@@ -107,3 +107,32 @@ def test_the_app_shows_model_tiers_not_model_names():
     assert shown == {"calls": [{"model": "small model"}], "md": "Models: mid model then large model"}
     assert clean({"model": settings.models.judge}, raw=True) == {"model": settings.models.judge}  # replay needs the real id
     assert hide_model_names("Claude Monet, a fund called Gemini Partners") == "Claude Monet, a fund called Gemini Partners"
+
+
+def test_review_reports_held_statements_and_run_calls_expose_tier(client):
+    from datetime import date
+
+    from docintel.config import settings
+    from docintel.db import Document, ModelCall, Signal, session_scope
+
+    with session_scope() as s:
+        doc = Document(source="local", source_id="m1", name="letter.pdf", mime_type="application/pdf",
+                       content_hash="h1", status="needs_review", as_of_date=date(2026, 10, 31))
+        s.add(doc)
+        s.flush()
+        sig = Signal(document_id=doc.id, key="risk_reduced", answer="not_mentioned", status="needs_review",
+                     checks={"absence_confirmed": {"ok": False, "detail": "possible miss"}})
+        call = ModelCall(trace_id="tr123", workflow="ingest", step="signals.read", document_id=doc.id, seq=1,
+                         kind="parse", model=settings.models.read, attempt=1, status="ok", latency_ms=420,
+                         input_tokens=100, output_tokens=50, cost_usd=0.001, request={"kind": "parse"}, response={"ok": 1})
+        s.add_all([sig, call])
+        s.flush()
+        sig_id = sig.id
+
+    rev = client.get("/api/review").json()
+    assert rev["held_statements"] == 1
+    assert client.post(f"/api/signals/{sig_id}", json={"action": "accept", "text": "yes"}).status_code == 200
+    assert client.get("/api/review").json()["held_statements"] == 0
+
+    calls = client.get("/api/runs/tr123/calls").json()
+    assert len(calls) == 1 and calls[0]["tier"] == "mid model"

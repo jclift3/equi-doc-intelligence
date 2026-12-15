@@ -20,7 +20,7 @@ Adding a question is adding an entry here, with ground truth for it in ``evals/c
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 NOT_MENTIONED = "not_mentioned"
 

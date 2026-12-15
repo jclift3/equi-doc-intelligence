@@ -17,7 +17,7 @@ own model key and their own Google Drive folder.
 | Documents, values, review decisions | SQLite on the Fly volume | everyone with a login |
 
 The key is never written to disk, the database, a trace or a log. With no key in the session the app falls back to
-`ANTHROPIC_API_KEY` only if that secret is set on the app; otherwise Ask says to add one under Account.
+the configured provider's environment variable only if that secret is set on the app; otherwise Ask says to add one under Account.
 
 ![account](img/hosted/3-account.png)
 

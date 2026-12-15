@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertCircle, Check, Quote, X } from "lucide-react";
 import { cls, post, useApi } from "../lib";
 import { Button, Card, Empty, Evidence, Loading, Page } from "../ui";
@@ -50,6 +51,12 @@ export default function Review() {
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-ink-2 transition-all" style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
         </div>
       )}>
+      {d.held_statements > 0 && (
+        <div className="mb-4 flex items-center justify-between rounded-xl border border-warn/25 bg-warn-soft px-4 py-2.5 text-[13px] text-warn">
+          <span><span className="num font-semibold">{d.held_statements}</span> manager statement{d.held_statements === 1 ? "" : "s"} also waiting for a person.</span>
+          <Link to="/managers" className="font-medium underline hover:text-ink">Review on Manager letters →</Link>
+        </div>
+      )}
       {items.length === 0 ? <Empty>Nothing to review. Every value on file passed its checks or was confirmed by a second document.</Empty> : (
         <div className="grid grid-cols-[380px_1fr] items-start gap-5">
           <section className="surface sticky top-4 overflow-hidden">

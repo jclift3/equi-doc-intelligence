@@ -14,6 +14,7 @@ export default function Managers() {
   const [readout, setReadout] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [flagging, setFlagging] = useState<number | null>(null);
+  const [edits, setEdits] = useState<Record<number, string>>({});
   if (!d) return <Loading error={error} />;
   const funds: any[] = d.funds;
   const alertOn = (q: any, a: string) => q.alert_on.includes(a);
@@ -23,7 +24,11 @@ export default function Managers() {
     .filter((x: any, i: number, all: any[]) => all.findIndex((y) => y.quote === x.quote) === i).slice(0, 6);
   const quoteOf = (id: number) => funds.flatMap((f) => Object.values(f.answers).flat() as any[]).find((x) => x.id === id);
 
-  const decide = async (id: number, action: string) => { await post(`/signals/${id}`, { action }); reload(); };
+  const decide = async (h: any, action: string) => {
+    const picked = edits[h.id];
+    await post(`/signals/${h.id}`, { action, ...(action === "accept" && picked && picked !== h.answer ? { text: picked } : {}) });
+    reload();
+  };
   const write = async () => {
     setBusy(true);
     try { setReadout(await post("/signals/readout")); } catch (e: any) { setReadout({ error: String(e.message ?? e) }); }
@@ -197,26 +202,37 @@ export default function Managers() {
           {d.held.length > 0 && (
             <Card pad={false} title="Waiting for a person" right="The checks held these and a second review could not settle them">
               <div className="divide-y divide-line/70">
-                {d.held.map((h: any) => (
-                  <div key={h.id} className="flex items-start gap-4 px-5 py-4">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                        <span className="font-semibold">{h.funds.join(", ") || h.document}</span>
-                        <span className="text-muted">{h.label}</span>
-                        <Badge tone="warn">{say(h.answer)}</Badge>
+                {d.held.map((h: any) => {
+                  const q = d.questions.find((x: any) => x.key === h.key);
+                  const allowed: string[] = q ? [...q.answers, "not_mentioned"] : [h.answer];
+                  const cur = edits[h.id] ?? h.answer;
+                  return (
+                    <div key={h.id} className="flex items-start gap-4 px-5 py-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                          <span className="font-semibold">{h.funds.join(", ") || h.document}</span>
+                          <span className="text-muted">{h.label}</span>
+                          <Badge tone="warn">{say(h.answer)}</Badge>
+                        </div>
+                        {h.quote && <blockquote className="mt-2 rounded-xl border-l-[3px] border-tan bg-paper px-4 py-2 text-[13px] leading-relaxed">“{h.quote}”</blockquote>}
+                        <div className="mt-1.5 text-[12px] text-muted">{h.document}{h.page ? `, page ${h.page}` : ""}</div>
+                        {Object.entries(h.failed_checks as Record<string, string>).map(([k, v]) => (
+                          <div key={k} className="mt-1 text-[12px] text-warn">{v || k.replace(/_/g, " ")}</div>
+                        ))}
                       </div>
-                      {h.quote && <blockquote className="mt-2 rounded-xl border-l-[3px] border-tan bg-paper px-4 py-2 text-[13px] leading-relaxed">“{h.quote}”</blockquote>}
-                      <div className="mt-1.5 text-[12px] text-muted">{h.document}{h.page ? `, page ${h.page}` : ""}</div>
-                      {Object.entries(h.failed_checks as Record<string, string>).map(([k, v]) => (
-                        <div key={k} className="mt-1 text-[12px] text-warn">{v || k.replace(/_/g, " ")}</div>
-                      ))}
+                      <div className="flex shrink-0 items-center gap-2">
+                        <select value={cur} onChange={(e) => setEdits({ ...edits, [h.id]: e.target.value })}
+                          className="rounded-lg border border-line bg-card px-2.5 py-1.5 text-[12.5px]" title="Accept as read or choose a corrected answer">
+                          {allowed.map((a) => <option key={a} value={a}>{say(a)}</option>)}
+                        </select>
+                        <Button small kind="primary" onClick={() => decide(h, "accept")}>
+                          {cur !== h.answer ? "Save correction" : cur === "not_mentioned" ? "Confirm not mentioned" : "Accept"}
+                        </Button>
+                        <Button small kind="danger" onClick={() => decide(h, "reject")}>Reject</Button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 gap-2">
-                      <Button small onClick={() => decide(h.id, "accept")}>{h.answer === "not_mentioned" ? "Agree, not mentioned" : "Accept"}</Button>
-                      <Button small kind="danger" onClick={() => decide(h.id, "reject")}>Reject</Button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </Card>
           )}

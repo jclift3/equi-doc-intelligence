@@ -492,7 +492,7 @@ def _related(c: SignalCandidate, pages: list[str]) -> list[dict]:
 
 def run_for_document(s: Session, doc, parsed, raw: bytes) -> None:
     """Read, check, judge and store a document's answers. Never raises on model failure: the numbers stand."""
-    from .db import ExtractionRun, Fact, Fund, Lesson, Signal
+    from .db import ExtractionRun, Fact, Lesson, Signal
     from .normalize import alias_key, names_match
 
     routes = settings.models

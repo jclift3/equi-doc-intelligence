@@ -66,7 +66,6 @@ def test_pipeline_validates_escalates_and_records_provenance(db, corpus):
 def test_unescalated_hallucination_goes_to_review(db, corpus, monkeypatch):
     from sqlalchemy import select
 
-    from docintel.config import settings
     from docintel.db import Fact, session_scope
     from docintel.pipeline import ingest_bytes
 

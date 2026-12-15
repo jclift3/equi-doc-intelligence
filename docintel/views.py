@@ -1,4 +1,4 @@
-"""Read models shared by every front end (the web app's API and the Streamlit app). Plain data, all computed in code."""
+"""Read models for the web API: plain data frames computed deterministically in code."""
 
 from __future__ import annotations
 

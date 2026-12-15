@@ -16,10 +16,10 @@ import re
 from collections import Counter
 
 import pandas as pd
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from . import analytics as an
-from .db import Document, TraceEvent, engine, session_scope
+from .db import Document, TraceEvent, session_scope
 from .normalize import format_value
 from .schemas import METRICS, MetricKind, PeriodType
 

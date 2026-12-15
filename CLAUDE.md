@@ -22,7 +22,8 @@ This file is read by coding agents before they change anything. It is short on p
 
 | Command | Needs a model key | What it tells you |
 |---|---|---|
-| `make test` | no | about 210 unit and fault-injection tests |
+| `make test` | no | 234 unit and fault-injection tests |
+| `make check` | no | lint (`ruff`), tests, key-free error-injection gate, and TypeScript/Vite UI build |
 | `python -m evals.inject_errors --no-write --gate` | no | the checks still stop the required share of broken numbers |
 | `python -m evals.retrieval_eval` | no (open embedding model; keyword arm only without it) | search: the right passage ranked first, words vs meaning vs both |
 | `python -m evals.signals_eval --gate` | yes | statements against hand labels, planted errors, judge calibration |

@@ -41,7 +41,7 @@ from docintel.normalize import month_end, parse_number  # noqa: E402
 from docintel.parsing import parse  # noqa: E402
 from docintel.schemas import METRICS, MetricKind  # noqa: E402
 from docintel.validate import (  # noqa: E402
-    _CURRENCY_WORDS, _FREQUENCY_WORDS, _HWM_WORDS, Candidate, check_document, check_value, norm_text,
+    _CURRENCY_WORDS, _FREQUENCY_WORDS, _HWM_WORDS, Candidate, check_document, check_value,
 )
 
 CORPUS = HERE / "corpus"
@@ -89,8 +89,8 @@ _HINTS = {
 def _line_score(line: str, metric: str, period: date | None) -> int:
     low = line.lower()
     hint = _HINTS.get(metric)
-    words = hint(period) if hint and period else [w for w in metric.split("_") if len(w) > 3]
-    return sum(w in low for w in words) + (str(period.year) in low if period else 0)
+    words = hint(period) if hint and period else [w for w in metric.split("_") if len(w) > 2]
+    return 2 * sum(w in low for w in words) + (str(period.year) in low if period and not METRICS[metric].is_term else 0)
 
 
 def _term_words(metric: str, value: str) -> tuple[str, ...]:
@@ -118,7 +118,7 @@ def locate(fact: dict, pages: list[str]) -> Located | None:
             if METRICS[fact["metric"]].kind == MetricKind.TEXT:
                 low = line.lower()
                 if any(w in low for w in _term_words(fact["metric"], fact["text_value"])):
-                    score = _line_score(line, fact["metric"], None)
+                    score = (_line_score(line, fact["metric"], None), True)
                     if best is None or score > best[0]:
                         cand = Candidate(**base, value=None, value_as_printed="", raw_value=None, source_quote=line,
                                          page=pno, text_value=fact["text_value"])
@@ -129,7 +129,7 @@ def locate(fact: dict, pages: list[str]) -> Located | None:
                 for s in SCALES[METRICS[fact["metric"]].kind]:
                     if x and abs(abs(x) * s - abs(v)) <= abs(v) * 1e-9 + 1e-12:
                         raw = abs(x) if v >= 0 else -abs(x)  # a sign stated in words ("lost 0.85%") is the model's
-                        score = _line_score(line, fact["metric"], period)
+                        score = (_line_score(line, fact["metric"], period), s == 1.0)
                         if best is None or score > best[0]:
                             cand = Candidate(**base, value=v, value_as_printed=tok, raw_value=raw, source_quote=line, page=pno)
                             best = (score, Located(cand, s, toks))
@@ -255,7 +255,7 @@ def run_checks(cands: list[Candidate], pages: list[str], as_of: date | None) -> 
     for c in cands:
         c.checks = {}
         check_value(c, pages, True, today=TODAY, as_of=as_of)
-    check_document(cands)
+    check_document(cands, pages)
     return cands
 
 

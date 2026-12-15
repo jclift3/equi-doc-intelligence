@@ -61,7 +61,7 @@ def run(label: str) -> None:
     from sqlalchemy import select
 
     from docintel.connectors.local import LocalFolder
-    from docintel.db import Document, ExtractionRun, Fact, init_db, session_scope
+    from docintel.db import Document, ExtractionRun, init_db, session_scope
     from docintel.normalize import format_value
     from docintel.sync import sync_once
 

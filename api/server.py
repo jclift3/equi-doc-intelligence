@@ -28,7 +28,7 @@ from docintel import llm, monitor, observe
 from docintel import public as public_docs
 from docintel.config import ROOT, hide_model_names, settings
 from docintel.explore import DEFAULT_QUESTIONS, popular_questions, suggest_followups
-from docintel.db import Document, ExtractionRun, Fact, Flag, Fund, get_state, init_db, session_scope, set_state
+from docintel.db import Document, ExtractionRun, Fact, Flag, Fund, get_state, init_db, session_scope
 from docintel.normalize import format_value
 from docintel.query import (ask, current_facts, facts_frame, tool_compare_funds, tool_correlation, tool_data_coverage,
                             tool_fund_terms, tool_reported_vs_computed)
@@ -498,16 +498,24 @@ def decide_signal(signal_id: int, d: SignalDecision):
 
 @app.get("/api/review")
 def review():
+    from docintel.db import Signal
+
     with session_scope() as s:
-        pending = s.scalars(select(Fact).where(Fact.status == "needs_review").order_by(Fact.document_id, Fact.id).limit(100)).all()
+        pending = s.scalars(select(Fact).join(Document, Fact.document_id == Document.id)
+                            .where(Fact.status == "needs_review", Document.status != "superseded")
+                            .order_by(Fact.document_id, Fact.id).limit(100)).all()
         items = [{"id": f.id, "fund": f.fund.name, "share_class": f.share_class or "", "metric": f.metric, "metric_label": LABELS[f.metric],
                   "period": f.period_end, "display": format_value(f.metric, f.value, f.text_value), "value": f.value, "text": f.text_value,
                   "document": f.document.name, "page": f.page, "quote": f.source_quote, "allowed": METRICS[f.metric].allowed or None,
                   "has_page_image": bool(f.document.raw_bytes_path and f.document.name.lower().endswith(".pdf") and f.page),
                   "failed": [{"check": k, "detail": v.get("detail", "")} for k, v in (f.checks or {}).items() if not v["ok"]]}
                  for f in pending]
+        held_statements = s.scalar(
+            select(func.count()).select_from(Signal).join(Document, Signal.document_id == Document.id)
+            .where(Signal.status == "needs_review", Document.status != "superseded")
+        ) or 0
         funds = [{"id": f.id, "name": f.name, "names": len(f.aliases)} for f in s.scalars(select(Fund).order_by(Fund.name))]
-    return clean({"items": items, "funds": funds})
+    return clean({"items": items, "held_statements": held_statements, "funds": funds})
 
 
 class Decision(BaseModel):

@@ -9,7 +9,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt ruff
+      - run: ruff check docintel api deploy evals tests
       - run: pytest -q
   eval-gate:
     # The evals that need no model key run on every change and can fail the build:
@@ -24,3 +25,14 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m evals.generate_corpus
       - run: python -m evals.inject_errors --no-write --gate
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build

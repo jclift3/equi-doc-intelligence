@@ -189,3 +189,78 @@ def test_a_bracketed_amount_in_thousands_is_not_a_scale_error():
     c = _run(cand(metric="withdrawals", period_end=date(2026, 9, 30), value=250_000.0, value_as_printed="(250.0)",
                   raw_value=-250.0, source_quote="Redemptions (250.0)"), pages)
     assert c.checks.get("unit_supported", {"ok": True})["ok"], c.checks
+
+
+def test_period_must_agree_with_month_or_year_named_in_quote():
+    # Quote explicitly says October, so dating the monthly return September fails period_valid.
+    pages = ["The Meridian Equity Long/Short Fund declined 0.85% net in October 2026."]
+    wrong_month = cand(period_end=date(2026, 9, 30), value=-0.0085, value_as_printed="0.85%", raw_value=-0.85,
+                       source_quote=pages[0])
+    check_value(wrong_month, pages, True, today=date(2026, 12, 3), as_of=date(2026, 10, 31))
+    assert not wrong_month.checks["period_valid"]["ok"]
+    assert "October" in wrong_month.checks["period_valid"]["detail"]
+
+    # Grid row prints year 2025, so dating the January cell 2024-12-31 fails period_valid.
+    grid_pages = ["2025 1.19 0.25 1.50 2.26"]
+    wrong_year = cand(period_end=date(2024, 12, 31), value=0.0119, value_as_printed="1.19", raw_value=1.19,
+                      source_quote=grid_pages[0])
+    check_value(wrong_year, grid_pages, True, today=date(2026, 12, 3), as_of=date(2026, 10, 31))
+    assert not wrong_year.checks["period_valid"]["ok"]
+    assert "2025" in wrong_year.checks["period_valid"]["detail"]
+
+    # Lowercase modal "may" ("investors may redeem") is never treated as the month of May.
+    prose = ["The Fund gained 1.20% in October; investors may redeem monthly."]
+    modal_ok = cand(period_end=date(2026, 10, 31), value=0.012, value_as_printed="1.20%", raw_value=1.20,
+                    source_quote=prose[0])
+    check_value(modal_ok, prose, True, today=date(2026, 12, 3), as_of=date(2026, 10, 31))
+    assert modal_ok.passed, modal_ok.checks
+
+
+def test_fund_terms_and_account_items_align_with_document_as_of_month():
+    pages = ["Minimum investment USD 1,000,000\nEnding capital 4,032.1"]
+    bad_term = cand(metric="min_investment", period_end=date(2026, 8, 31), value=1_000_000.0,
+                    value_as_printed="1,000,000", raw_value=1_000_000.0,
+                    source_quote="Minimum investment USD 1,000,000")
+    check_value(bad_term, pages, True, today=date(2026, 12, 3), as_of=date(2026, 9, 30))
+    assert not bad_term.checks["period_valid"]["ok"]
+
+    bad_acct = cand(metric="ending_balance", period_end=date(2026, 8, 31), value=4_032.1,
+                    value_as_printed="4,032.1", raw_value=4_032.1, source_quote="Ending capital 4,032.1")
+    check_value(bad_acct, pages, True, today=date(2026, 12, 3), as_of=date(2026, 9, 30))
+    assert not bad_acct.checks["period_valid"]["ok"]
+
+
+def test_share_class_checks_catch_contradictions_and_multi_class_ungrounded_aum():
+    pages = ["Strategy AUM: USD 438.5mm.\nClass A +2.07%\nClass I +2.15%"]
+    # Explicit quote contradiction: quote says Class A, value attributed to Class I.
+    contradicted = cand(fund_name="Halcyon", share_class="Class I", period_end=date(2026, 9, 30),
+                        value=0.0207, value_as_printed="+2.07%", raw_value=2.07, source_quote="Class A +2.07%")
+    check_value(contradicted, pages, True, today=date(2026, 12, 3), as_of=date(2026, 9, 30))
+    assert not contradicted.checks["share_class_supported"]["ok"]
+
+    # Multi-class document: fund-wide Strategy AUM pinned to Class A fails cross-candidate check.
+    aum_pinned = cand(fund_name="Halcyon", share_class="Class A", metric="fund_aum", period_end=date(2026, 9, 30),
+                      value=438.5e6, value_as_printed="438.5mm", raw_value=438.5,
+                      source_quote="Strategy AUM: USD 438.5mm.")
+    cls_i = cand(fund_name="Halcyon", share_class="Class I", period_end=date(2026, 9, 30),
+                 value=0.0215, value_as_printed="+2.15%", raw_value=2.15, source_quote="Class I +2.15%")
+    for x in (aum_pinned, cls_i):
+        check_value(x, pages, True, today=date(2026, 12, 3), as_of=date(2026, 9, 30))
+    check_document([aum_pinned, cls_i], pages)
+    assert not aum_pinned.checks["share_class_supported"]["ok"]
+    assert cls_i.passed, cls_i.checks
+
+
+def test_sibling_fund_clause_cannot_be_assigned_to_main_fund():
+    quote = "Terms are unchanged: both funds offer quarterly liquidity on 45 days' notice, and Fund II carries a 12-month soft lock."
+    pages = [quote]
+    wrong = cand(fund_name="Larkspur Relative Value Fund", metric="lockup_months", period_end=date(2026, 9, 30),
+                 value=12.0, value_as_printed="12-month", raw_value=12.0, source_quote=quote)
+    sibling = cand(fund_name="Larkspur Relative Value Fund II", metric="redemption_notice_days",
+                   period_end=date(2026, 9, 30), value=45.0, value_as_printed="45 days", raw_value=45.0,
+                   source_quote=quote)
+    for x in (wrong, sibling):
+        check_value(x, pages, True, today=date(2026, 12, 3), as_of=date(2026, 9, 30))
+    check_document([wrong, sibling], pages)
+    assert not wrong.checks["fund_supported"]["ok"]
+    assert sibling.passed, sibling.checks

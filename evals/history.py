@@ -29,7 +29,6 @@ def load_runs() -> list[dict]:
             continue  # a write-up, not a run report
         m = _metrics(md)
         qa = re.search(r"Accuracy: (\d+)/(\d+).*?cost \$(\d+(?:\.\d+)?)", md)
-        alerts = re.search(r"(\d+)/(\d+) expected alerts", md) or re.search(r"alerts.*?(\d+)/(\d+)", md)
         stamp, name = p.stem[:15], p.stem[16:]
         truth = int(m["truth_facts"])
         rows.append({

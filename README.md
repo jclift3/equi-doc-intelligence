@@ -1,134 +1,124 @@
 # Fund Document Intelligence
 
 [![tests](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/jclift3/equi-doc-intelligence/actions/workflows/tests.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-194e3b)
+![React 19 · TypeScript](https://img.shields.io/badge/web-React%2019%20%C2%B7%20TypeScript-23634c)
+[![License: MIT](https://img.shields.io/badge/license-MIT-e0a920)](LICENSE)
 
-Connect a Google Drive folder of messy fund documents (factsheets,
-statements, letters, scans, forwarded emails, spreadsheets) and get **one table of every fund's
-numbers**, filterable by fund and date, that you can **ask questions of in plain English**. New
-files dropped into the folder are read within seconds. Every value opens the page and line it came
+Connect one or more Google Drive folders of messy fund documents (factsheets,
+capital account statements, investor letters, scans, forwarded emails, spreadsheets) and get **one normalized table of every fund's
+numbers** plus **a structured profile of what every manager wrote** — filterable by fund and date, searchable by words and meaning, and queryable in plain English. New
+files dropped into a watched folder are picked up and read within seconds. Every value opens the page and line it came
 from, and nothing is trusted because a model said so.
 
 ![Overview: a monthly briefing, proof coverage, movers and the alerts that need attention, each with its quote](docs/img/app/overview.png)
 
 ## Try it hosted
 
-A hosted demo runs at **https://equi-docintel.fly.dev** (the login is sent separately). The workspace is preloaded
-with 46 documents (the synthetic test set, manager letters and real public factsheets), so every page works with
-no key. To ask questions or read new files, add your own model key under **Account**: it is kept only in your
-session's encrypted cookie, never on disk. You can also connect your own Google Drive folder, read-only.
-How it is deployed and secured: [docs/HOSTING.md](docs/HOSTING.md).
+A hosted demo runs at **https://equi-docintel.fly.dev** (sign-in credentials shared separately). The workspace is preloaded
+with 46 documents (the synthetic test set, manager letters and 16 real public fund documents), so every page works immediately with
+no key. To ask new questions or read new files, add your own model key under **Account**: it stays inside your
+browser's encrypted session cookie, never on disk. You can also connect your own Google Drive folders, read-only.
+Deployment and session security: [docs/HOSTING.md](docs/HOSTING.md).
 
 ## Run it locally
 
 ```bash
-make web     # first run: creates .venv, installs, copies .env.example to .env, opens http://localhost:8000
+make web     # first run: creates .venv, installs dependencies, copies .env.example to .env, opens http://localhost:8000
 ```
 
 Put a model API key in `.env` (the variable is named in [`.env.example`](.env.example)) and run
-`make web` again. Then either **Connect → Load the demo corpus** (no Google account needed), or
-**Connect → Google Drive**, sign in read-only and pick a folder
+`make web` again. Then either open **Connect → Demo corpus** (no Google account needed), or
+**Connect → Google Drive**, sign in read-only and add one or more folders to watch
 ([OAuth client setup, about five minutes, once](docs/DEEP_DIVE.md#connect-google-drive-about-5-minutes-once)).
 
 ```bash
-make test                                         # about 225 tests, about 30 s, no model key
-python -m evals.inject_errors --no-write --gate   # break correct numbers on purpose; no model key
-make live-demo                                    # onboarding and the live feed with a stand-in Drive, no keys
-make eval                                         # numbers, questions and alerts against ground truth, live, about $2
-python -m evals.signals_eval --gate               # what managers wrote, against hand labels, live, about $2
+make test                                         # 234 unit & fault-injection tests, ~30 s, no model key
+make check                                        # lint + tests + error-injection gate + TypeScript UI build
+python -m evals.inject_errors --no-write --gate   # break 1,537 correct numbers on purpose (floor 92%), no model key
+python -m evals.retrieval_eval --no-write         # hybrid keyword + local embedding search eval, no model key
+make live-demo                                    # onboarding and live feed with a stand-in Drive, no keys
+make eval                                         # numbers, questions and alerts against ground truth, live (~$2)
+python -m evals.signals_eval --gate               # manager statements against hand labels & judge calibration (~$2)
 ```
 
 ## What it does, and where to see it
 
 | What you need | Where to see it in 30 seconds |
 |---|---|
-| Connect a Google Drive folder and keep watching it | **Connect**: sign in (read-only scope), search for the folder, preview what it holds |
-| Read messy PDFs, HTML emails and CSVs from many managers, with no parser per document | **Documents**: 23 test documents in different layouts, including two scans, an email and three CSVs |
-| One table of all performance data, filtered by fund or date | **Data**: every value in one unit and sign convention; filters by fund, month and text; click a value to see its source page |
-| Ask questions such as "Which fund had the best January return?" | **Ask**: the model picks query tools, code does the ranking, every number in the answer is checked against the tools' output |
-| Read a new factsheet as soon as it lands in the folder | Drop a file into the Drive folder: the live feed shows it queued, read and checked, in about 20 seconds from upload |
-| Know what managers *said*, not only what they reported | **Manager letters**: the same set of questions for every letter, key-person and team changes quoted in the manager's words |
-| Fix a wrong value where you see it, and stop it happening again | **Flag it** on any value or statement; **Feedback** traces the cause, the correction is logged, and a repeatable cause proposes a rule |
+| Watch chosen Google Drive folders (one, several or one per fund) | **Connect**: sign in (`drive.readonly`), preview each folder before adding, add or remove watched folders at any time |
+| Read messy PDFs, HTML emails and CSVs across managers with no per-document parser | **Documents**: 23 synthetic documents in varied layouts (including two scans, an email and three CSVs) plus 16 real public filings |
+| One table of all performance data and terms, filtered by fund or date | **Data** & **Compare**: one unit and sign convention; return heatmaps, common-window Sharpe/drawdown/correlation, CSV export; click any value for its highlighted source page |
+| Ask questions such as *"Which fund had the best January return?"* | **Ask**: the model selects typed query tools, code runs the math and rankings, and every number in the prose is checked against tool outputs |
+| Process new factsheets automatically when they land in Drive | Drop a file into any watched Drive folder (or onto any app page): the floating live dock shows each check in real time, ~15–20 s end to end |
+| Query what managers *said*, not only what they reported | **Manager letters** & **Ontology**: 19 closed questions per letter with blind judge verification, key-person links and team-change alerts |
+| Trace, replay, flag and learn from mistakes | **Runs** inspects and replays any stored model call; **Flag it** on any item holds it immediately, traces the cause on **Feedback**, and proposes an approvable rule |
 
 ![Evidence for one value: the manager's sentence, the printed figure and every check it passed](docs/img/app/data-source.png)
 
-*Click any value for its evidence: the sentence it was read from, the figure as printed, and each check run in code.
-Here the sign came from the word "lost", and a check confirmed it.*
+*Click any value for its evidence: the sentence it was read from, the cropped PDF page highlight, the figure as printed, and each check run in code.
+Here the sign came from the word "lost", and a deterministic check confirmed it.*
 
 ## Results, with their denominators
 
-Measured on December 8, 2026: the live evals on the final code
-([numbers, Ask and alerts](evals/results/20261208-142218-final-main.md),
-[what managers wrote](evals/results/20261208-143818-final-main.md)), and onboarding with the real model and a real
-Drive folder earlier that day ([audit report](evals/results/20261208-audit.md)). The test documents are invented so the right
-answers are known; that also means I wrote them, so the misses below matter more than the hits.
+Measured on the live model and a real Google Drive folder ([numbers, Ask and alerts](evals/results/20261208-142218-final-main.md),
+[what managers wrote](evals/results/20261208-143818-final-main.md), [end-to-end Drive audit](evals/results/20261208-audit.md)), plus the deterministic error-injection and hybrid retrieval suites ([latest safety-net report](evals/results/20261215-141416-error-injection.md), [retrieval report](evals/results/20261207-144314-retrieval.md)). Because the synthetic test corpus is self-authored so every right answer is known, the misses and real-document read-through below matter more than the hits.
 
 | What was measured | Result |
 |---|---|
-| Values extracted, 23 documents, 8 managers | 369 of 370, 0 wrong; 1 value held for a person (a low-resolution scan). The miss is one fund term, which two earlier runs that day found, so it varies run to run |
-| Questions answered (rankings, compounding, terms, alerts, a prompt-injection trap) | 32 of 32, none errored; no answer cited an id or a number that no tool returned |
-| Alerts on planted events (outflows, a revised estimate, a doubled notice period) | 7 of 7, 0 extra |
-| Onboarding a 13-file Drive folder | 3 min 34 s; a new file dropped in afterwards was read 12 s after it was seen |
-| Broken numbers stopped by the checks (1,359 planted: wrong sign, unit, digit, period, fund) | 1,199, or 88%. Misses: a value dated one month early (64 of 178 get through), given to another share class (10 of 30), to another fund in the same document (3 of 11) |
-| 16 real public fund documents (no answer key) | read end to end; a read-through found 2 of 96 accepted statements wrong and 4 weak ([read-through](evals/results/20261207-public-funds-readthrough.md)) |
-| Cost | about 5 cents a demo document; about 16 cents a longer public one |
+| Values extracted, 23 documents, 8 managers | **369 of 370**, **0 wrong**; 1 value held for a person (a low-resolution scan). Earlier runs the same day hit 370 of 370, so 1 fund term varies run to run |
+| Questions answered (rankings, compounding, terms, alerts, prompt-injection traps) | **32 of 32**, 0 errored; 0 answers cited an unreturned ID or an unchecked number |
+| Alerts on planted events (outflows, revised estimate, doubled notice period, risk mismatch) | **7 of 7**, 0 extra |
+| Onboarding a 13-file Google Drive folder | **3 min 34 s**; a new letter dropped into Drive afterwards was detected in 6 s and finished 12 s later |
+| Broken numbers stopped by deterministic checks (1,359 harmful mutations across 1,537 planted) | **1,269 of 1,359 stopped (93.4%, CI floor 92%)**, 1 false alarm in 203 (the prompt-injection decoy). Wrong share class: **30 of 30 stopped (100%)**; month-early dates: **155 of 178 stopped + 10 conflict-flagged (13 missed)**; sibling fund: **9 of 11 stopped (2 missed)** |
+| Hybrid search (FTS5 keywords + local embeddings, 36 questions, 12 held out) | **25 of 36** ranked first (30 of 36 in top 3); held-out **7 of 12** first (3 of 8 held-out paraphrases missed top 5) |
+| 16 real public fund documents (no numeric answer key beyond 17/17 on 3 factsheets) | Read end to end; a manual read-through of 96 accepted statements found **2 wrong and 4 weak** ([read-through](evals/results/20261207-public-funds-readthrough.md)) |
+| Cost | ~$0.05 per demo document; ~$0.16 per longer public filing |
 
-![Every measure from the December 8 morning audit run, with its denominator](docs/img/audit-20261208.png)
+![Every measure from the December 8 live audit run, with its denominator](docs/img/audit-20261208.png)
 
 ## Why an allocator can trust the table
 
 A model proposes; code and a person decide.
 
-1. **Read.** The model returns each value with the figure as printed, its page and its sentence.
-   Tables that code can parse are read by code as a second opinion; scans get an independent OCR read.
-2. **Check in code.** The quote is in the document; the number is in the quote; sign, unit and
-   period agree with the sentence; monthly returns compound to the stated year to date; balances
-   roll forward; a passage written to steer an AI reader is never taken as data.
-3. **Escalate.** What fails goes to a stronger model with the whole document; its answer goes
-   back through the same checks.
-4. **A person.** What is still unsettled waits on the **Review** page beside its source, with the
-   reason it was held. Every decision is logged and kept as a test case.
-5. **Feedback.** Anyone who sees a wrong value or statement flags it where they see it. It is held
-   at once, code gathers its line, checks, run and every value printed the same way, and a person
-   settles it through a logged action. The decision becomes an eval case; a cause that could repeat
-   proposes a rule for the reader or the checks, which changes nothing until a person approves it.
+1. **Read.** The model returns each value with the figure as printed, its page and its verbatim sentence.
+   Year-by-month return grids are parsed directly in code as a second opinion; scanned PDFs get an independent Tesseract OCR read.
+2. **Check in code.** The quote exists in the document; the number appears in the quote; sign, unit, share class, sibling fund and
+   reporting period agree with the sentence and document as-of date; monthly returns compound to the stated year-to-date; balances
+   roll forward; passages written to steer an automated reader are blocked.
+3. **Escalate.** Failed items go once to a stronger model with the full document; its output must pass the exact same deterministic checks.
+4. **A person.** Anything still unsettled waits on the **Review** page beside its cropped source page and failed check (`J`/`K` navigation, `A` accept, `R` reject). Every human change runs through a declared action in [`docintel/ontology.py`](docintel/ontology.py), writes an audit log entry, and saves a regression case.
+5. **Feedback loop.** Anyone spotting an issue flags the value or statement in place. It is held immediately, [`docintel/feedback.py`](docintel/feedback.py) traces the quote, checks, model calls and matching patterns across the database, and settling a repeatable root cause proposes a rule that takes effect only after human approval.
 
 ![Review queue: each held value beside its quote and the check that held it](docs/img/app/review.png)
 
 ![Feedback: a flagged value with the line it rests on, the code's first guess at the cause, and the settle form](docs/img/app/feedback.png)
 
-Arithmetic (compounding, Sharpe, drawdown, rankings, counts) is always code, never a model.
+Arithmetic (compounding, Sharpe, Sortino, drawdown, volatility, correlation, rankings, counts) is always Python or SQL, never a model.
 
 ## Beyond the numbers: what managers wrote
 
-Every letter is also asked the same set of narrow questions, each with a fixed list of answers
-(did they cut risk? did a key person leave? is there a gate? what helped and what hurt?), so what
-managers *say* becomes rows you can filter, count and alert on. A blind judge checks each answer
-against its passage; on 24 hand-labelled letters, 81 of 82 labelled answers were found and none
-accepted wrong (the one miss was held for a person, and the reader was right), and 363 of 381 deliberately wrong
-answers were stopped; a second reviewer repaired 351 of those and let none back in
-([report](evals/results/20261208-143818-final-main.md)). The questions live in one file,
-[`docintel/taxonomy.py`](docintel/taxonomy.py), so adding one is adding an entry and its labelled answers.
+Every letter is asked the same 19 narrow questions with closed answer lists
+(did they cut risk? did a key person leave? is there a gate? what helped and what hurt?), turning prose into rows you can filter, count and alert on. A blind judge checks each answer
+against its quoted passage without seeing the document; on 24 hand-labelled letters, **81 of 82** labelled answers were found with **0 wrong accepted**, and **363 of 381** planted wrong
+answers were stopped — with a second reviewer repairing 351 of those and letting **0 wrong answers** back in
+([report](evals/results/20261208-143818-final-main.md)). All traits live in
+[`docintel/taxonomy.py`](docintel/taxonomy.py), so adding a trait is adding one declaration and its labelled test cases.
 
 ![Manager letters: checked answers, key-person and team changes in the manager's own words](docs/img/app/managers.png)
 
 ![Every manager, the same profile: managers against traits, with the answers that raise an alert marked](docs/img/profile.png)
 
-## What I would do next
+## What comes next
 
-- **Close the two weak checks**: compare a value's date with the month its sentence names, and
-  require the share class in the quote when a page has several. Each fix gets its case in the error-injection eval.
-- **Real documents with an answer key**, at scale: regulatory filings and published factsheets
-  cover thousands of managers; private letters come through the allocator's inbox and data room.
-- **Production hosting**: Postgres instead of SQLite, documents read in parallel, accounts with
-  each client seeing only their own data, and Drive push notifications instead of polling.
-- **The second reviewer drafts the rule** from a settled flag, so a person approves it instead of writing it.
-- **A master list of funds and share classes**, so identity does not rest on names.
+- **Labelled ground truth on real documents at scale**: expand beyond the 16 public filings to 50+ hand-labelled real factsheets, letters, capital account statements and Form ADV / 13F filings, adding boilerplate-disclaimer checks to the gate.
+- **Multi-tenant Postgres + parallel workers + Drive webhooks**: move from single-process SQLite and 5-second changes-feed polling to Postgres (`pgvector`), concurrent ingestion workers, per-client isolation, and HTTPS push notifications.
+- **Cross-vendor judge & master fund registry**: add a second provider adapter in [`docintel/llm.py`](docintel/llm.py) so reader and judge sit on independent model families, anchor fund identity on ISIN / LEI / CIK identifiers, and add a cross-encoder reranker for paraphrased search queries.
 
 ## Read more
 
-- [The long version](docs/DEEP_DIVE.md): every result run by run, the app page by page, the
-  ontology, how search works, tracing and replay of every model call, and models as configuration.
-- [Who it is for and why](docs/PRODUCT.md): the user, the bet, what I chose not to build.
-- [The hosted demo](docs/HOSTING.md): logins, per-session keys, deploy steps.
-- [Eval reports](evals/results/): every run, dated, including the ones that found my own mistakes.
-- [`CLAUDE.md`](CLAUDE.md): the rules a coding agent must keep in this repository.
+- [Architecture & deep dive](docs/DEEP_DIVE.md): every result run by run, the app page by page, the ontology, hybrid search staging, call-level tracing & replay, and model-routing benchmarks.
+- [Product memo](docs/PRODUCT.md): target users, adoption thesis, explicit trade-offs, and roadmap.
+- [Hosted demo guide](docs/HOSTING.md): per-browser encrypted session cookies, PKCE Drive OAuth, and Fly.io deployment.
+- [Evaluation reports](evals/results/): every dated run report, including early failures and root-cause notes.
+- [`CLAUDE.md`](CLAUDE.md): architectural invariants and verification gates for engineers and coding agents.

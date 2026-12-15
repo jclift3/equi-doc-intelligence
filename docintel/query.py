@@ -21,7 +21,7 @@ from . import analytics as an
 from .config import settings
 from .db import Document, Fact, Fund, session_scope
 from .normalize import alias_key, format_value, month_end, names_match, parse_period
-from .schemas import METRICS, TERMS, MetricKind, PeriodType
+from .schemas import METRICS, TERMS, PeriodType
 
 # --------------------------------------------------------------------------- #
 # Data access

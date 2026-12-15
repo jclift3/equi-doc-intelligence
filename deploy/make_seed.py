@@ -30,7 +30,7 @@ def main() -> None:
     src, dst = sqlite3.connect(f"file:{src_db}?mode=ro", uri=True), sqlite3.connect(OUT / "docintel.db")
     src.backup(dst)
     src.close()
-    dst.execute("DELETE FROM sync_state WHERE key = 'drive_folder_id' OR key LIKE 'last_sync:gdrive%'")
+    dst.execute("DELETE FROM sync_state WHERE key IN ('drive_folder_id', 'drive_folder_names') OR key LIKE 'last_sync:gdrive%'")
     dst.commit()
     paths = [r[0] for r in dst.execute("SELECT raw_bytes_path FROM documents WHERE raw_bytes_path IS NOT NULL")]
     docs = dst.execute("SELECT count(*) FROM documents WHERE status != 'superseded'").fetchone()[0]

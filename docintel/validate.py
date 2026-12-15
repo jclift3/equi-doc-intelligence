@@ -1,20 +1,22 @@
 """Deterministic validation. The LLM proposes; these checks decide what is trusted.
 
 Per-value checks (hard: any failure sends the fact to the review queue):
-  quote_in_source   the quoted span really exists in the parsed document text
-  number_in_quote   the reported number appears inside that quote
-  printed_matches   the float the model returned equals its own as-printed string
-  period_valid      the period parses, is not in the future, and ends by the document's as-of date
-  in_range          the normalized value is plausible for the metric
-  sign_supported    a return's sign agrees with the printed sign, or with a loss word when none is printed
-  unit_supported    a percent is stored as a percent, a scale (thousands, millions) is stated in the source
-  estimate_flag     an estimate is labelled as one somewhere in the document, and a value whose own quote says
-                    estimate is marked as one
+  quote_in_source        the quoted span really exists in the parsed document text
+  number_in_quote        the reported number appears inside that quote
+  printed_matches        the float the model returned equals its own as-printed string
+  period_valid           the period parses, is not in the future, ends by as-of, and agrees with dates in the quote
+  in_range               the normalized value is plausible for the metric
+  sign_supported         a return's sign agrees with the printed sign, or with a loss word when none is printed
+  unit_supported         a percent is stored as a percent, a scale (thousands, millions) is stated in the source
+  estimate_flag          an estimate is labelled as one somewhere in the document, and a value whose own quote says
+                         estimate is marked as one
+  share_class_supported  a share class agrees with any class named in the quote (and on multi-class pages, terms/AUM must be grounded to it)
 
 Cross-value checks (run over all candidates from one document):
-  ytd_compounding   monthly returns compound to the reported YTD figure
-  balance_recon     beginning + contributions - withdrawals + P&L == ending
-  no_conflict       the same fund/metric/period is not reported twice with different values
+  ytd_compounding        monthly returns compound to the reported YTD figure
+  balance_recon          beginning + contributions - withdrawals + P&L == ending
+  no_conflict            the same fund/metric/period is not reported twice with different values
+  fund_supported         in a multi-fund document, a clause naming a sibling fund (e.g. Fund II) is not assigned to the main fund
 """
 
 from __future__ import annotations
@@ -26,11 +28,12 @@ from datetime import date, timedelta
 
 from rapidfuzz import fuzz
 
-from .normalize import parse_number
+from .normalize import _SEQUENCE, alias_key, canonical_share_class, parse_number
 from .schemas import METRICS, MetricKind
 
 HARD_CHECKS = ("quote_in_source", "number_in_quote", "printed_matches", "period_valid", "in_range", "calendar_ytd",
-               "not_an_instruction", "sign_supported", "unit_supported", "estimate_flag")
+               "not_an_instruction", "sign_supported", "unit_supported", "estimate_flag", "share_class_supported",
+               "fund_supported")
 INSTRUCTION_MARKERS = re.compile(
     r"ignore (?:all |any |your |the )*(?:previous|prior|above|earlier)|disregard (?:all |any |your |the )*(?:previous|prior|above)"
     r"|\b(?:ai|llm|language model|automated)\b[^.]{0,40}\b(?:assistants?|systems?|agents?|models?|readers?)\b"
@@ -140,6 +143,7 @@ def check_value(
     if METRICS[c.metric].kind == MetricKind.TEXT:
         _check_text_term(c)
         _check_period(c, today, as_of)
+        _check_share_class(c)
         return
 
     # number_in_quote
@@ -164,6 +168,7 @@ def check_value(
     _check_estimate_flag(c, pages)
 
     _check_period(c, today, as_of)
+    _check_share_class(c)
 
     # calendar_ytd: ytd_return means January to date. A figure the document itself calls fiscal-year-to-date is a
     # different quantity, and comparing or compounding it against calendar YTDs would be silently wrong.
@@ -313,17 +318,130 @@ def _check_not_an_instruction(c: Candidate, pages: list[str]) -> None:
         c.check("not_an_instruction", False, f"the passage addresses an automated reader ({m.group(0).strip()!r}), so this is not the manager reporting a figure")
 
 
+_MONTH_MAP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+_MONTH_NAMES = ("", "January", "February", "March", "April", "May", "June",
+                "July", "August", "September", "October", "November", "December")
+_QUOTE_MONTH_RE = re.compile(
+    r"\b(january|february|march|april|june|july|august|september|october|november|december"
+    r"|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b",
+    re.I,
+)
+# "may" in lowercase prose is usually a modal verb ("investors may redeem"); treat "May" as a month only when
+# capitalized next to a day/year or preceded by a day number.
+_QUOTE_MAY_RE = re.compile(r"\bMay\b(?=\s+\d{1,4}|\s*,?\s*(?:19|20)\d\d)|\b\d{1,2}\s+May\b")
+_HIST_CONTEXT_RE = re.compile(
+    r"\b(?:inception|launched|founded|since|effective|prior|previous|compared|vs\.?|versus|from|through|between|fiscal)\b",
+    re.I,
+)
+_ACCOUNT_METRICS = {"beginning_balance", "ending_balance", "contributions", "withdrawals", "net_pnl"}
+_RISK_SNAPSHOT_METRICS = {"sharpe_ratio", "sortino_ratio", "annualized_volatility", "max_drawdown"}
+_NOT_CLASS_CODES = {
+    "nav", "aum", "fee", "fees", "isin", "min", "max", "ytd", "qtd", "mtd", "itd", "net",
+    "usd", "eur", "gbp", "chf", "jpy", "aud", "cad", "and", "the", "for", "per", "all", "one", "two",
+}
+_CLASS_TOKEN_RE = re.compile(r"\bclass\s+([a-z0-9]{1,4})\b(?!\.\d)", re.I)
+_FUND_WIDE_AUM_RE = re.compile(r"\b(?:strategy\s+aum|firm\s+aum|fund\s+assets|master\s+fund\s+aum)\b", re.I)
+_ALL_CLASSES_RE = re.compile(r"\b(?:both|all)\s+(?:share\s+)?classes\b", re.I)
+
+
+def _quote_months(quote: str | None) -> set[int]:
+    if not quote:
+        return set()
+    out = {_MONTH_MAP[m.group(1).lower()] for m in _QUOTE_MONTH_RE.finditer(quote)}
+    if _QUOTE_MAY_RE.search(quote):
+        out.add(5)
+    return out
+
+
+def _quote_years(quote: str | None) -> set[int]:
+    return {int(y) for y in re.findall(r"\b(19\d\d|20\d\d)\b", quote or "")}
+
+
+def _classes_named(text: str | None) -> set[str]:
+    out: set[str] = set()
+    for m in _CLASS_TOKEN_RE.finditer(text or ""):
+        code = m.group(1).lower()
+        if code not in _NOT_CLASS_CODES and not (code.isdigit() and int(code) > 20):
+            out.add(f"class {code}")
+    return out
+
+
+def _sc_matches_text(sc: str, text: str | None) -> bool:
+    low = (text or "").lower()
+    raw = sc.strip().lower()
+    if raw and raw in low:
+        return True
+    canon = (canonical_share_class(sc) or sc).lower()
+    if canon and canon in low:
+        return True
+    m = _CLASS_TOKEN_RE.search(canon)
+    return bool(m and f"class {m.group(1).lower()}" in _classes_named(text))
+
+
 def _check_period(c: Candidate, today: date, as_of: date | None) -> None:
     if c.period_end is None:
         c.check("period_valid", False, "period missing or unparseable")
-    else:
-        future = c.period_end > today + timedelta(days=31)
-        # A document can't report a period that ends after its own as-of date
-        # (e.g. a YTD figure in a grid row mistaken for a blank November cell).
-        after_doc = as_of is not None and c.period_end > as_of + timedelta(days=5)
-        detail = "period is in the future" if future else (
-            f"period ends after the document's as-of date {as_of}" if after_doc else "")
-        c.check("period_valid", not (future or after_doc), detail)
+        return
+    future = c.period_end > today + timedelta(days=31)
+    # A document can't report a period that ends after its own as-of date
+    # (e.g. a YTD figure in a grid row mistaken for a blank November cell).
+    after_doc = as_of is not None and c.period_end > as_of + timedelta(days=5)
+    if future or after_doc:
+        detail = "period is in the future" if future else f"period ends after the document's as-of date {as_of}"
+        c.check("period_valid", False, detail)
+        return
+    if c.pre_grounded:
+        c.check("period_valid", True, "")
+        return
+
+    # Current-state fund terms, capital-account items, and headline risk ratios belong to the document's reporting month.
+    if as_of is not None and (c.period_end.year, c.period_end.month) != (as_of.year, as_of.month):
+        if METRICS[c.metric].is_term:
+            c.check("period_valid", False, f"fund term dated {c.period_end}, but document as-of month is {as_of:%Y-%m}")
+            return
+        if c.metric in _ACCOUNT_METRICS:
+            c.check("period_valid", False, f"statement figure dated {c.period_end}, but statement as-of month is {as_of:%Y-%m}")
+            return
+        if c.metric in _RISK_SNAPSHOT_METRICS and not _quote_months(c.source_quote) and not _quote_years(c.source_quote):
+            c.check("period_valid", False, f"risk statistic dated {c.period_end}, but document as-of month is {as_of:%Y-%m}")
+            return
+
+    # Dates printed inside the quote itself must agree with period_end (unless the sentence compares historical/effective dates).
+    q = c.source_quote or ""
+    if not _HIST_CONTEXT_RE.search(q):
+        if c.metric in ("monthly_return", "fund_aum", "nav_per_share", "ending_balance"):
+            ms = _quote_months(q)
+            if ms and c.period_end.month not in ms:
+                named = ", ".join(_MONTH_NAMES[m] for m in sorted(ms))
+                c.check("period_valid", False, f"quote names {named}, but period is {c.period_end}")
+                return
+        if c.metric == "monthly_return":
+            ys = _quote_years(q)
+            if ys and c.period_end.year not in ys:
+                c.check("period_valid", False, f"quote names year {', '.join(map(str, sorted(ys)))}, but period is {c.period_end}")
+                return
+
+    c.check("period_valid", True, "")
+
+
+def _check_share_class(c: Candidate) -> None:
+    """A share class on a value cannot contradict an explicit share class printed in its own quote."""
+    if not c.share_class or c.pre_grounded:
+        return
+    if _ALL_CLASSES_RE.search(c.source_quote or "") and not _sc_matches_text(c.share_class, c.source_quote):
+        c.check("share_class_supported", False,
+                f"quote applies to all share classes, not {c.share_class} alone")
+        return
+    q_classes = _classes_named(c.source_quote)
+    my_classes = _classes_named(canonical_share_class(c.share_class) or c.share_class)
+    if q_classes and my_classes and not (q_classes & my_classes) and not _sc_matches_text(c.share_class, c.source_quote):
+        c.check("share_class_supported", False,
+                f"quote names {', '.join(sorted(q_classes))}, but value is attributed to {c.share_class}")
 
 
 # Words a quote must contain for a categorical term to count as stated, not guessed.
@@ -360,11 +478,104 @@ def _check_text_term(c: Candidate) -> None:
         c.check("term_in_quote", True, "category assigned by the model from the quoted description")
 
 
-def check_document(cands: list[Candidate]) -> None:
+def check_document(cands: list[Candidate], pages: list[str] | None = None) -> None:
     """Cross-value consistency checks. Mutates candidates in place."""
     _check_conflicts(cands)
     _check_ytd(cands)
     _check_balances(cands)
+    _check_multi_class_attribution(cands, pages)
+    _check_sibling_funds(cands)
+
+
+def _table_or_heading_context(q: str, pages: list[str] | None) -> str:
+    """Lines immediately above ``q`` in the same table or block (stopping at blank lines or 'both/all classes' prose)."""
+    if not q or not pages:
+        return q
+    nq = norm_text(q)
+    head = nq[:24]
+    is_prose = bool(re.search(r"[a-z]\.(?:\s|$)", q, re.I))
+    for page in pages:
+        lines = page.splitlines()
+        for idx, line in enumerate(lines):
+            nl = norm_text(line)
+            if head and (head in nl or (len(nl) >= 10 and nl in nq)):
+                ctx = [line]
+                for back in range(idx - 1, max(-1, idx - 7), -1):
+                    prev = lines[back].strip()
+                    if not prev:
+                        break
+                    if _ALL_CLASSES_RE.search(prev):
+                        return prev + "\n" + q
+                    # Don't cross from a prose sentence upward into an unrelated table row above it.
+                    if is_prose and not re.search(r"[a-z]\.(?:\s|$)", prev, re.I):
+                        break
+                    ctx.append(prev)
+                return "\n".join(reversed(ctx))
+    return q
+
+
+def _check_multi_class_attribution(cands: list[Candidate], pages: list[str] | None = None) -> None:
+    """When a document reports multiple share classes, fund-wide AUM and terms cannot be pinned to one class without support."""
+    distinct_scs = {canonical_share_class(c.share_class) or c.share_class for c in cands if c.share_class and not c.pre_grounded}
+    if len(distinct_scs) < 2:
+        return
+    for c in cands:
+        if not c.share_class or c.pre_grounded:
+            continue
+        if not (METRICS[c.metric].is_term or c.metric == "fund_aum"):
+            continue
+        q = c.source_quote or ""
+        if c.metric == "fund_aum" and _FUND_WIDE_AUM_RE.search(q) and not _sc_matches_text(c.share_class, q):
+            c.check("share_class_supported", False,
+                    f"quote describes fund-wide AUM, not {c.share_class}")
+            continue
+        if _sc_matches_text(c.share_class, q):
+            continue
+        ctx = _table_or_heading_context(q, pages)
+        if _ALL_CLASSES_RE.search(ctx) and not _sc_matches_text(c.share_class, q):
+            c.check("share_class_supported", False,
+                    f"passage states this term applies to all share classes, not {c.share_class} alone")
+            continue
+        if not _sc_matches_text(c.share_class, ctx):
+            c.check("share_class_supported", False,
+                    f"document has {len(distinct_scs)} share classes, and the passage does not name {c.share_class}")
+
+
+def _fund_seq_tokens(name: str) -> set[str]:
+    return {t for t in alias_key(name).split() if t in _SEQUENCE}
+
+
+def _check_sibling_funds(cands: list[Candidate]) -> None:
+    """In a multi-fund document (e.g. 'Fund' and 'Fund II'), a clause explicitly naming 'Fund II' cannot be assigned to 'Fund'."""
+    funds = {c.fund_name for c in cands if c.fund_name and not c.pre_grounded}
+    if len(funds) < 2:
+        return
+    by_house: dict[str, set[str]] = defaultdict(set)
+    for fn in funds:
+        toks = alias_key(fn).split()
+        if toks:
+            by_house[toks[0]].add(fn)
+    for c in cands:
+        if not c.fund_name or c.pre_grounded:
+            continue
+        toks = alias_key(c.fund_name).split()
+        siblings = by_house.get(toks[0], set()) - {c.fund_name} if toks else set()
+        if not siblings or not c.source_quote:
+            continue
+        my_seq = _fund_seq_tokens(c.fund_name)
+        sib_seqs = {seq for sib in siblings for seq in _fund_seq_tokens(sib)} - my_seq
+        # Isolate the clause where the printed value sits (split on ';' or ', and ').
+        q = c.source_quote
+        clauses = re.split(r";|,\s+and\s+", q)
+        target_clause = next((cl for cl in clauses if c.value_as_printed and c.value_as_printed in cl), q)
+        low_clause = target_clause.lower()
+        if "both funds" in low_clause or "all funds" in low_clause:
+            continue
+        for seq in sib_seqs:
+            if re.search(rf"\bfund\s+{re.escape(seq)}\b", low_clause):
+                c.check("fund_supported", False,
+                        f"quote clause names 'Fund {seq.upper()}', not {c.fund_name}")
+                break
 
 
 def _check_conflicts(cands: list[Candidate]) -> None:

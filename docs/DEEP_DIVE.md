@@ -12,6 +12,8 @@ sentence it came from.
 
 ![Messy fund documents in. A table you can trust out. 369 of 370 numbers found in 23 test documents, 0 wrong numbers let through, 5 cents per document](img/hero.png)
 
+![System architecture: two narrow readers, deterministic checks and a blind judge, escalation to a stronger reviewer, and a person for anything unsettled, with tracing and replay underneath](img/system.png)
+
 **In one minute**
 
 - **The idea.** A model reads; code and a second, separate check decide what to trust. Every
@@ -22,9 +24,9 @@ sentence it came from.
   traits per manager, in rows
   you can filter, count and alert on. See [Meaning, not just tables](#meaning-not-just-tables).
 - **The results** (Dec 8 run on the final code, [report](../evals/results/20261208-142218-final-main.md)). 369 of 370 numbers found in 23 deliberately messy documents, none wrong,
-  32 of 32 questions answered, about 5 cents a document. 17 of 17 on three real public factsheets.
-- **Tested, not assumed.** We broke 1,537 correct numbers on purpose; the checks stopped 88%.
-- **Run it.** `make web`, then **Connect → Load the demo corpus**. `make test` needs no model key.
+  32 of 32 questions answered, about 5 cents a document. 17 of 17 on three hand-labelled public factsheets, plus 16 real public fund documents read end to end ([public run](img/public-funds.png)).
+- **Tested, not assumed.** We broke 1,537 correct numbers on purpose; the checks stopped 93% (up from 74% in the first run and 88% before quote-date, share-class and sibling-fund checks).
+- **Run it.** `make web`, then **Connect → Demo corpus**. `make test` needs no model key.
 - **Read more.** Who it's for and the trade-offs: [docs/PRODUCT.md](PRODUCT.md). How it's
   measured: [Results](#results).
 
@@ -142,13 +144,13 @@ including the two faults in my own harness that the first one found, are written
   the sibling fund's number, a wrong estimate flag...), and runs the real checks again. Its
   first run stopped 74% of the broken values and exposed four holes: a one-digit misread
   copied into the quote passed the fuzzy quote match, and sign, scale and the estimate flag
-  were never checked. Each now has a check and a test, and the second run stops 88% with one
-  false alarm (a value quoted from the prompt-injection note, held by design). What still gets
-  through, and why, is in the
-  [report](../evals/results/20261206-015914-error-injection-2-after-fixes.md): mostly a value
-  dated a month early or given to a sibling share class, where the number and quote are right.
-  No API calls, about 12 seconds, and a test keeps the catch rates from slipping. The full
-  live eval run after the change
+  were never checked. Adding those checks raised the stop rate to 88%, and adding quote-date,
+  reporting-period, share-class and sibling-fund checks raised it to **93%** (100% on wrong share
+  class, 93% stopped or conflict-flagged on month-early dates) with one false alarm (a value
+  quoted from the prompt-injection note, held by design). What still gets through, and why, is in
+  the [latest report](../evals/results/20261215-141416-error-injection.md). No API calls, about
+  15 seconds, and a CI gate keeps the catch rates above the 92% floor. The full live eval run
+  after the change
   ([report](../evals/results/20261205-201117-new-checks.md)) still had no wrong value and 32 of 32
   questions. It showed one false alarm from the new checks on real model output: a bracketed
   "(250.0)" withdrawal on a statement in thousands was held as a scale error because the
@@ -234,24 +236,19 @@ exact quote and every check it passed.
 For a PDF, the evidence panel shows the page itself with the quote highlighted and the
 printed figure outlined, so checking a number takes a glance, not a search.
 
-![Data page: monthly returns heatmap, data points, and the evidence panel for one value](img/app-data.png)
+![Data page: monthly returns heatmap, data points, and the evidence panel for one value](img/app/data.png)
 
 **Compare funds like for like.** Same months for every fund, risk/return chart, correlation,
-and a check of what managers report against what their own monthly returns show.
+terms side by side, and a check of what managers report against what their own monthly returns show.
 
-![Compare page: scorecard over a common window, return vs volatility chart, correlation matrix, and reported vs computed figures](img/app-compare.png)
-
-**Terms side by side.** Fees and liquidity as each fund's documents state them. Fund-wide
-terms fill in for every share class; select a row to see each term's quote.
-
-![Terms table: strategy, currency, fees, hurdle, high-water mark, dealing, notice, lock-up, minimum and max wait for each fund](img/app-terms.png)
+![Compare page: scorecard over a common window, return vs volatility chart, correlation matrix, terms, and reported vs computed figures](img/app/compare.png)
 
 **Alerts.** Every alert is a sentence with numbers, and opens to the values and quotes behind
 it. Thresholds live in [`docintel/monitor.py`](../docintel/monitor.py), not in a prompt.
 
-![Overview page: counts, the month's movers, the alerts that need attention and every fund at a glance](img/web-overview.png)
+![Overview page: monthly briefing, proof coverage, movers, alerts with quotes, and every fund at a glance](img/app/overview.png)
 
-The Overview page is the landing page: what came in, what moved this month, and what needs a person. The screenshot is the demo corpus loaded from ground truth.
+The Overview page is the landing page: what came in, what moved this month, and what needs a person.
 
 **Ask, as a conversation.** Ask anything: rankings, filters, averages by strategy or year, trends,
 fees, red flags, what a manager wrote. The model only picks typed queries; a flexible
@@ -262,14 +259,13 @@ step shows live as it runs, every number is checked against the tool results, an
 suggested next questions appear under each answer, written from the answer and from what people
 ask most.
 
-![Ask: an average-by-strategy answer with an inline bar chart, number check, sources and follow-up suggestions](img/web-ask-chat.png)
+![Ask: an answer with its side-by-side sources panel, inline chart, number check, and follow-up suggestions](img/app/ask.png)
 
-**Search everything.** ⌘K searches fund names and the full text of every document (SQLite FTS5,
-BM25 ranking, stemmed), with the page and the matching words highlighted, or sends the text to
-Ask. The Data page filters by fund, date range and free text. Both screenshots use the demo
-corpus loaded from ground truth with a scripted model, since they were taken without an API key.
+**Search everything.** ⌘K searches fund names and passages across every document by both words
+(SQLite FTS5, BM25 ranking, stemmed) and meaning (local embeddings), with the page and matching
+words highlighted, or sends the text to Ask. The Data page filters by fund, date range and free text.
 
-![Search: a fund match and ranked document hits with highlighted snippets](img/web-search.png)
+![Search: hybrid keyword and meaning search with highlighted snippets and match tags](img/app/search.png)
 
 ### The harness around the model
 
@@ -284,22 +280,20 @@ The model is one component. What surrounds it is what makes the system dependabl
 
 ![Ask anything. Every number in the answer is checked. Example: which fund had the best January 2026 return; 32 of 32 test questions answered correctly](img/ask.png)
 
-`tests/test_harness.py` injects each of these faults and proves the behaviour. The Runs page shows the traces:
+`tests/test_harness.py` injects each of these faults and checks the behaviour. The Runs page shows the traces and lets you inspect or replay each recorded model call:
 
-![Runs page: five runs, two recovered and one failed, with the failed run's trace showing three attempts and the rollback](img/web-runs.png)
+![Runs page: traced runs, failure breakdown, step-by-step timeline, and replayable model calls](img/app/runs.png)
 
-The screenshot is the fault-injection scenarios run through the real pipeline with a scripted model.
+The Evals page reads the committed run reports: the trend across runs, how the eval set grew, the error-injection safety-net breakdown, and a log of every failure the evals exposed with its root cause, fix and the guard that now covers it (`evals/improvements.json`).
 
-The Evals page reads the committed run reports: the trend across runs, how the eval set grew, and a log of every failure the evals exposed with its root cause, fix and the guard that now covers it (`evals/improvements.json`).
+![Evals page: run history, eval set growth, safety-net catch rates, and the log of failures caught and fixed](img/app/evals.png)
 
-![Evals page: run history, eval set growth and the log of failures caught and fixed](img/web-evals.png)
-
-![Alerts page: assets fell at Juniper, Northbrook's notice period doubled, and Cobalt's estimate was revised by 85 bp](img/app-alerts.png)
+![Alerts page: assets fell at Juniper, Northbrook's notice period doubled, and Cobalt's estimate was revised by 85 bp](img/app/alerts.png)
 
 <table>
 <tr>
-<td width="50%"><b>Ask.</b> The model picks a query tool and code computes the answer. Every figure cites a data point.<br><br><img src="img/app-ask.png" alt="Ask page answering which fund had the best January 2026 return, with cited sources"></td>
-<td width="50%"><b>Review queue.</b> Anything that fails a check waits here for a person: accept, correct or reject.<br><br><img src="img/app-review.png" alt="Review queue showing values from a scanned factsheet that could not be verified"></td>
+<td width="50%"><b>Manager letters & feedback.</b> Every letter is asked the same 19 questions with checked passages; any value or statement can be flagged and settled into a rule.<br><br><img src="img/app/feedback.png" alt="Feedback page tracing a flagged value to its line, checks, and settle form"></td>
+<td width="50%"><b>Review queue.</b> Anything that fails a check waits here for a person beside its source page crop: accept, correct or reject.<br><br><img src="img/app/review.png" alt="Review queue showing held values beside their quote and failed check"></td>
 </tr>
 </table>
 
@@ -309,7 +303,7 @@ The Evals page reads the committed run reports: the trend across runs, how the e
 make web        # first run: creates .venv, installs, copies .env.example to .env, then opens http://localhost:8000
 ```
 
-Add your model provider's key to `.env` (the variable is named in `.env.example`), then run `make web` again. The web app is prebuilt in `web/dist`, so Node is not needed to run it (`make ui` rebuilds it). `make app` opens the earlier Streamlit app over the same data. Optional: `brew install tesseract` (or `apt install tesseract-ocr`) lets scanned PDFs be checked by OCR. Without `make`:
+Add your model provider's key to `.env` (the variable is named in `.env.example`), then run `make web` again. The web app is prebuilt in `web/dist`, so Node is not needed to run it (`make ui` rebuilds it). Optional: `brew install tesseract` (or `apt install tesseract-ocr`) lets scanned PDFs be checked by OCR. Without `make`:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -318,9 +312,9 @@ cp .env.example .env            # add your model key
 uvicorn api.server:app --port 8000   # then open http://localhost:8000
 ```
 
-**Connect → Load the demo corpus** ingests the 21 test documents without needing Google.
+**Connect → Demo corpus** ingests the synthetic corpus and manager letters without needing Google, and **16 real documents** fetches and reads the public fund set.
 To use your own Drive, set up the OAuth client below, then choose **Connect → Connect
-Google Drive** and pick a folder.
+Google Drive** and add one or more folders to watch.
 
 ```bash
 make test                     # the unit tests, about 30 s, no model key needed
@@ -408,6 +402,8 @@ choose a setting ([report](../evals/results/20261207-144314-retrieval.md), `make
 | Meaning only | 21 of 36 | 26 |
 | Both | 25 of 36 | 30 |
 
+![Retrieval evaluation: keyword vs meaning vs hybrid across exact and paraphrased questions](img/retrieval-eval.png)
+
 Exact names and phrases: 12 of 12 first with both, where meaning alone gets 9. Reworded questions:
 13 of 24 first, where words alone get 3. On the held-out questions alone it is 7 of 12 first, so
 this is the honest weak spot: three of the eight held-out reworded questions are not in the top five at all, and on one of them keyword search alone ranked the right passage fourth while the blend dropped it. The first
@@ -474,7 +470,7 @@ reviewer switched off to isolate the reader; with it on, 82 of 82 were found.)
 | Automated graders are calibrated against human review | The judge is scored against hand labels in every run of `evals/signals_eval.py`. |
 | Model-agnostic, routed on quality, cost and latency | Per-job routes, `provider:model` ids, one adapter interface, failover on outage, model flags on the evals. |
 | Built for a regulated firm: logged, attributable, reviewable | Every change a person makes is a declared action, logged with who, when, before and after. Every value keeps its quote, page, model call, checks and who settled it. A new version of a document supersedes the old one; the old one stays on record with the values read from it, which stop counting. |
-| Engineers work alongside coding agents | [`CLAUDE.md`](../CLAUDE.md) states the rules an agent must keep and the commands that prove a change is safe. The tests run without a model key. |
+| Engineers work alongside coding agents | [`CLAUDE.md`](../CLAUDE.md) states the rules an agent must keep and the commands that check a change is safe. The tests run without a model key. |
 
 
 ### How I know it works
@@ -507,14 +503,15 @@ nothing about the checks. So the evals break correct answers deliberately and co
 
 | | Result | Report |
 |---|---|---|
-| Broken numbers stopped (1,537 planted: wrong sign, unit, period, digit, fund) | 88% | [error injection](../evals/results/20261206-015914-error-injection-2-after-fixes.md) |
-| The same test before I added three checks it showed were missing | 74% | [before](../evals/results/20261206-015901-error-injection-1-before-fixes.md) |
+| Broken numbers stopped (1,537 planted: wrong sign, unit, period, digit, class, fund) | 93% | [error injection](../evals/results/20261215-141416-error-injection.md) |
+| Earlier pass after sign, unit, scale and quote-digit checks | 88% | [second pass](../evals/results/20261206-015914-error-injection-2-after-fixes.md) |
+| The same test before adding those checks | 74% | [before](../evals/results/20261206-015901-error-injection-1-before-fixes.md) |
 | Wrong profile answers stopped (386 planted) | 367, or 95% | [taxonomy-3](../evals/results/20261207-103553-taxonomy-3.md) |
 | Of those 367, repaired by the second reviewer with passages that are in the document | 351 | same run |
 | Planted errors the second reviewer let back in | 0 | same run |
 | Wrong numbers in Ask answers caught by the answer check, with no false alarm on 92 real answers | 94% | [answer check](../evals/results/20261206-answer-check-replay.md) |
 
-12% of broken numbers and 5% of wrong statements still get through the checks. Those reports list
+7% of broken numbers and 5% of wrong statements still get through the checks. Those reports list
 which kinds, and that list is the work queue.
 
 **3. Against the graders themselves.** How do I know the evals measure the right thing?
@@ -557,14 +554,16 @@ below the floor. The live evals run with `--gate` before a prompt, a model or a 
 - `quote_in_source`: the quote exists in the document.
 - `number_in_quote`: the number appears inside the quote.
 - `printed_matches`: the returned number equals the number as printed.
-- `period_valid`: the period is real and not after the document's own date.
+- `period_valid`: the period is real, not after the document's own date, aligns with the reporting month for fund terms, account statements and headline risk stats, and agrees with months or years named inside the quote.
 - `calendar_ytd`: a year-to-date figure whose own quote says "fiscal" is not a calendar YTD.
 - `in_range`: the value is plausible for that metric.
+- `share_class_supported`: a share class never contradicts an explicit class named in the quote, and on multi-class documents fund-wide AUM and "both classes" terms cannot be pinned to one class.
 
 Each document is checked for:
 - `ytd_compounding`: monthly returns compound to the stated YTD, within 25 bps.
 - `balance_recon`: opening + subscriptions − redemptions + P&L = closing.
 - `no_conflict`: the same fund, metric and period isn't reported twice with different values.
+- `fund_supported`: in a multi-fund document, a clause explicitly naming a sibling vehicle (such as Fund II) cannot be assigned to the main fund.
 
 Across documents:
 - `corroborated`: a value its own document can't vouch for (a scan with no text layer, a quote
@@ -631,25 +630,28 @@ and raw output, which is the audit trail.
   the old version.
 - **SQLite + SQLAlchemy.** It needs no setup, and `DATABASE_URL` switches to Postgres. The
   facts table maps directly onto BigQuery.
-- **One core, two front ends.** `docintel/` holds all the logic. `api/server.py` is a thin FastAPI
-  layer over it, and `web/` is a React app that talks only to that API. The first UI was
-  Streamlit (`app/`), kept because it proves the core does not depend on its front end. Options
-  B and C would add endpoints and pages, not a second system.
+- **One core, thin web boundary.** `docintel/` holds all extraction, validation, search, ontology
+  and analytics logic. `api/server.py` (with `api/hosted.py` for hosted sessions) is a thin FastAPI
+  layer over it, and `web/` is a React + TypeScript app that talks only to that API.
 - **Facts as rows.** One normalized row per number, with its source, makes filtering,
   ranking, conflict detection and audit simple.
-- **Synthetic corpus.** Real manager documents are confidential. Generated ones give exact
-  ground truth, and the corpus grows with each failure mode found.
+- **Synthetic corpus plus real public filings.** Real private manager documents are confidential.
+  Generated ones give exact ground truth, and 16 real public fund factsheets, letters and SEC
+  filings test real-world formatting and boilerplate.
 - **Signs from prose.** In "the fund lost 1.84%", the sign comes from the model. Code now
   checks that a negative has a loss word and that a printed sign is kept, but "lost" turned
   into a gain would still pass.
-- **Attribution.** A right number given to a sibling share class or fund in the same document
-  passes about a third of the time in the error-injection eval, because the number, quote and
-  date are all correct. It shows up as a source conflict when another document has the value.
+- **Remaining date and sibling-fund edge cases.** Explicit month/year mismatches in quotes,
+  wrong share classes (100% caught) and sibling-fund clauses are now checked, leaving about 7% of
+  planted errors (mostly table cells whose line prints no date or multi-fund shared-clause terms)
+  to cross-document conflict detection.
 - **Scanned PDFs.** The model reads the page images. A value is trusted only when OCR reads
   the same number or another verified document states it; on a poor scan that leaves some
   values for a person (here, one YTD figure). Without Tesseract installed, every scanned value
   that no other document confirms goes to review. The source-page highlight does not work on scans.
-- **Single user, local.** The OAuth token and the database live on disk.
+- **Single-process persistence.** Locally, OAuth tokens and SQLite live on disk; in hosted mode
+  (`DOCINTEL_HOSTED=1`), model keys and Google tokens stay in per-browser encrypted cookies while
+  sharing one SQLite workspace volume.
 
 </details>
 
@@ -658,51 +660,59 @@ and raw output, which is the audit trail.
 
 ```
 docintel/
-  schemas.py      metric vocabulary + the Pydantic contract the LLM fills
+  schemas.py      metric vocabulary + Pydantic contracts for structured model output
   parsing.py      bytes → page-numbered text / DataFrame
-  extract.py      prompts, LLM calls, CSV mapping
-  normalize.py    numbers, units, periods, fund identity
-  validate.py     deterministic checks
-  pipeline.py     orchestration, escalation, storage
-  query.py        query tools + tool-using Q&A
-  analytics.py    derived metrics: Sharpe, drawdown, correlation, common windows
-  connectors/     gdrive.py, local.py (same interface)
-  sync.py         polling worker
-  trace.py        run traces (kept even when a run fails)
-  observe.py      read side of the traces: runs, latency, cost, where things break
-api/              FastAPI layer over docintel
-web/              React + TypeScript + Tailwind app (built to web/dist)
-app/              the earlier Streamlit UI, same data
-evals/            corpus generator, ground truth, scorer, results
-docs/figures/     make_figures.py and story_figures.py build the diagrams above from evals/results
-tests/            unit + pipeline tests with a scripted LLM
+  grids.py        deterministic year-by-month return grid parser
+  ocr.py          independent Tesseract second read on scanned PDFs
+  extract.py      prompts, model calls, CSV column mapping
+  normalize.py    numbers, units, periods, share classes, fund identity
+  validate.py     deterministic per-value and cross-document checks
+  taxonomy.py     the 19 manager-commentary questions and allowed answers
+  signals.py      reader, code checks, blind judge, second reviewer, readouts
+  ontology.py     typed objects, links, interfaces, logged actions, functions
+  feedback.py     user flags, automated root-cause trace, rule proposals
+  retrieve.py     metadata filter + hybrid FTS5 keyword & local embedding search
+  pipeline.py     idempotent ingestion, escalation, corroboration, recovery
+  query.py        typed query tools, chart builder, prose number verification
+  explore.py      starter and follow-up question suggestions
+  analytics.py    Sharpe, Sortino, drawdown, volatility, correlation, common windows
+  monitor.py      deterministic numerical and manager-statement alerts
+  llm.py          provider-agnostic client, retries, failover, tracing, embeddings
+  trace.py        run and span recorder (persisted outside data transactions)
+  observe.py      run summaries, latency percentiles, cost and failure breakdowns
+  replay.py       call-level inspection, field-by-field diff, cross-model replay
+  activity.py     real-time ingestion stage feed
+  public.py       manifest downloader and loader for 16 real public fund documents
+  connectors/     gdrive.py (multi-folder OAuth + changes feed), local.py
+  sync.py         background watcher and missing-file retirement
+api/              FastAPI server (server.py) and hosted session auth (hosted.py)
+web/              React 19 + TypeScript + Tailwind SPA (prebuilt to web/dist)
+deploy/           Fly.io volume boot and seed generator
+evals/            corpus generators, error-injection, taxonomy, retrieval & Q&A evals
+docs/figures/     reproducible chart and screenshot generators
+tests/            unit, fault-injection, API, ontology, feedback & hosted tests
 ```
 
 </details>
 
 ## What I'd do next
 
-In order of what would most improve trust in the numbers:
+In order of what would most improve trust and production readiness:
 
-1. **More real documents.** Three public factsheets are in (see Results). Next is a few
-   dozen real, redacted manager documents, including scans, capital statements and side
-   letters, with every miss added to the eval set the same way run 4 added the hard tier.
-2. **Better OCR for poor scans.** Tesseract confirms a clean scan fully but only part of a
-   fax-quality one. A layout-aware OCR service (for example Textract) would confirm more, and
-   its word boxes would let the source highlight work on scans too.
-3. **Learn from review.** Store each correction a reviewer makes as an eval case, and track
-   the review rate and correction rate per manager over time.
-4. **Push instead of poll.** Deploy the API behind HTTPS and use Drive change notifications,
-   with a queue so a burst of uploads is processed in parallel.
-5. **Multi-user.** Postgres, per-user OAuth, row-level access by fund, and an API that is
-   separate from the UI.
-6. **Fee-adjusted comparison.** Use the extracted terms to put funds on one fee basis (for
-   example net return at a common gross return), and add gates and side-pocket terms.
-7. **Search by meaning.** Semantic (embedding) search next to the current full-text search, and
-   the taxonomy answers as filters, so "letters that discuss refinancing risk" narrows by tag
-   before any text is ranked.
-8. **Attribution checks.** Check that the fund and share class a value is filed under are named
-   near its quote, the largest remaining gap in the error-injection eval.
+1. **Labelled ground truth on real manager documents at scale.** Expand beyond the 16 public
+   documents and 3 hand-labelled factsheets to 50+ redacted real manager factsheets, letters,
+   capital account statements and regulatory filings, adding every new failure mode (such as
+   risk-factor boilerplate) to the regression gate.
+2. **Multi-tenant Postgres + parallel worker queue + Drive webhooks.** Move from single-process
+   SQLite and 5-second changes-feed polling to Postgres (`pgvector`), background worker
+   concurrency, per-tenant workspaces, and HTTPS Drive push notifications.
+3. **Second model provider adapter + cross-vendor judge.** Add a second provider adapter in
+   `docintel/llm.py` so the first reader and the blind judge run on independent model families.
+4. **Master fund & share-class registry + reranker.** Anchor fund identity on ISIN / LEI / SEC
+   CIK identifiers instead of name matching alone, and add a lightweight cross-encoder reranker
+   on top of the top-40 hybrid search candidates to close the held-out paraphrase gap.
+5. **Layout-aware OCR with bounding boxes.** Replace plain Tesseract TSV on poor scans so
+   cropped page highlights work on scanned pages as well as native PDFs.
 
 ## Extending to memos and manager monitoring
 
