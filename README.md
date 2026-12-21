@@ -11,6 +11,8 @@ numbers** plus **a structured profile of what every manager wrote** — filterab
 files dropped into a watched folder are picked up and read within seconds. Every value opens the page and line it came
 from, and nothing is trusted because a model said so.
 
+**Video walkthrough (5 min):** [Watch on Google Drive](https://drive.google.com/file/d/1XuuWgU_btYo51uFLH0eaKOoeyup1anAm/view) · **Hosted demo:** https://equi-docintel.fly.dev (login sent separately)
+
 ![Overview: a monthly briefing, proof coverage, movers and the alerts that need attention, each with its quote](docs/img/app/overview.png)
 
 ## Try it hosted
