@@ -100,7 +100,7 @@ OBJECTS: dict[str, ObjectType] = {o.name: o for o in (
                 Prop("share_class", "text"), Prop("source_quote", "passages"), Prop("checks", "checks"), Prop("status", "choice")),
                ("Evidenced", "Reviewable")),
     ObjectType("Statement", "Statements", "A manager's answer to one trait question, in one document.", db.Signal,
-               lambda g: f"{BY_KEY[g.key].label if g.key in BY_KEY else g.key}: {g.answer}",
+               lambda g: f"{BY_KEY[g.key].label if g.key in BY_KEY else g.key}: {g.answer}" + (f" ({g.period_end:%b %Y})" if g.period_end else ""),
                (Prop("key", "choice", "the trait"), Prop("answer", "choice"), Prop("period_end", "date"), Prop("evidence", "passages"),
                 Prop("settled_by", "choice"), *_EV), ("Evidenced", "Reviewable")),
     ObjectType("PersonMention", "Person mentions", "What one document says about one person.", db.PersonLink,
@@ -343,8 +343,30 @@ def schema() -> dict:
     }
 
 
+def state(type_name: str, obj) -> str:
+    """One word a drawing can colour by: held or rejected for anything reviewable, what happened to a person in a
+    mention, open for a flag. Empty when there is nothing to say."""
+    if type_name == "PersonMention":
+        return obj.event if obj.event != "none" else ("key_person" if obj.relation == "key_person" else "")
+    if type_name == "Flag":
+        return "open" if obj.status == "open" else ""
+    if type_name == "Rule":
+        return "proposed" if obj.status == "proposed" else ""
+    st = getattr(obj, "status", None) if "Reviewable" in OBJECTS[type_name].interfaces else None
+    return {"needs_review": "held", "rejected": "rejected"}.get(st or "", "")
+
+
 def ref(type_name: str, obj) -> dict:
-    return {"type": type_name, "id": obj.id, "title": OBJECTS[type_name].title(obj)}
+    return {"type": type_name, "id": obj.id, "title": OBJECTS[type_name].title(obj), "state": state(type_name, obj)}
+
+
+def counts(s: Session) -> dict:
+    """How many objects of each type exist now, so the map can draw the model at the weight the data gives it."""
+    from sqlalchemy import func
+
+    out = {name: s.scalar(select(func.count()).select_from(o.model)) or 0 for name, o in OBJECTS.items()}
+    out["Trait"] = len(SIGNALS)
+    return out
 
 
 def get_object(s: Session, type_name: str, object_id: int) -> dict | None:
@@ -378,6 +400,63 @@ def key_person_exposure(s: Session) -> list[dict]:
     out = []
     for l in s.scalars(select(db.PersonLink).where(db.PersonLink.status == "accepted", db.PersonLink.document_id.in_(_live_docs()))):
         if l.relation == "key_person" or l.event in ("departed", "joined", "promoted"):
-            out.append({"person": l.person.name, "fund": l.fund.name if l.fund else None, "relation": l.relation, "event": l.event,
+            out.append({"mention_id": l.id, "person_id": l.person_id, "fund_id": l.fund_id, "person": l.person.name, "fund": l.fund.name if l.fund else None, "relation": l.relation, "event": l.event,
                         "role": l.role, "period": _d(l.period_end), "document": l.document.name, "quote": l.quote, "page": l.page})
     return sorted(out, key=lambda r: (r["event"] != "departed", r["fund"] or "", r["person"]))
+
+
+def graph(s: Session) -> dict:
+    """Every object at once, as nodes and links, for drawing the whole portfolio as one graph.
+
+    Reported values are bundled, one node per fund, since a fund holds hundreds and the shape matters more than each.
+    Traits are included as hubs, so statements from different managers that answer the same question pull together."""
+    from sqlalchemy import func
+
+    nodes, links = [], []
+
+    def node(type_name, obj_id, title, state="", size=1, key=None, quote=None, page=None):
+        k = key or f"{type_name}:{obj_id}"
+        nodes.append({"id": k, "type": type_name, "obj": obj_id, "title": title, "state": state, "size": size, "quote": quote, "page": page})
+        return k
+
+    live = set(s.scalars(_live_docs()))
+    for m in s.scalars(select(db.Manager)):
+        node("Manager", m.id, m.name)
+    for f in s.scalars(select(db.Fund)):
+        node("Fund", f.id, f.name)
+        if f.manager_id:
+            links.append({"source": f"Manager:{f.manager_id}", "target": f"Fund:{f.id}", "name": "runs"})
+    for t in SIGNALS:
+        node("Trait", 0, t.label, key=f"Trait:{t.key}")
+    for d in s.scalars(select(db.Document).where(db.Document.id.in_(live))):
+        node("Document", d.id, d.name)
+    fund_docs = s.execute(select(db.Fact.fund_id, db.Fact.document_id, func.count()).where(db.Fact.document_id.in_(live))
+                          .group_by(db.Fact.fund_id, db.Fact.document_id)).all()
+    per_fund: dict[int, int] = {}
+    for fid, did, n in fund_docs:
+        per_fund[fid] = per_fund.get(fid, 0) + n
+        links.append({"source": f"Document:{did}", "target": f"Values:{fid}", "name": "reports"})
+    for fid, n in per_fund.items():
+        node("ReportedValue", fid, f"{n} reported values", size=n, key=f"Values:{fid}")
+        links.append({"source": f"Values:{fid}", "target": f"Fund:{fid}", "name": "of"})
+    for g in s.scalars(select(db.Signal).where(db.Signal.document_id.in_(live), db.Signal.status != "rejected")):
+        if g.answer == NOT_MENTIONED:
+            continue
+        k = node("Statement", g.id, OBJECTS["Statement"].title(g), state("Statement", g), quote=g.quote, page=g.page)
+        links.append({"source": k, "target": f"Document:{g.document_id}", "name": "said in"})
+        if g.key in BY_KEY:
+            links.append({"source": k, "target": f"Trait:{g.key}", "name": "answers"})
+    people = set()
+    for l in s.scalars(select(db.PersonLink).where(db.PersonLink.status == "accepted", db.PersonLink.document_id.in_(live))):
+        if l.person_id not in people:
+            people.add(l.person_id)
+            node("Person", l.person_id, l.person.name)
+        k = node("PersonMention", l.id, OBJECTS["PersonMention"].title(l), state("PersonMention", l), quote=l.quote, page=l.page)
+        links += [{"source": f"Person:{l.person_id}", "target": k, "name": "mentioned"},
+                  {"source": k, "target": f"Document:{l.document_id}", "name": "said in"}]
+        if l.fund_id:
+            links.append({"source": k, "target": f"Fund:{l.fund_id}", "name": "about"})
+    ids = {n["id"] for n in nodes}
+    links = [l for l in links if l["source"] in ids and l["target"] in ids]
+    linked = {l["source"] for l in links} | {l["target"] for l in links}
+    return {"nodes": [n for n in nodes if n["id"] in linked], "links": links}

@@ -53,7 +53,8 @@ python -m evals.signals_eval --gate               # manager statements against h
 | One table of all performance data and terms, filtered by fund or date | **Data** & **Compare**: one unit and sign convention; return heatmaps, common-window Sharpe/drawdown/correlation, CSV export; click any value for its highlighted source page |
 | Ask questions such as *"Which fund had the best January return?"* | **Ask**: the model selects typed query tools, code runs the math and rankings, and every number in the prose is checked against tool outputs |
 | Process new factsheets automatically when they land in Drive | Drop a file into any watched Drive folder (or onto any app page): the floating live dock shows each check in real time, ~15–20 s end to end |
-| Query what managers *said*, not only what they reported | **Manager letters** & **Ontology**: 19 closed questions per letter with blind judge verification, key-person links and team-change alerts |
+| Query what managers *said*, not only what they reported | **Manager letters**: 19 closed questions per letter with blind judge verification, key-person links and team-change alerts |
+| Ask which funds depend on someone who just left | **Ontology**: the model as a live map, animated letter-to-decision playback, key-person network, and a 3D portfolio graph you can walk by question |
 | Trace, replay, flag and learn from mistakes | **Runs** inspects and replays any stored model call; **Flag it** on any item holds it immediately, traces the cause on **Feedback**, and proposes an approvable rule |
 
 ![Evidence for one value: the manager's sentence, the printed figure and every check it passed](docs/img/app/data-source.png)
@@ -111,11 +112,25 @@ answers were stopped — with a second reviewer repairing 351 of those and letti
 
 ![Every manager, the same profile: managers against traits, with the answers that raise an alert marked](docs/img/profile.png)
 
+### Follow the links
+
+Managers, funds, people, letters, values and statements are one connected model, an ontology, so *"which funds depend
+on someone who just left?"* is a walk along links rather than a text search. The **Ontology** page draws it: the model
+itself with how many of each thing exist now, one real letter played step by step from page to decision, the whole
+portfolio as a 3D graph where a question lights up the path it walks, the named people and the funds that depend on them
+with each line's quote, and any object as a graph you can click through.
+
+![From a letter to a decision: one real letter played step by step, from the quoted line and its checks to the person, the fund, the traits it answers and the alert a person acts on](docs/img/app/ontology-flow.gif)
+
+![The whole portfolio as one graph: picking a question lights the links it follows and lists the funds it reaches with the lines they rest on](docs/img/app/ontology-graph-3d.gif)
+
+![Key people: who each fund depends on and what happened to them, every line quoted from its letter](docs/img/app/ontology-people.png)
+
 ## What comes next
 
 - **Labelled ground truth on real documents at scale**: expand beyond the 16 public filings to 50+ hand-labelled real factsheets, letters, capital account statements and Form ADV / 13F filings, adding boilerplate-disclaimer checks to the gate.
 - **Multi-tenant Postgres + parallel workers + Drive webhooks**: move from single-process SQLite and 5-second changes-feed polling to Postgres (`pgvector`), concurrent ingestion workers, per-client isolation, and HTTPS push notifications.
-- **Cross-vendor judge & master fund registry**: add a second provider adapter in [`docintel/llm.py`](docintel/llm.py) so reader and judge sit on independent model families, anchor fund identity on ISIN / LEI / CIK identifiers, and add a cross-encoder reranker for paraphrased search queries.
+- **Versioned DB trait registry, cross-vendor judge & master fund registry**: promote the 19 code-defined traits in [`docintel/taxonomy.py`](docintel/taxonomy.py) into an immutable, versioned database catalog (`draft → shadow_eval → active` with historical backfill) while keeping core ledger math and mutating actions in tested code; add a second provider adapter in [`docintel/llm.py`](docintel/llm.py) so reader and judge sit on independent model families; anchor fund identity on ISIN / LEI / CIK identifiers; and add a cross-encoder reranker for paraphrased search queries.
 
 ## Read more
 
