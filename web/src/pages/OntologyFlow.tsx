@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pause, Play } from "lucide-react";
+import { useDocView } from "../docview";
 import { api, cls } from "../lib";
 
 type Ref = { type: string; id: number; title: string; state?: string };
@@ -18,6 +19,7 @@ const EVENT_TONE: Record<string, string> = { departed: "bg-down-soft text-down",
 
 /** One letter's journey through the ontology, played step by step, on real objects. */
 export default function OntologyFlow({ people, traits, open }: { people: any[]; traits: any[]; open: (r: Ref) => void }) {
+  const { openRef } = useDocView();
   const examples = useMemo(() => people.filter((p) => p.fund_id), [people]);
   const [ex, setEx] = useState(0);
   const [step, setStep] = useState(0);
@@ -104,7 +106,7 @@ export default function OntologyFlow({ people, traits, open }: { people: any[]; 
   function stage(k: string) {
     const box = "rounded-xl border border-line bg-white p-3 text-[12.5px] shadow-[0_1px_2px_rgba(13,58,43,.05)]";
     if (k === "doc") return (
-      <button onClick={() => open(d.docRef)} className={cls(box, "block w-full text-left hover:border-ink-2")}>
+      <button onClick={() => openRef({ type: "PersonMention", id: p.mention_id }, open)} title="Read the letter at this line" className={cls(box, "block w-full text-left hover:border-ink-2")}>
         <div className="truncate font-medium text-ink">{d.doc.title}</div>
         <div className="text-[11.5px] text-muted">{human(d.doc.properties.doc_type ?? "")} · {d.doc.properties.as_of_date?.slice(0, 7)} · {d.doc.properties.page_count} p.</div>
         {/* a page, with the line that matters marked */}

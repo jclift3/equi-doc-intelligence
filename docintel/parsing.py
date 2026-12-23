@@ -35,6 +35,12 @@ class ParsedDocument:
         return "\n\n".join(PAGE_MARKER.format(n=i + 1) + "\n" + p for i, p in enumerate(self.pages))
 
 
+def split_pages(text: str) -> list[str]:
+    """``full_text`` back into its pages, for a stored document whose file isn't being parsed again."""
+    parts = re.split(r"(?:\n\n)?=== Page \d+ ===\n", "\n\n" + text)
+    return [p for p in parts[1:]] or ([text] if text else [])
+
+
 def detect_kind(name: str, mime_type: str) -> str:
     n = name.lower()
     if mime_type == "application/pdf" or n.endswith(".pdf"):

@@ -35,7 +35,7 @@ Put a model API key in `.env` (the variable is named in [`.env.example`](.env.ex
 ([OAuth client setup, about five minutes, once](docs/DEEP_DIVE.md#connect-google-drive-about-5-minutes-once)).
 
 ```bash
-make test                                         # 234 unit & fault-injection tests, ~30 s, no model key
+make test                                         # 238 unit & fault-injection tests, ~30 s, no model key
 make check                                        # lint + tests + error-injection gate + TypeScript UI build
 python -m evals.inject_errors --no-write --gate   # break 1,537 correct numbers on purpose (floor 92%), no model key
 python -m evals.retrieval_eval --no-write         # hybrid keyword + local embedding search eval, no model key
@@ -118,7 +118,10 @@ Managers, funds, people, letters, values and statements are one connected model,
 on someone who just left?"* is a walk along links rather than a text search. The **Ontology** page draws it: the model
 itself with how many of each thing exist now, one real letter played step by step from page to decision, the whole
 portfolio as a 3D graph where a question lights up the path it walks, the named people and the funds that depend on them
-with each line's quote, and any object as a graph you can click through.
+with each line's quote, and any object as a graph you can click through. Any letter, quote or statement opens the document itself, on its page,
+with the line highlighted beside everything else read from it.
+
+![A letter opened from the key-people list, on its page, with the line it rests on highlighted](docs/img/app/ontology-document.png)
 
 ![From a letter to a decision: one real letter played step by step, from the quoted line and its checks to the person, the fund, the traits it answers and the alert a person acts on](docs/img/app/ontology-flow.gif)
 

@@ -713,6 +713,60 @@ def document(doc_id: int):
     return clean(out)
 
 
+def _document(s, doc_id: int) -> Document:
+    d = s.get(Document, doc_id)
+    if d is None:
+        raise HTTPException(404)
+    return d
+
+
+@app.get("/api/documents/{doc_id}/view")
+def document_view(doc_id: int):
+    """The document as something to read: its pages, and every line an object rests on (docintel/viewer.py)."""
+    from docintel import viewer
+
+    with session_scope() as s:
+        d = _document(s, doc_id)
+        return clean({**viewer.view(s, d), "public": public_docs.info(d.source, d.source_id)})
+
+
+@app.get("/api/documents/{doc_id}/pages/{n}")
+def document_page(doc_id: int, n: int, quote: str = ""):
+    """Where each passage sits on one page. ``quote`` also finds a line no object rests on, such as a search hit."""
+    from docintel import viewer
+
+    with session_scope() as s:
+        p = viewer.page(s, _document(s, doc_id), n, quote[:2000])
+    if p is None:
+        raise HTTPException(404)
+    return p  # the document's own words, so not cleaned: hiding a model name would move every mark after it
+
+
+@app.get("/api/documents/{doc_id}/pages/{n}/image.png")
+def document_page_image(doc_id: int, n: int):
+    from docintel.highlight import page_png
+
+    with session_scope() as s:
+        d = _document(s, doc_id)
+        path = d.raw_bytes_path if d.name.lower().endswith(".pdf") else None
+    shot = page_png(path, n, "", resolution=170, crop=False) if path and Path(path).exists() else None
+    if not shot:
+        raise HTTPException(404)
+    return Response(shot[0], media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.get("/api/documents/{doc_id}/original.pdf")
+def document_original(doc_id: int):
+    """The file as it was received. PDFs only: an HTML file from outside must not run as a page of this app."""
+    with session_scope() as s:
+        d = _document(s, doc_id)
+        path, name = d.raw_bytes_path, d.name
+    if not path or not name.lower().endswith(".pdf") or not Path(path).exists():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="application/pdf", filename=name, content_disposition_type="inline",
+                        headers={"X-Content-Type-Options": "nosniff"})
+
+
 def _job(name: str, fn) -> dict:
     if _jobs.get(name, {}).get("state") == "running":
         return _jobs[name]
