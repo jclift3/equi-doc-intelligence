@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph3D from "3d-force-graph";
 import SpriteText from "three-spritetext";
+import { useDocView } from "../docview";
 import { cls } from "../lib";
 
 type N = { id: string; type: string; obj: number; title: string; state: string; size: number; quote?: string; page?: number; x?: number; y?: number; z?: number };
@@ -74,6 +75,7 @@ function filterYes(g: { nodes: N[]; links: L[] }, r: ReturnType<Walk["run"]>, ke
 }
 
 export default function Graph3D({ open }: { open: (r: Ref) => void }) {
+  const { openDoc } = useDocView();
   const el = useRef<HTMLDivElement>(null);
   const fg = useRef<any>(null);
   const spin = useRef(true);
@@ -137,6 +139,20 @@ export default function Graph3D({ open }: { open: (r: Ref) => void }) {
     g.graphData(shown);
   }, [shown]);
 
+  /** Open the letter a point belongs to, at its line. A letter reached by a walk opens at the line the walk went through. */
+  const read = (n: N) => {
+    if (!data) return;
+    const by = new Map(data.nodes.map((x) => [x.id, x]));
+    const saidIn = data.links.filter((l) => l.name === "said in");
+    if (n.type === "Document") {
+      const via = saidIn.map((l) => by.get(id(l.source))!).find((s, i) => id(saidIn[i].target) === n.id && result?.nodes.has(s.id));
+      return openDoc({ doc: n.obj, key: via?.id, follow: open });
+    }
+    const l = saidIn.find((x) => id(x.source) === n.id);
+    const doc = l && by.get(id(l.target));
+    if (doc) openDoc({ doc: doc.obj, key: n.id, follow: open });
+  };
+
   // Styling depends on the question being walked and on hover.
   useEffect(() => {
     const g = fg.current;
@@ -176,6 +192,7 @@ export default function Graph3D({ open }: { open: (r: Ref) => void }) {
         const dist = 90, r = 1 + dist / Math.hypot(n.x ?? 1, n.y ?? 1, n.z ?? 1);
         g.cameraPosition({ x: (n.x ?? 0) * r, y: (n.y ?? 0) * r, z: (n.z ?? 0) * r }, n, 900);
         if (n.type === "Trait") return;
+        if (n.type === "Document" || n.type === "Statement" || n.type === "PersonMention") return read(n);
         const type = n.type === "ReportedValue" ? "Fund" : n.type;
         open({ type, id: n.obj, title: n.title });
       });
@@ -229,7 +246,7 @@ export default function Graph3D({ open }: { open: (r: Ref) => void }) {
       <div className="relative overflow-hidden border-r border-line">
         <div ref={el} className="h-[600px] w-full overflow-hidden" />
         {!data && <div className="absolute inset-0 grid place-items-center text-[13px] text-muted">Drawing the portfolio…</div>}
-        <div className="pointer-events-none absolute left-4 top-3 text-[11.5px] text-muted">Drag to turn · scroll to zoom · click a point to open it below</div>
+        <div className="pointer-events-none absolute left-4 top-3 text-[11.5px] text-muted">Drag to turn · scroll to zoom · click a letter or statement to read it, anything else to follow it below</div>
         <div className="absolute bottom-3 left-4 flex flex-wrap gap-1.5">
           {Object.keys(COLOR).filter((t) => counts[t]).map((t) => (
             <button key={t} onClick={() => setHidden((h) => { const x = new Set(h); x.has(t) ? x.delete(t) : x.add(t); return x; })}
@@ -266,15 +283,15 @@ export default function Graph3D({ open }: { open: (r: Ref) => void }) {
                 <div className="mt-4 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">The lines it rests on</div>
                 <div className="mt-1 space-y-2">
                   {proof.slice(0, 6).map(({ n, doc }) => (
-                    <div key={n.id} className="border-l-2 border-tan pl-2.5">
+                    <button key={n.id} onClick={() => read(n)} title="Read it in the document" className="group block w-full border-l-2 border-tan pl-2.5 text-left hover:border-ink-2">
                       <div className="text-[12.5px] italic leading-snug text-body">“{n.quote}”</div>
-                      <div className="mt-0.5 text-[11px] text-faint">{doc}{n.page ? `, p. ${n.page}` : ""}</div>
-                    </div>
+                      <div className="mt-0.5 text-[11px] text-faint group-hover:text-ink-2 group-hover:underline">{doc}{n.page ? `, p. ${n.page}` : ""} →</div>
+                    </button>
                   ))}
                 </div>
               </>
             )}
-            <div className="mt-3 text-[11.5px] text-faint">Click a fund to follow it below.</div>
+            <div className="mt-3 text-[11.5px] text-faint">Click a line to read it in its letter, or a fund to follow it below.</div>
           </div>
         )}
         {!w && hover && <div className="mt-4 text-[12.5px] text-muted">{NAME[hover.type]?.replace(/s$/, "")} · <span className="text-ink">{hover.title}</span></div>}

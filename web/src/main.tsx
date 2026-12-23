@@ -18,6 +18,7 @@ import Evals from "./pages/Evals";
 import Documents from "./pages/Documents";
 import Connect from "./pages/Connect";
 import { SearchPalette } from "./search";
+import { DocViewProvider } from "./docview";
 import { DropAnywhere, LiveDock, WatchStatus, useActivity } from "./live";
 
 const NAV = [
@@ -121,4 +122,4 @@ function Shell() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><HashRouter><Shell /></HashRouter></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><HashRouter><DocViewProvider><Shell /></DocViewProvider></HashRouter></StrictMode>);

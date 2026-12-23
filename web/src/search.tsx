@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FileText, Landmark, MessageSquareText, Search } from "lucide-react";
+import { useDocView } from "./docview";
 import { api, cls } from "./lib";
 
 /** Escape a document snippet, then highlight the words the search matched ([[...]]). */
@@ -26,6 +27,7 @@ export function SearchPalette() {
   const [res, setRes] = useState<any>(null);
   const [i, setI] = useState(0);
   const nav = useNavigate();
+  const { openDoc } = useDocView();
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function SearchPalette() {
     ...(res?.funds ?? []).map((f: any) => ({ kind: "fund" as const, label: f.fund, sub: `${f.values} values · latest ${f.last_period}`,
       go: close(() => nav(`/data?fund=${encodeURIComponent(f.fund)}`)) })),
     ...(res?.documents ?? []).map((d: any) => ({ kind: "doc" as const, label: d.document, sub: d.page ? `page ${d.page}` : undefined,
-      html: snippetHtml(d.snippet), by: d.matched_by, go: close(() => nav(`/documents?doc=${d.document_id}&q=${encodeURIComponent(q.trim())}`)) })),
+      html: snippetHtml(d.snippet), by: d.matched_by, go: close(() => openDoc({ doc: d.document_id, page: d.page, quote: d.snippet.replace(/\[\[|\]\]|…/g, "").trim() })) })),
   ] : [];
 
   const icon = { ask: MessageSquareText, fund: Landmark, doc: FileText };

@@ -1,4 +1,6 @@
 import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { FileText } from "lucide-react";
+import { useDocView } from "../docview";
 import { cls, post, useApi } from "../lib";
 import { Badge, Button, Card, Empty, Loading, Page } from "../ui";
 
@@ -248,6 +250,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function KeyPeople({ people, open }: { people: any[]; open: (r: Ref) => void }) {
   const [hi, setHi] = useState<number | null>(null);
+  const { openRef } = useDocView();
   const persons = useMemo(() => [...new Map(people.map((p) => [p.person, p])).values()], [people]);
   const funds = useMemo(() => [...new Map(people.map((p) => [p.fund ?? "—", p])).values()], [people]);
   const rowH = 44, top = 30;
@@ -297,8 +300,8 @@ function KeyPeople({ people, open }: { people: any[]; open: (r: Ref) => void }) 
       <div className="max-h-[520px] divide-y divide-line/70 overflow-y-auto">
         {people.map((p, i) => (
           <button key={i} onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)}
-            onClick={() => open({ type: "PersonMention", id: p.mention_id, title: p.person })}
-            className={cls("block w-full px-5 py-3 text-left transition-colors", hi === i && "bg-paper")}>
+            onClick={() => openRef({ type: "PersonMention", id: p.mention_id }, open)} title="Read it in the document"
+            className={cls("group block w-full px-5 py-3 text-left transition-colors", hi === i && "bg-paper")}>
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: tone(p) }} />
               <b className="text-ink">{p.person}</b>
@@ -306,7 +309,7 @@ function KeyPeople({ people, open }: { people: any[]; open: (r: Ref) => void }) 
               <span className="num ml-auto text-[11.5px] text-faint">{p.period?.slice(0, 7)}</span>
             </div>
             <div className="mt-1 pl-4 text-[12.5px] italic leading-snug text-body">“{p.quote}”</div>
-            <div className="mt-0.5 pl-4 text-[11px] text-faint">{p.document}{p.page ? `, p. ${p.page}` : ""}</div>
+            <div className="mt-0.5 pl-4 text-[11px] text-faint group-hover:text-ink-2 group-hover:underline">{p.document}{p.page ? `, p. ${p.page}` : ""} →</div>
           </button>
         ))}
       </div>
@@ -316,6 +319,7 @@ function KeyPeople({ people, open }: { people: any[]; open: (r: Ref) => void }) 
 
 /* ------------------------------------------------------------------ one object and its neighbours */
 
+const EVIDENCED = new Set(["Statement", "PersonMention", "ReportedValue"]);
 const MAX_SHOWN = 7;
 const dateOf = (r: Ref) => r.title.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
 /** A title as a person reads it: "monthly_return 2026-10-31: 1.31%" becomes "Monthly return · Oct 2026 · 1.31%". */
@@ -446,7 +450,8 @@ function EgoGraph({ o, go, showMore }: { o: any; go: (r: Ref) => void; showMore:
   );
 }
 
-function Inspector({ o, reload, go, more, showMore, clearMore }: { o: any; reload: () => void; go: (r: Ref) => void; more: { link: string; refs: Ref[] } | null; showMore: (m: { link: string; refs: Ref[] }) => void; clearMore: () => void }) {
+function Inspector({ o, via, follow, reload, go, more, showMore, clearMore }: { o: any; via?: Ref; follow: (r: Ref) => void; reload: () => void; go: (r: Ref) => void; more: { link: string; refs: Ref[] } | null; showMore: (m: { link: string; refs: Ref[] }) => void; clearMore: () => void }) {
+  const { openDoc } = useDocView();
   if (more) {
     return (
       <div>
@@ -464,6 +469,10 @@ function Inspector({ o, reload, go, more, showMore, clearMore }: { o: any; reloa
       </div>
     );
   }
+  // The document this object is, or was said in. A document reached from one of its lines opens at that line.
+  const source: Ref | undefined = o.type === "Document" ? o : (o.links["said in"] ?? o.links["reported in"])?.[0];
+  const line = o.type !== "Document" ? o : via && EVIDENCED.has(via.type) ? via : null;
+  const read = () => source && openDoc({ doc: source.id, key: line ? `${line.type}:${line.id}` : undefined, follow });
   const act = async (name: string) => { await post(`/objects/${o.type}/${o.id}/actions/${name}`, {}); reload(); };
   const props = Object.entries(o.properties as Record<string, any>).filter(([, v]) => v != null && v !== "");
   const quoteKeys = ["quote", "source_quote", "evidence"];
@@ -480,11 +489,14 @@ function Inspector({ o, reload, go, more, showMore, clearMore }: { o: any; reloa
       </div>
       <h3 className="mt-1.5 font-display text-[22px] leading-snug">{pretty(o)}</h3>
       {quotes.map(([k, v]) => (
-        <blockquote key={k} className="mt-3 border-l-2 border-tan pl-3 text-[13px] italic leading-relaxed text-body">
+        <blockquote key={k} onClick={read} title={source && "Read it in the document"} className={cls("mt-3 border-l-2 border-tan pl-3 text-[13px] italic leading-relaxed text-body", source && "cursor-pointer hover:border-ink-2 hover:text-ink")}>
           {Array.isArray(v) ? v.map((x: any, i: number) => <div key={i} className="mb-1">“{typeof x === "object" ? x.quote ?? show(x) : x}”{x?.page ? <span className="not-italic text-faint"> p. {x.page}</span> : null}</div>) : <>“{cut(show(v), 500)}”</>}
           {o.properties.page && <span className="not-italic text-faint"> p. {o.properties.page}</span>}
         </blockquote>
       ))}
+      {source && (
+        <div className="mt-3"><Button small kind="primary" onClick={read}><FileText size={13} /> {line ? "Read it in the document" : "Open the document"}</Button></div>
+      )}
       <div className="mt-3 text-[12.5px]">
         {rest.map(([k, v]) => (
           <div key={k} className="flex gap-3 border-b border-line/60 py-1">
@@ -569,7 +581,7 @@ function Explorer({ start, onTrail }: { start: Ref; onTrail?: () => void }) {
         {o && o.type === at.type && o.id === at.id ? <EgoGraph o={o} go={go} showMore={setMore} /> : <div className="h-[420px]"><Loading /></div>}
         <Legend />
       </div>
-      <div className="p-5">{o ? <Inspector o={o} reload={() => reload()} go={go} more={more} showMore={setMore} clearMore={() => setMore(null)} /> : <Loading />}</div>
+      <div className="p-5">{o ? <Inspector o={o} via={trail[trail.length - 2]} follow={go} reload={() => reload()} go={go} more={more} showMore={setMore} clearMore={() => setMore(null)} /> : <Loading />}</div>
     </div>
   );
 }
@@ -615,7 +627,7 @@ export default function Ontology() {
     <Page kicker="Portfolio" title="Ontology"
       sub="The things an allocator thinks in, the links between them, and the only actions a person may take. Every value, statement and mention of a person carries the line it rests on, so a question can follow links instead of searching text.">
       {people && people.length > 0 && (
-        <Card title="From a letter to a decision" className="mb-5" pad={false} right="One real letter, played step by step: click any object to open it below">
+        <Card title="From a letter to a decision" className="mb-5" pad={false} right="One real letter, played step by step: click the letter to read it, any other object to follow it below">
           <OntologyFlow people={people} traits={sch.traits} open={open} />
         </Card>
       )}
